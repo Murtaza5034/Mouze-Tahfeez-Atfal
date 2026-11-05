@@ -283,7 +283,8 @@ export default function AtfalGemLeagueCard({ studentProfile, weeklyResult, custo
           snap.forEach((d) => {
             const data = d.data();
             const sid = String(data.student_id || d.id || "");
-            const photo = data.photo_url || data.photoUrl || data.photo || data.avatar_url || null;
+            const rawPhoto = data.photo_url || data.photoUrl || data.photo || data.avatar_url || null;
+            const photo = cleanPhotoUrl(rawPhoto);
             const name = data.full_name || data.student_name || data.name || "";
             if (photo && typeof photo === "string" && !photo.includes("unsplash.com")) {
               if (sid) map[sid] = photo;
@@ -311,7 +312,7 @@ export default function AtfalGemLeagueCard({ studentProfile, weeklyResult, custo
             const map = {};
             data.forEach((d) => {
               const sid = String(d.student_id || "");
-              const photo = d.photo_url || null;
+              const photo = cleanPhotoUrl(d.photo_url || null);
               const name = d.full_name || "";
               if (photo && !photo.includes("unsplash.com")) {
                 if (sid) map[sid] = photo;

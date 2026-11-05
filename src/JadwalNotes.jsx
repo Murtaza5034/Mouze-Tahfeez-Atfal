@@ -68,61 +68,92 @@ export const JadwalNotes = ({ role, studentId, studentName, teacherName, teacher
     loadHistory();
 
     // Send notification to Teacher if we have their details
-    if (teacherProfiles) {
-      let teacher = null;
-      if (teacherId) {
-        teacher = teacherProfiles.find(t => t.id === teacherId || t.user_id === teacherId);
-      }
-      if (!teacher && teacherName) {
-        teacher = teacherProfiles.find(t => normalizeText(t.full_name) === normalizeText(teacherName));
-      }
+    let teacher = null;
+    if (teacherProfiles && teacherId) {
+      teacher = teacherProfiles.find(t => t.id === teacherId || t.user_id === teacherId);
+    }
+    if (!teacher && teacherProfiles && teacherName) {
+      teacher = teacherProfiles.find(t => normalizeText(t.full_name) === normalizeText(teacherName));
+    }
+    if (!teacher && studentId) {
+      try {
+        const isKibar = getSectionScope() === "kibar";
+        const { data: cp } = await supabase
+          .from(isKibar ? "kibar_child_profiles" : "child_profiles")
+          .select("teacher_id, original_teacher_id, badal_teacher_id")
+          .eq("student_id", String(studentId))
+          .maybeSingle();
+        const tId = cp?.teacher_id || cp?.original_teacher_id || cp?.badal_teacher_id;
+        if (tId) {
+          teacher = (teacherProfiles || []).find(t => String(t.id) === String(tId) || String(t.user_id) === String(tId)) || { user_id: tId, id: tId };
+        }
+      } catch (_) {}
+    }
 
-      if (teacher) {
-        const teacherTarget = teacher.user_id || teacher.id;
-        if (teacherTarget) {
-          const notifTitle = `New Parent Note: ${studentName}`;
-          const notifBody = `A parent wrote a note for ${studentName}: "${title.trim()}"`;
-          const notifPayload = {
-            title: notifTitle,
-            body: notifBody,
-            target_role: "teacher",
-            target_user: String(teacherTarget),
-            redirect_page: `Jadwal:${studentId}`,
-            created_at: new Date().toISOString()
-          };
+    if (teacher) {
+      const teacherTarget = teacher.user_id || teacher.id;
+      if (teacherTarget) {
+        const notifTitle = `New Parent Note: ${studentName}`;
+        const notifBody = `A parent wrote a note for ${studentName}: "${title.trim()}"`;
+        const notifPayload = {
+          title: notifTitle,
+          body: notifBody,
+          target_role: getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
+          target_user: String(teacherTarget),
+          redirect_page: `Jadwal:${studentId}`,
+          created_at: new Date().toISOString()
+        };
 
-          let createdInboxId = null;
-          const { data: insertedRows, error: dbErr } = await supabase
-            .from("system_notifications")
-            .insert([notifPayload])
-            .select();
-          if (dbErr) {
-            console.error("Failed to insert parent note notification into DB:", dbErr);
-          } else if (insertedRows && insertedRows[0]?.id) {
-            createdInboxId = String(insertedRows[0].id);
+        let createdInboxId = null;
+        const { data: insertedRows, error: dbErr } = await supabase
+          .from("system_notifications")
+          .insert([notifPayload])
+          .select();
+        if (dbErr) {
+          console.error("Failed to insert parent note notification into DB:", dbErr);
+        } else if (insertedRows && insertedRows[0]?.id) {
+          createdInboxId = String(insertedRows[0].id);
+        }
+
+        const fcmPayload = {
+          title: notifTitle,
+          body: notifBody,
+          targetRole: getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
+          targetUser: String(teacherTarget),
+          skipInbox: true,
+          section: getSectionScope() === "kibar" ? "kibar" : "atfal",
+          data: {
+            inbox_item_id: createdInboxId || "",
+            id: createdInboxId || "",
+            notification_id: createdInboxId || "",
+            redirectPage: "Jadwal",
+            studentId: String(studentId),
+            type: "jadwal_note",
+            timestamp: new Date().toISOString()
           }
+        };
 
+        try {
+          await supabase.functions.invoke('fcm-notification', { body: fcmPayload });
+        } catch (err) {
+          console.error("FCM parent note notification trigger failed:", err);
+        }
+
+        try {
+          await fetch('/api/send-fcm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(fcmPayload)
+          });
+        } catch (apiErr) {
           try {
-            await supabase.functions.invoke('fcm-notification', {
-              body: {
-                title: notifTitle,
-                body: notifBody,
-                targetRole: "teacher",
-                targetUser: String(teacherTarget),
-                skipInbox: true,
-                section: getSectionScope() === "kibar" ? "kibar" : "atfal",
-                data: {
-                  inbox_item_id: createdInboxId || "",
-                  id: createdInboxId || "",
-                  notification_id: createdInboxId || "",
-                  redirectPage: `Jadwal:${studentId}`,
-                  timestamp: new Date().toISOString()
-                }
-              }
+            await fetch('https://mouze-tahfeez-atfal.vercel.app/api/send-fcm', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(fcmPayload)
             });
-          } catch (err) {
-            console.error("FCM parent note notification trigger failed:", err);
-          }
+          } catch (_) {}
+        }
 
           // Also send WhatsApp to teacher
           try {
@@ -156,7 +187,6 @@ export const JadwalNotes = ({ role, studentId, studentName, teacherName, teacher
           }
         }
       }
-    }
 
     setIsSubmitting(false);
   };

@@ -98,7 +98,8 @@ export function subscribeToLeagueLockConfig(callback) {
   // 2. Subscribe to Firestore real-time doc
   try {
     const db = getFirestore(firebaseApp);
-    const docRef = doc(db, "system_settings", "atfal_league_lock_config");
+    // Use atfal_gem_league collection which is explicitly permitted in production firestore rules
+    const docRef = doc(db, "atfal_gem_league", "lock_config");
 
     unsubFirestore = onSnapshot(
       docRef,
@@ -111,17 +112,20 @@ export function subscribeToLeagueLockConfig(callback) {
         }
       },
       (err) => {
-        console.warn("Firestore lock config listener note:", err);
+        // Silently fall back to cached config if permission is restricted or offline
+        if (err?.code !== "permission-denied") {
+          console.debug("Firestore lock config listener notice:", err?.message || err);
+        }
       }
     );
-  } catch (err) {
-    console.warn("Error subscribing to Firestore league lock config:", err);
+  } catch (_err) {
+    // Graceful fallback to local cache
   }
 
   // 3. Fallback fetch from Firestore once (in case onSnapshot is delayed on mobile)
   try {
     const db = getFirestore(firebaseApp);
-    const docRef = doc(db, "system_settings", "atfal_league_lock_config");
+    const docRef = doc(db, "atfal_gem_league", "lock_config");
     getDoc(docRef).then((snap) => {
       if (snap.exists()) {
         handleNewConfig(snap.data());
@@ -167,11 +171,13 @@ export async function saveLeagueLockConfig(config) {
 
   try {
     const db = getFirestore(firebaseApp);
-    const docRef = doc(db, "system_settings", "atfal_league_lock_config");
+    const docRef = doc(db, "atfal_gem_league", "lock_config");
     await setDoc(docRef, payload, { merge: true });
     return true;
   } catch (err) {
-    console.error("Failed to save league lock config to Firestore:", err);
+    if (err?.code !== "permission-denied") {
+      console.warn("Failed to save league lock config to Firestore:", err?.message || err);
+    }
     return false;
   }
 }

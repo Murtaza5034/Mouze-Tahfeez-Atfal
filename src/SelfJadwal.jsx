@@ -1149,6 +1149,27 @@ export const SelfJadwalParentView = ({ userId, userEmail, showAction, onBroadcas
               .maybeSingle();
             teacherUserId = teacherData?.user_id || teacherData?.id;
           }
+
+          if (!teacherUserId) {
+            const sid = studentProfile?.student_id || studentProfile?.id;
+            if (sid) {
+              const { data: cp } = await supabase
+                .from(childTable)
+                .select('teacher_id, original_teacher_id, badal_teacher_id')
+                .eq('student_id', String(sid))
+                .maybeSingle();
+              const tid = cp?.teacher_id || cp?.original_teacher_id || cp?.badal_teacher_id;
+              if (tid) {
+                const { data: tRow } = await supabase
+                  .from(teacherTable)
+                  .select('user_id, id')
+                  .or(`id.eq.${tid},user_id.eq.${tid}`)
+                  .limit(1)
+                  .maybeSingle();
+                teacherUserId = tRow?.user_id || tRow?.id || String(tid);
+              }
+            }
+          }
         } catch (lookupErr) {
           console.warn('Teacher lookup failed, falling back to teacher role:', lookupErr);
         }
@@ -1156,6 +1177,7 @@ export const SelfJadwalParentView = ({ userId, userEmail, showAction, onBroadcas
         const targetTeacherRole = isKibar ? "kibar-teacher" : "teacher";
         const targetSection = isKibar ? "kibar" : "atfal";
         const studentDisplayName = userName || studentProfile?.name || studentProfile?.full_name || 'A student';
+        const sIdStr = String(studentProfile?.student_id || studentProfile?.id || "");
         if (teacherUserId) {
           await onBroadcastNotification(
             "Self Jadwal Timetable Updated",
@@ -1163,7 +1185,7 @@ export const SelfJadwalParentView = ({ userId, userEmail, showAction, onBroadcas
             "user",
             teacherUserId,
             "Self Jadwal",
-            { redirectPage: "Self Jadwal", section: targetSection },
+            { redirectPage: "Self Jadwal", studentId: sIdStr, section: targetSection },
             targetSection
           );
           if (showAction) showAction('success', 'Teacher notified successfully');
@@ -1174,7 +1196,7 @@ export const SelfJadwalParentView = ({ userId, userEmail, showAction, onBroadcas
             targetTeacherRole,
             null,
             "Self Jadwal",
-            { redirectPage: "Self Jadwal", section: targetSection },
+            { redirectPage: "Self Jadwal", studentId: sIdStr, section: targetSection },
             targetSection
           );
           if (showAction) showAction('success', 'Teacher notified successfully');

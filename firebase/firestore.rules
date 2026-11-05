@@ -99,6 +99,9 @@ service cloud.firestore {
     match /whatsapp_config/{id} {
       allow read, write: if isSignedIn();
     }
+    match /system_settings/{id} {
+      allow read, write: if isSignedIn();
+    }
     match /teacher_attendance_settings/{id} {
       allow read, write: if true;
     }
@@ -204,6 +207,11 @@ service cloud.firestore {
 
     match /parent_report_views/{studentId} {
       allow read, write: if isSignedIn();
+    }
+
+    // ---------- parent_portal_logs (realtime logging & telemetry) ----------
+    match /parent_portal_logs/{id} {
+      allow read, write: if true;
     }
 
     match /teacher_student_assignments/{id} {

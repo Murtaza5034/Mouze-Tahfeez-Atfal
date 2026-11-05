@@ -184,8 +184,7 @@ export default function FirstTimeStudentRegistryModal({
             full_name: fullName.trim(),
             updated_at: new Date().toISOString(),
           };
-          await supabase.from("user_portal_access").upsert(regPayload, { onConflict: "user_id" });
-          await supabase.from(isKibar ? "kibar_portal_access" : "portal_access").upsert(regPayload, { onConflict: "user_id" });
+          await supabase.from(isKibar ? "kibar_user_portal_access" : "user_portal_access").upsert(regPayload, { onConflict: "user_id" });
         } catch (_) {}
       }
 

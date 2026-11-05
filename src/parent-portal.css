@@ -6589,4 +6589,56 @@ button:active:not(:disabled),
   color: #f0cd6c !important;
 }
 
+/* ============================================================
+   Parents-portal dashboard row:
+   Today's Schedule + AI Technical Support + Quick Actions
+   ------------------------------------------------------------
+   `.home-dashboard` is an auto-fit grid, so every card in a row is
+   stretched to the height of the tallest sibling. That turned the
+   AI Support button into a full-height green slab and left the
+   schedule footer floating in the middle of a half-empty card.
+   Keep the row aligned, but let each card fit its own content.
+   ============================================================ */
+
+/* Schedule card: flexible column so the footer can sit at the bottom */
+.home-dashboard > .pts-card {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The growing task area pushes the footer to the bottom edge of the card */
+.home-dashboard > .pts-card .pts-task-list {
+  flex: 1 1 auto;
+}
+
+/* AI Support CTA: keep it a normal sized button, vertically centred.
+   Grid stretch was blowing it up into a tall panel. */
+.home-dashboard > .support-bot-home-btn-wrapper {
+  margin-top: 0;
+  align-items: center;
+}
+
+/* Quick Actions: the 32px bottom margin used to lift the panel above
+   the baseline of its siblings - the grid gap already spaces the row. */
+.home-dashboard > .premium-quick-panel {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* If the row ends up taller than the panel, spread the rows evenly
+   instead of leaving all the empty space at the bottom. */
+.home-dashboard > .premium-quick-panel .quick-panel-table {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 

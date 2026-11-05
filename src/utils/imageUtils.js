@@ -92,7 +92,7 @@ const DEAD_PHOTO_HOSTS = [
 /**
  * Standardized profile photo URL resolver for Mauze Tahfeez.
  * Automatically resolves relative storage paths, Supabase storage URLs, and local data URLs
- * to working Firebase Storage URLs or valid paths.
+ * to working Firebase Storage URLs or valid paths. Discards dead hosts and bare filenames.
  */
 export function cleanPhotoUrl(url) {
   if (!url) return "";
@@ -112,13 +112,48 @@ export function cleanPhotoUrl(url) {
       return trimmed;
     }
 
+    // 1. Supabase storage paths -> map to working Firebase Storage bucket
+    if (trimmed.includes("/storage/v1/object/public/")) {
+      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
+      if (match && match[1]) {
+        try {
+          const decodedPath = decodeURIComponent(match[1]);
+          const encodedPath = encodeURIComponent(decodedPath);
+          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
+        } catch (_) {
+          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodeURIComponent(match[1])}?alt=media`;
+        }
+      }
+    }
+
+    // 2. Immediately discard any other defunct Supabase hosts (with or without protocol)
+    if (
+      trimmed.includes("medypnbcsjytbxiwenob.supabase.co") ||
+      trimmed.includes("xmlmfijikkptvwbkkoil.supabase.co")
+    ) {
+      return "";
+    }
+
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
       try {
         const host = new URL(trimmed).hostname;
         if (DEAD_PHOTO_HOSTS.includes(host)) {
           return "";
         }
-      } catch (_) {}
+      } catch (_) {
+        return "";
+      }
+      return trimmed;
+    }
+
+    // Safe root-relative asset paths
+    if (
+      trimmed.startsWith("/assets/") ||
+      trimmed.startsWith("/images/") ||
+      trimmed.startsWith("/icons/") ||
+      trimmed.startsWith("./assets/")
+    ) {
+      return trimmed;
     }
 
     const storagePatterns = [
@@ -137,22 +172,24 @@ export function cleanPhotoUrl(url) {
       return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
     }
 
-    if (trimmed.startsWith("/") || trimmed.startsWith("./")) {
+    // 3. Bare image filenames (e.g. "IMG_8571.png", "ceg2wvyp2l-1785308180093.jpg", "JABIR DAWOODJI.jpg")
+    // Map directly to student-photos in Firebase Storage
+    if (!trimmed.includes("/") && !trimmed.includes("\\") && /\.(jpe?g|png|webp|gif|svg)$/i.test(trimmed)) {
+      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/student-photos%2F${encodeURIComponent(trimmed)}?alt=media`;
+    }
+
+    // Bare filenames without slashes that are not images
+    if (!trimmed.includes("/") && !trimmed.includes("\\")) {
+      return "";
+    }
+
+    if (trimmed.startsWith("/")) {
       return trimmed;
     }
 
-    if (trimmed.includes("/storage/v1/object/public/")) {
-      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
-      if (match && match[1]) {
-        const decodedPath = decodeURIComponent(match[1]);
-        const encodedPath = encodeURIComponent(decodedPath);
-        return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-      }
-    }
-
-    return trimmed;
+    return "";
   } catch (_) {
-    return url;
+    return "";
   }
 }
 

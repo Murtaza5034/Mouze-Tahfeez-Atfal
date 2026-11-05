@@ -83,8 +83,13 @@ function normalizeEmail(email) {
 }
 
 function notificationUrl(data) {
-  const page = data?.redirectPage || data?.redirect_page || '';
-  const studentId = data?.studentId || data?.student_id || '';
+  let page = data?.redirectPage || data?.redirect_page || '';
+  let studentId = data?.studentId || data?.student_id || '';
+  if (page.startsWith('Jadwal:')) {
+    const parts = page.split(':');
+    page = parts[0];
+    if (parts[1] && !studentId) studentId = parts[1];
+  }
   const leaveId = data?.leaveId || data?.leave_id || '';
   const params = [];
   if (page) params.push('redirectPage=' + encodeURIComponent(page));
@@ -114,10 +119,10 @@ async function tokensForUser(userId, section = 'atfal') {
   try {
     const snap = await db.collection(col).where('user_id', '==', rawId).limit(200).get();
     snap.docs.forEach((d) => {
-      const t = d.data().fcm_token;
+      const t = d.data().fcm_token || d.id;
       if (t) {
         out.push(String(t));
-        _tokenCache.set(String(t), d.data());
+        _tokenCache.set(String(t), { ...d.data(), fcm_token: String(t) });
       }
     });
   } catch (_) {}
@@ -128,7 +133,7 @@ async function tokensForUser(userId, section = 'atfal') {
     try {
       const snapEmail = await db.collection(col).where('email', '==', emNorm).limit(200).get();
       snapEmail.docs.forEach((d) => {
-        const t = d.data().fcm_token;
+        const t = d.data().fcm_token || d.id;
         if (t) out.push(String(t));
       });
     } catch (_) {}
@@ -140,7 +145,10 @@ async function tokensForUser(userId, section = 'atfal') {
           const resolvedUid = String(ad.data().user_id || '');
           if (resolvedUid && resolvedUid !== rawId) {
             const snapUid = await db.collection(col).where('user_id', '==', resolvedUid).limit(200).get();
-            snapUid.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+            snapUid.docs.forEach((d) => {
+              const t = d.data().fcm_token || d.id;
+              if (t) out.push(String(t));
+            });
           }
         }
       } catch (_) {}
@@ -156,11 +164,17 @@ async function tokensForUser(userId, section = 'atfal') {
         const em = ad.data().email ? normalizeEmail(String(ad.data().email)) : '';
         if (uid) {
           const su = await db.collection(col).where('user_id', '==', uid).limit(200).get();
-          su.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+          su.docs.forEach((d) => {
+            const t = d.data().fcm_token || d.id;
+            if (t) out.push(String(t));
+          });
         }
         if (em) {
           const se = await db.collection(col).where('email', '==', em).limit(200).get();
-          se.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+          se.docs.forEach((d) => {
+            const t = d.data().fcm_token || d.id;
+            if (t) out.push(String(t));
+          });
         }
       }
     } catch (_) {}
@@ -175,12 +189,14 @@ async function tokensForUser(userId, section = 'atfal') {
       const d1 = await db.collection(childCol).doc(rawId).get();
       if (d1.exists) {
         if (d1.data()?.parent_user_id) pids.push(String(d1.data().parent_user_id));
+        if (d1.data()?.parent_id) pids.push(String(d1.data().parent_id));
         if (d1.data()?.parent_email) pemails.push(String(d1.data().parent_email));
       }
       if (rawIdLower !== rawId) {
         const d2 = await db.collection(childCol).doc(rawIdLower).get();
         if (d2.exists) {
           if (d2.data()?.parent_user_id) pids.push(String(d2.data().parent_user_id));
+          if (d2.data()?.parent_id) pids.push(String(d2.data().parent_id));
           if (d2.data()?.parent_email) pemails.push(String(d2.data().parent_email));
         }
       }
@@ -202,6 +218,7 @@ async function tokensForUser(userId, section = 'atfal') {
       for (const q of childResults) {
         q.docs.forEach((d) => {
           if (d.data()?.parent_user_id) pids.push(String(d.data().parent_user_id));
+          if (d.data()?.parent_id) pids.push(String(d.data().parent_id));
           if (d.data()?.parent_email) pemails.push(String(d.data().parent_email));
           if (d.data()?.user_id) pids.push(String(d.data().user_id));
         });
@@ -209,13 +226,19 @@ async function tokensForUser(userId, section = 'atfal') {
 
       for (const pid of [...new Set(pids)]) {
         const snapPid = await db.collection(col).where('user_id', '==', pid).limit(200).get();
-        snapPid.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+        snapPid.docs.forEach((d) => {
+          const t = d.data().fcm_token || d.id;
+          if (t) out.push(String(t));
+        });
       }
 
       for (const pem of [...new Set(pemails)]) {
         const pemNorm = normalizeEmail(pem);
         const snapPem = await db.collection(col).where('email', '==', pemNorm).limit(200).get();
-        snapPem.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+        snapPem.docs.forEach((d) => {
+          const t = d.data().fcm_token || d.id;
+          if (t) out.push(String(t));
+        });
       }
     } catch (_) {}
   }
@@ -251,13 +274,19 @@ async function tokensForUser(userId, section = 'atfal') {
 
       for (const tuid of [...new Set(teacherUids)]) {
         const st = await db.collection(col).where('user_id', '==', tuid).limit(200).get();
-        st.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+        st.docs.forEach((d) => {
+          const t = d.data().fcm_token || d.id;
+          if (t) out.push(String(t));
+        });
       }
 
       for (const tem of [...new Set(teacherEmails)]) {
         const temNorm = normalizeEmail(tem);
         const ste = await db.collection(col).where('email', '==', temNorm).limit(200).get();
-        ste.docs.forEach((d) => { if (d.data().fcm_token) out.push(String(d.data().fcm_token)); });
+        ste.docs.forEach((d) => {
+          const t = d.data().fcm_token || d.id;
+          if (t) out.push(String(t));
+        });
       }
     } catch (_) {}
   }
@@ -271,17 +300,24 @@ async function tokensForRole(role, section = 'atfal') {
   const target = String(role || 'all').toLowerCase().trim();
 
   try {
-    const snap = await db.collection(col).limit(500).get();
+    const snap = await db.collection(col).limit(3000).get();
     for (const d of snap.docs) {
       const data = d.data();
-      const t = data.fcm_token;
+      const t = data.fcm_token || d.id;
       if (t) {
-        _tokenCache.set(String(t), data);
+        _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
       }
     }
   } catch (snapErr) {
     console.warn('[send-fcm] Firestore tokens read note (using cache fallback if available):', snapErr?.message);
   }
+
+  const isTargetParents = target === 'parents' || target === 'parent' || target === 'students' || target === 'student';
+  const isTargetTeacher = target === 'teacher' || target === 'teachers';
+  const isTargetAdmin = target === 'admin' || target === 'admins' || target === 'superadmin';
+  const isTargetKibarStudent = target === 'kibar-student' || target === 'kibar-students';
+  const isTargetKibarTeacher = target === 'kibar-teacher' || target === 'kibar-teachers';
+  const isTargetKibarAdmin = target === 'kibar-admin' || target === 'kibar-admins';
 
   for (const data of _tokenCache.values()) {
     const r = String(data.user_role || '').toLowerCase().trim();
@@ -298,12 +334,12 @@ async function tokensForRole(role, section = 'atfal') {
 
     if (
       r === target ||
-      ((target === 'parents' || target === 'parent') && (r === 'parents' || r === 'parent')) ||
-      (target === 'admin' && (r === 'admin' || r === 'superadmin')) ||
-      (target === 'teacher' && r === 'teacher') ||
-      (target === 'kibar-student' && r === 'kibar-student') ||
-      (target === 'kibar-teacher' && r === 'kibar-teacher') ||
-      (target === 'kibar-admin' && (r === 'kibar-admin' || r === 'admin'))
+      (isTargetParents && (r === 'parents' || r === 'parent' || r === 'student' || r === 'students')) ||
+      (isTargetTeacher && (r === 'teacher' || r === 'teachers')) ||
+      (isTargetAdmin && (r === 'admin' || r === 'admins' || r === 'superadmin')) ||
+      (isTargetKibarStudent && (r === 'kibar-student' || r === 'kibar-students')) ||
+      (isTargetKibarTeacher && (r === 'kibar-teacher' || r === 'kibar-teachers')) ||
+      (isTargetKibarAdmin && (r === 'kibar-admin' || r === 'admin'))
     ) {
       out.push(String(t));
     }
@@ -465,6 +501,295 @@ async function handleResultLiveNotifier(body) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Scheduled notification dispatcher
+//
+// Scheduled notifications used to be dispatched only while an admin had the
+// portal open (client-side 30s loop). This runs server-side so a schedule fires
+// on its exact time even with nobody online. Every dispatch is claimed in a
+// Firestore transaction first, so the always-on bot scheduler, Vercel cron and
+// any open admin tab can all poll without ever sending the same message twice.
+// ---------------------------------------------------------------------------
+
+function istPartsOf(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: get('year'), month: get('month'), day: get('day') };
+}
+
+function addIstDays({ year, month, day }, days) {
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+// Port of the client-side calculateNextSendTime (Asia/Kolkata based) so the
+// next fire time always matches what the admin UI showed when saving the schedule.
+export function calculateNextSendTime(scheduleType, scheduleTime = '09:00', scheduleDay = null) {
+  const now = new Date();
+  const [rawHours, rawMinutes] = String(scheduleTime || '09:00').split(':');
+  let hours = parseInt(rawHours, 10);
+  let minutes = parseInt(rawMinutes, 10);
+  if (!Number.isFinite(hours) || hours < 0 || hours > 23) hours = 9;
+  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 59) minutes = 0;
+  const istWeekday = ({ year, month, day }) => new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const makeDateFromIST = ({ year, month, day }) =>
+    new Date(Date.UTC(year, month - 1, day, hours - 5, minutes - 30, 0, 0));
+
+  let candidateParts = istPartsOf(now);
+
+  if (scheduleType === 'weekly') {
+    const targetDay = parseInt(scheduleDay ?? '0', 10) || 0;
+    while (istWeekday(candidateParts) !== targetDay) candidateParts = addIstDays(candidateParts, 1);
+  } else if (scheduleType === 'monthly') {
+    const targetDate = Math.min(parseInt(scheduleDay ?? '1', 10) || 1, 28);
+    while (candidateParts.day !== targetDate) {
+      candidateParts = addIstDays(candidateParts, 1);
+      // Guard: if today is past the 28th and never matches, roll into next month
+      if (candidateParts.day === 1 && candidateParts.month === 1) break;
+      if (candidateParts.day === 1) {
+        candidateParts = { ...candidateParts, day: targetDate };
+        break;
+      }
+    }
+  }
+
+  let candidate = makeDateFromIST(candidateParts);
+
+  if (candidate <= now) {
+    if (scheduleType === 'weekly') {
+      candidateParts = addIstDays(candidateParts, 7);
+    } else if (scheduleType === 'monthly') {
+      candidateParts = addIstDays(candidateParts, 30);
+      const targetDate = Math.min(parseInt(scheduleDay ?? '1', 10) || 1, 28);
+      while (candidateParts.day < targetDate && candidateParts.day !== 1) {
+        candidateParts = addIstDays(candidateParts, 1);
+      }
+      candidateParts = { ...candidateParts, day: targetDate };
+    } else {
+      // daily (and unknown types behave as daily)
+      candidateParts = addIstDays(candidateParts, 1);
+    }
+    candidate = makeDateFromIST(candidateParts);
+  }
+
+  // Absolute safety net: never hand back a due-in-the-past (or invalid)
+  // timestamp, otherwise a malformed schedule would fire over and over.
+  if (isNaN(candidate.getTime()) || candidate.getTime() <= now.getTime()) {
+    candidate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  }
+  return candidate.toISOString();
+}
+
+async function dispatchScheduledNotification(notif, section, { dryRun = false } = {}) {
+  const title = String(notif.title || '').trim();
+  const messageBody = String(notif.body || '').trim();
+  if (!title || !messageBody) return { status: 'skipped', reason: 'EMPTY_MESSAGE' };
+
+  const targetRole = notif.target_role === 'user' ? null : (notif.target_role || 'all');
+  const targetUser = notif.target_user || null;
+
+  let tokens = [];
+  if (targetUser && targetUser !== 'all') {
+    tokens = await tokensForUser(String(targetUser), section);
+  } else {
+    tokens = await tokensForRole(targetRole, section);
+  }
+  tokens = [...new Set(tokens.filter(Boolean))];
+
+  // Persist to the in-app Inbox (same collection the client inbox reads)
+  const inboxCol = section === 'kibar' ? 'kibar_system_notifications' : 'system_notifications';
+  let inboxId = '';
+  if (!dryRun) {
+    try {
+      const inboxRef = await db.collection(inboxCol).add({
+        title,
+        body: messageBody,
+        target_role: targetRole,
+        target_user: targetUser,
+        redirect_page: notif.redirect_page || '/?redirectPage=Inbox',
+        file_url: notif.file_url || null,
+        created_at: new Date().toISOString(),
+        is_read: false,
+        skip_push: true,
+        fcm_sent: true,
+        source: 'scheduled_notification',
+      });
+      if (inboxRef && inboxRef.id) inboxId = inboxRef.id;
+    } catch (inboxErr) {
+      console.warn('[send-fcm] Scheduled inbox write note:', inboxErr.message);
+    }
+  }
+
+  if (!tokens.length) return { status: 'no_tokens', tokens: 0, inboxId };
+
+  const notifTag = `mauze-sched-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const url = notif.redirect_page || '/?redirectPage=Inbox';
+  const fcmData = {
+    inbox_item_id: inboxId,
+    id: inboxId,
+    notification_id: inboxId,
+    title,
+    body: messageBody,
+    tag: notifTag,
+    url,
+    section,
+    redirectPage: notif.redirect_page || 'Inbox',
+    fileUrl: notif.file_url || '',
+    leaveId: '',
+    studentId: '',
+    type: 'scheduled',
+    timestamp: new Date().toISOString(),
+  };
+
+  let delivered = 0;
+  let stale = 0;
+  let failed = 0;
+
+  for (let i = 0; i < tokens.length; i += 100) {
+    const chunk = tokens.slice(i, i + 100);
+    const messages = chunk.map((token) => ({
+      token,
+      notification: { title, body: messageBody },
+      data: fcmData,
+      webpush: {
+        headers: { Urgency: 'high', TTL: '86400' },
+        notification: {
+          title,
+          body: messageBody,
+          icon: '/mauze-tahfeez-logo.png',
+          badge: '/favicon.png',
+          tag: notifTag,
+          renotify: true,
+          requireInteraction: true,
+          data: { ...fcmData, click_action: url, tag: notifTag },
+        },
+        fcm_options: { link: url },
+      },
+      android: {
+        priority: 'high',
+        ttl: 86400 * 1000,
+        notification: {
+          title,
+          body: messageBody,
+          channelId: 'mauze-tahfeez-notifications',
+          icon: 'ic_notification',
+          color: '#C5A059',
+          priority: 'max',
+          defaultSound: true,
+          defaultVibrateTimings: true,
+          defaultLightSettings: true,
+          visibility: 'public',
+          tag: notifTag,
+          clickAction: 'FCM_PLUGIN_ACTIVITY',
+        },
+      },
+      apns: {
+        headers: { 'apns-priority': '10', 'apns-push-type': 'alert' },
+        payload: { aps: { alert: { title, body: messageBody }, sound: 'default', badge: 1, 'content-available': 1 } },
+      },
+    }));
+
+    const sendRes = await messaging.sendEach(messages, dryRun);
+    sendRes.responses.forEach((r, idx) => {
+      if (r.success) {
+        delivered++;
+      } else {
+        const code = r.error?.code || '';
+        const msg = r.error?.message || '';
+        if (/not-registered|unregistered|registration-token-not-registered|invalid-registration-token|invalid-argument/i.test(code + ' ' + msg)) {
+          stale++;
+          if (!dryRun) {
+            const tkn = chunk[idx];
+            db.collection('user_fcm_tokens').doc(tkn).delete().catch(() => {});
+            db.collection('user_fcm_tokens').where('fcm_token', '==', tkn).get()
+              .then((sn) => sn.docs.forEach((d) => d.ref.delete().catch(() => {})))
+              .catch(() => {});
+          }
+        } else {
+          failed++;
+        }
+      }
+    });
+  }
+
+  return { status: 'sent', tokens: tokens.length, delivered, stale, failed, inboxId };
+}
+
+async function handleProcessScheduled(body = {}) {
+  const dryRun = Boolean(body.dryRun || body.dry_run);
+  const nowIso = new Date().toISOString();
+  const sections =
+    body.section === 'kibar' || body.section === 'atfal' ? [body.section] : ['atfal', 'kibar'];
+
+  const processed = [];
+  const failed = [];
+  const skipped = [];
+
+  for (const section of sections) {
+    const col = section === 'kibar' ? 'kibar_scheduled_notifications' : 'scheduled_notifications';
+    let snap;
+    try {
+      snap = await db.collection(col).where('next_send_at', '<=', nowIso).limit(25).get();
+    } catch (queryErr) {
+      console.warn('[send-fcm] Scheduled query note:', queryErr.message);
+      continue;
+    }
+
+    for (const docSnap of snap.docs) {
+      const notif = docSnap.data() || {};
+      if (notif.is_active === false) continue;
+
+      if (!dryRun) {
+        // Atomic claim: whoever wins this transaction owns the dispatch.
+        let claimed = false;
+        try {
+          claimed = await db.runTransaction(async (tx) => {
+            const fresh = (await tx.get(docSnap.ref)).data();
+            if (!fresh || fresh.is_active === false) return false;
+            if (String(fresh.next_send_at || '') > nowIso) return false;
+            const next = calculateNextSendTime(fresh.schedule_type, fresh.schedule_time, fresh.schedule_day);
+            tx.update(docSnap.ref, {
+              last_sent_at: nowIso,
+              next_send_at: next,
+              fire_at: fresh.fire_at ?? next,
+              updated_at: nowIso,
+            });
+            return true;
+          });
+        } catch (claimErr) {
+          console.warn('[send-fcm] Schedule claim note:', claimErr.message);
+        }
+        if (!claimed) {
+          skipped.push({ id: docSnap.id, reason: 'ALREADY_CLAIMED' });
+          continue;
+        }
+      }
+
+      try {
+        const result = await dispatchScheduledNotification(notif, section, { dryRun });
+        processed.push({ id: docSnap.id, section, title: notif.title, ...result });
+      } catch (sendErr) {
+        // Keep the claim (never re-send a schedule we are unsure about) and
+        // record why so it can be inspected and re-queued manually.
+        failed.push({ id: docSnap.id, section, error: sendErr.message });
+        if (!dryRun) {
+          docSnap.ref
+            .update({ last_send_error: sendErr.message, last_send_error_at: nowIso })
+            .catch(() => {});
+        }
+        console.warn('[send-fcm] Scheduled send note:', sendErr.message);
+      }
+    }
+  }
+
+  return { success: true, dryRun, now: nowIso, processed, failed, skipped };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -475,6 +800,25 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
+    const action = String(req.query?.action || '');
+    if (action === 'process-scheduled' || action === 'process-scheduled-notifications') {
+      // Vercel cron protection: when CRON_SECRET is configured, only the cron
+      // caller (Authorization: Bearer <secret>) may invoke it.
+      const secret = process.env.CRON_SECRET;
+      if (secret) {
+        const auth = req.headers?.authorization || '';
+        if (auth !== `Bearer ${secret}`) {
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
+      }
+      try {
+        const dry = req.query?.dryRun === '1' || req.query?.dryRun === 'true';
+        const result = await handleProcessScheduled({ dryRun: dry });
+        return res.status(200).json(result);
+      } catch (cronErr) {
+        return res.status(500).json({ error: cronErr.message });
+      }
+    }
     return res.status(200).json({ status: 'ok', service: 'Mauze Tahfeez FCM Push Engine v2' });
   }
 
@@ -487,6 +831,12 @@ export default async function handler(req, res) {
     // Unwrap nested body if sent via supabase.functions.invoke({ body: { ... } })
     if (body.body && typeof body.body === 'object' && !Array.isArray(body.body)) {
       body = { ...body, ...body.body };
+    }
+
+    // 0. Scheduled notification dispatcher (server-side scheduler)
+    if (body.action === 'process-scheduled' || body.action === 'process-scheduled-notifications') {
+      const result = await handleProcessScheduled(body);
+      return res.status(200).json(result);
     }
 
     // 0. Result Live Notifier action
@@ -611,6 +961,11 @@ export default async function handler(req, res) {
       type: String(dataMap.type || ''),
       timestamp: String(dataMap.timestamp || new Date().toISOString())
     };
+    for (const [k, v] of Object.entries(dataMap)) {
+      if (fcmData[k] === undefined && v !== undefined && v !== null) {
+        fcmData[k] = typeof v === 'object' ? JSON.stringify(v) : String(v);
+      }
+    }
 
     let delivered = 0;
     let stale = 0;

@@ -37,6 +37,74 @@ const FALLBACK_SA = {
 const CACHE_FILE = path.join("/tmp", "admission_applications_cache.json");
 const PUBLIC_SEED_FILE = path.join(process.cwd(), "public", "admissions_data.json");
 
+// Permanent-deletion tombstones. The static seed file in public/ is read-only
+// on Vercel, so a deleted record would otherwise be re-seeded on every request
+// (and again after every cold start). Tombstones are kept in /tmp for the life
+// of the instance and in Firestore so they survive cold starts.
+const DELETED_IDS_FILE = path.join("/tmp", "admission_deleted_ids.json");
+const DELETED_IDS_COLLECTION = "admission_deleted_ids";
+
+function readDeletedIdSet() {
+  if (!global.__ADMISSION_DELETED_IDS__) {
+    const set = new Set();
+    try {
+      if (fs.existsSync(DELETED_IDS_FILE)) {
+        const list = JSON.parse(fs.readFileSync(DELETED_IDS_FILE, "utf8")) || [];
+        if (Array.isArray(list)) list.forEach((id) => { if (id) set.add(String(id)); });
+      }
+    } catch (_) {}
+    global.__ADMISSION_DELETED_IDS__ = set;
+  }
+  return global.__ADMISSION_DELETED_IDS__;
+}
+
+function persistDeletedIds() {
+  try {
+    fs.writeFileSync(DELETED_IDS_FILE, JSON.stringify(Array.from(readDeletedIdSet())), "utf8");
+  } catch (_) {}
+}
+
+async function rememberDeletedIds(ids = []) {
+  const set = readDeletedIdSet();
+  ids.forEach((id) => { if (id) set.add(String(id)); });
+  persistDeletedIds();
+
+  // Durable copy so deletions survive cold starts. Best-effort and bounded:
+  // a stalled/quota-limited Firestore must never block the delete response.
+  try {
+    const db = getAdminDb();
+    await Promise.race([
+      Promise.all(
+        ids.filter(Boolean).map((id) =>
+          db.collection(DELETED_IDS_COLLECTION).doc(String(id)).set(
+            { application_id: String(id), deleted_at: new Date().toISOString() },
+            { merge: true }
+          )
+        )
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2500))
+    ]);
+  } catch (_) {}
+}
+
+async function hydrateDeletedIds() {
+  // /tmp is wiped on a cold start; pull the durable tombstones back once.
+  if (fs.existsSync(DELETED_IDS_FILE)) return readDeletedIdSet();
+  try {
+    const db = getAdminDb();
+    const snap = await Promise.race([
+      db.collection(DELETED_IDS_COLLECTION).get(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 1500))
+    ]);
+    const set = readDeletedIdSet();
+    snap.forEach((doc) => { if (doc.id) set.add(String(doc.id)); });
+  } catch (_) {}
+  // Persist even when the lookup failed so a quota-limited Firestore is only
+  // retried on the next cold start instead of on every single request.
+  persistDeletedIds();
+  return readDeletedIdSet();
+}
+
 const DELETED_DUMMY_IDS = new Set([
   "MT-1447-86769213",
   "MT-1447-11445807",
@@ -46,6 +114,7 @@ const DELETED_DUMMY_IDS = new Set([
 
 function readDiskCache() {
   const map = new Map();
+  const deletedIds = readDeletedIdSet();
 
   // 1. Seed from public/admissions_data.json
   try {
@@ -54,7 +123,7 @@ function readDiskCache() {
       const pList = JSON.parse(pContent) || [];
       pList.forEach(item => {
         const k = item.application_id || item.id;
-        if (k && !DELETED_DUMMY_IDS.has(k)) map.set(k, item);
+        if (k && !DELETED_DUMMY_IDS.has(k) && !deletedIds.has(String(k))) map.set(k, item);
       });
     }
   } catch (_) {}
@@ -66,7 +135,7 @@ function readDiskCache() {
       const cList = JSON.parse(content) || [];
       cList.forEach(item => {
         const k = item.application_id || item.id;
-        if (k && !DELETED_DUMMY_IDS.has(k)) map.set(k, item);
+        if (k && !DELETED_DUMMY_IDS.has(k) && !deletedIds.has(String(k))) map.set(k, item);
       });
     }
   } catch (_) {}
@@ -74,7 +143,7 @@ function readDiskCache() {
   // 3. Read from global in-memory cache
   if (global.__ADMISSIONS_CACHE__) {
     for (const [k, v] of global.__ADMISSIONS_CACHE__.entries()) {
-      if (!DELETED_DUMMY_IDS.has(k)) map.set(k, v);
+      if (!DELETED_DUMMY_IDS.has(k) && !deletedIds.has(String(k))) map.set(k, v);
     }
   }
 
@@ -84,6 +153,9 @@ function readDiskCache() {
 export function writeDiskCache(record) {
   try {
     if (record && record.application_id) {
+      // A permanently deleted record must never be written back (e.g. by a
+      // delayed status update that raced the delete).
+      if (readDeletedIdSet().has(String(record.application_id))) return;
       global.__ADMISSIONS_CACHE__.set(record.application_id, record);
     }
     const list = readDiskCache();
@@ -100,6 +172,8 @@ export function writeDiskCache(record) {
         fs.writeFileSync(PUBLIC_SEED_FILE, JSON.stringify(list, null, 2), "utf8");
       }
     } catch (_) {}
+    // Invalidate the short-lived read cache so the next GET sees this write.
+    if (global.__ADMISSION_FS_CACHE__) global.__ADMISSION_FS_CACHE__.at = 0;
   } catch (_) {}
 }
 
@@ -138,19 +212,76 @@ export default async function handler(req, res) {
 
   // GET: Fetch applications with multi-tier fallback (Admin SDK -> REST API -> Local Cache)
   if (req.method === "GET") {
+    await hydrateDeletedIds();
+    const deletedIds = readDeletedIdSet();
     let applications = [];
     let success = false;
 
-    // 1. Try Firebase Admin SDK
-    try {
-      const db = getAdminDb();
-      const snap = await db.collection("admission_applications").get();
-      snap.forEach((doc) => {
-        applications.push({ id: doc.id, ...doc.data() });
+    const sinceRaw = req.query?.since;
+    const sinceIso = Array.isArray(sinceRaw) ? sinceRaw[0] : sinceRaw;
+
+    // Delta mode: the WhatsApp bot polls this endpoint continuously. Returning
+    // only documents created after `since` keeps a full-collection scan (and the
+    // 50k/day free-tier Firestore read quota) out of that polling loop.
+    if (sinceIso && typeof sinceIso === "string") {
+      const delta = [];
+      let firestoreOk = false;
+      try {
+        const db = getAdminDb();
+        const snap = await db
+          .collection("admission_applications")
+          .where("created_at", ">", sinceIso)
+          .orderBy("created_at", "asc")
+          .limit(200)
+          .get();
+        snap.forEach((doc) => delta.push({ id: doc.id, ...doc.data() }));
+        firestoreOk = true;
+      } catch (_) {}
+
+      // The submitting instance also keeps a local copy in /tmp — include it so
+      // a fresh submission is not lost when Firestore is momentarily unavailable.
+      const cachedDelta = readDiskCache().filter(
+        (r) => String(r.created_at || r.submitted_at || "") > sinceIso
+      );
+
+      const deltaMap = new Map();
+      [...delta, ...cachedDelta].forEach((r) => {
+        const key = r.application_id || r.id;
+        if (key && !deletedIds.has(String(key))) deltaMap.set(key, r);
       });
+
+      // `degraded` tells the polling client its window was not fully read, so it
+      // must retry the same window instead of advancing its cursor past it.
+      return res.status(200).json({
+        success: true,
+        data: Array.from(deltaMap.values()),
+        since: sinceIso,
+        degraded: !firestoreOk
+      });
+    }
+
+    // 1. Try Firebase Admin SDK (cached briefly per instance so repeated page
+    //    loads and admin refreshes do not re-read the whole collection).
+    const fsCache = global.__ADMISSION_FS_CACHE__ = global.__ADMISSION_FS_CACHE__ || { at: 0, data: null };
+    let firestoreOk = false;
+    if (fsCache.data && Date.now() - fsCache.at < 30000) {
+      applications = fsCache.data;
       success = true;
-    } catch (grpcErr) {
-      console.warn("Admin SDK get note (falling back to REST/cache):", grpcErr.message);
+      firestoreOk = true;
+    } else {
+      try {
+        const db = getAdminDb();
+        const snap = await db.collection("admission_applications").limit(500).get();
+        snap.forEach((doc) => {
+          applications.push({ id: doc.id, ...doc.data() });
+        });
+        fsCache.data = applications;
+        fsCache.at = Date.now();
+        success = true;
+        firestoreOk = true;
+      } catch (grpcErr) {
+        console.warn("Admin SDK get note (falling back to REST/cache):", grpcErr.message);
+      }
     }
 
     // 2. Try Firestore REST API
@@ -199,14 +330,20 @@ export default async function handler(req, res) {
       }
     });
 
-    const merged = Array.from(map.values());
+    const merged = Array.from(map.values()).filter(
+      (item) => !deletedIds.has(String(item.application_id || item.id || ""))
+    );
     merged.sort((a, b) => {
       const da = new Date(b.created_at || b.submitted_at || 0).getTime();
       const dbTime = new Date(a.created_at || a.submitted_at || 0).getTime();
       return da - dbTime;
     });
 
-    return res.status(200).json({ success: true, data: merged });
+    return res.status(200).json({
+      success: true,
+      data: merged,
+      degraded: !firestoreOk
+    });
   }
 
   // DELETE or action === 'permanent_delete' / 'empty_trash'
@@ -221,10 +358,12 @@ export default async function handler(req, res) {
         let list = readDiskCache();
         const trashedIds = list.filter(r => r.status === "trash" || r.is_trash).map(r => r.application_id || r.id);
         list = list.filter(r => r.status !== "trash" && !r.is_trash);
+        await rememberDeletedIds(trashedIds);
         try {
           const db = getAdminDb();
           for (const tid of trashedIds) {
-            await db.collection("admission_applications").doc(tid).delete().catch(() => {});
+            if (!tid) continue;
+            await db.collection("admission_applications").doc(String(tid)).delete().catch(() => {});
           }
         } catch (_) {}
         try {
@@ -238,11 +377,24 @@ export default async function handler(req, res) {
 
       const appId = req.query?.applicationId || body.applicationId || body.application_id || body.id;
       if (appId) {
+        await rememberDeletedIds([appId]);
         let list = readDiskCache();
         list = list.filter(r => r.application_id !== appId && r.id !== appId);
         try {
           const db = getAdminDb();
-          await db.collection("admission_applications").doc(appId).delete().catch(() => {});
+          const collection = db.collection("admission_applications");
+          // The Firestore document id is not guaranteed to equal the
+          // application_id, so delete both the direct doc and any query match.
+          await Promise.race([
+            (async () => {
+              await collection.doc(String(appId)).delete().catch(() => {});
+              const snap = await collection.where("application_id", "==", appId).get().catch(() => null);
+              if (snap && !snap.empty) {
+                for (const doc of snap.docs) await doc.ref.delete().catch(() => {});
+              }
+            })(),
+            new Promise((resolve) => setTimeout(resolve, 4000))
+          ]);
         } catch (_) {}
         try {
           fs.writeFileSync(CACHE_FILE, JSON.stringify(list), "utf8");

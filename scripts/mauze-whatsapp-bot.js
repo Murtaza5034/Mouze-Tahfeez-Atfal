@@ -407,9 +407,7 @@ export function formatAdmissionConfirmationCredentials(adm) {
     `• *Access Password:* \`${its}\`\n` +
     `  _(Sign in using your 8-digit ITS number or phone ${phone})_\n\n` +
     `🌐 *Student Portal Access Link:*\n` +
-    (isKibar
-      ? `👉 *Al-Kibar Portal:* https://mouze-tahfeez-atfal.vercel.app/\n`
-      : `👉 *Al-Atfal Portal:* https://mouze-tahfeez-atfal.vercel.app/\n`) +
+    `👉 *Al-Atfal Portal:* https://mouze-tahfeez-atfal.vercel.app/\n` +
     (adm.venue_and_time ? `\n📍 *Batch & Venue:* ${adm.venue_and_time}\n` : '') +
     `━━━━━━━━━━━━━━━━━━━━━\n` +
     `📱 *WhatsApp Automated Helpline Services:*\n` +
@@ -464,6 +462,8 @@ export function getFontFiles() {
   })));
 }
 
+export const ATFAL_VALID_GROUPS = new Set(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10']);
+
 /**
  * Resolves the canonical, up-to-date group for any student.
  * Tracks latest groups, replacing stale groups like 'Hatim Mithai' or 'Admin'
@@ -515,8 +515,29 @@ export const firestoreStudentsMap = new Map();
  */
 export function syncStudentDoc(docId, data, section = 'atfal') {
   if (!docId) return;
+  // Bot is strictly for Atfal portal only. Ignore any Kibar student documents!
+  const prog = String(data?.program || '').toLowerCase();
+  const sec = String(data?.section || section || '').toLowerCase();
+  const port = String(data?.portal || '').toLowerCase();
+  const grp = String(data?.group_name || data?.group || '').toLowerCase();
+  const cat = String(data?.category || data?.type || '').toLowerCase();
+  const sName = String(data?.full_name || data?.name || '').toLowerCase();
+
+  if (
+    section === 'kibar' ||
+    data?.is_kibar === true ||
+    data?.kibar === true ||
+    sec.includes('kibar') ||
+    port.includes('kibar') ||
+    prog.includes('kibar') ||
+    grp.includes('kibar') ||
+    cat.includes('kibar') ||
+    sName.includes('kibar')
+  ) {
+    return;
+  }
   const sId = String(docId).trim();
-  if (!data || data.is_active === false) {
+  if (!data || data.is_active === false || (!data.full_name && !data.name)) {
     firestoreStudentsMap.delete(sId);
     if (data?.student_id) firestoreStudentsMap.delete(String(data.student_id).trim());
     // Also remove from linked subscriber cache if mapped to this student
@@ -533,7 +554,7 @@ export function syncStudentDoc(docId, data, section = 'atfal') {
   const resolvedId = String(data.student_id || sId).trim();
   const name = data.full_name || data.name || 'Student';
   const teacher = data.teacher_name || data.teacher || '';
-  const grp = data.group_name || data.group || resolveLatestStudentGroup(name, '', teacher);
+  const assignedGroup = data.group_name || data.group || resolveLatestStudentGroup(name, '', teacher);
   const rawPhone = data.whatsapp_number || data.phone_number || data.phone || '';
   const cpPhone = cleanPhone(rawPhone);
 
@@ -549,7 +570,7 @@ export function syncStudentDoc(docId, data, section = 'atfal') {
     teacher: teacher,
     teacher_id: data.teacher_id || '',
     badal_teacher_id: data.badal_teacher_id || null,
-    group: grp,
+    group: assignedGroup,
     juz: data.juz || '',
     surat: data.surat || '',
     is_active: data.is_active !== false,
@@ -580,7 +601,18 @@ export function refreshEmbeddedRosterFromFirestore() {
   if (firestoreStudentsMap.size > 0) {
     const uniqueStudents = new Map();
     for (const s of firestoreStudentsMap.values()) {
-      if (s.is_active !== false && s.id) {
+      const sGrp = String(s.group || '').trim();
+      if (
+        s.is_active !== false &&
+        s.id &&
+        s.name &&
+        s.name !== 'Student' &&
+        s.name !== 'undefined' &&
+        s.section !== 'kibar' &&
+        !String(s.name || '').toLowerCase().includes('demo') &&
+        !sGrp.toLowerCase().includes('kibar') &&
+        ATFAL_VALID_GROUPS.has(sGrp)
+      ) {
         uniqueStudents.set(s.id, s);
       }
     }
@@ -609,14 +641,20 @@ export function loadRoster() {
           const sId = s.student_id || s.id;
           if (sId === '8315df71-c824-4304-9dfa-b6d221a08d29') return false;
           if (sName.includes('fatema') && sName.includes('kothari')) return false;
+          if (sName.includes('demo')) return false;
+          if (s.section === 'kibar') return false;
+          if (String(s.group || '').toLowerCase().includes('kibar')) return false;
           return s.is_active !== false;
         });
-        // Track the latest groups and pre-seed firestoreStudentsMap
-        for (const s of embeddedRoster) {
+        // Track the latest groups and pre-seed firestoreStudentsMap with valid Atfal students
+        embeddedRoster = embeddedRoster.filter(s => {
           s.group = resolveLatestStudentGroup(s.name, s.group, s.teacher);
+          const sGrp = String(s.group || '').trim();
+          if (!ATFAL_VALID_GROUPS.has(sGrp)) return false;
           const sId = String(s.student_id || s.id).trim();
           if (sId) firestoreStudentsMap.set(sId, s);
-        }
+          return true;
+        });
         console.log(`[WHATSAPP BOT] Loaded ${embeddedRoster.length} active students from roster seed: ${p}`);
         break;
       }
@@ -637,8 +675,19 @@ export function loadLinkedSubscribers() {
   try {
     if (fs.existsSync(WA_SUBSCRIBERS_PATH)) {
       const data = JSON.parse(fs.readFileSync(WA_SUBSCRIBERS_PATH, 'utf8') || '{}');
+      let cleaned = false;
       for (const [phone, rec] of Object.entries(data)) {
+        if (!rec || !rec.student) continue;
+        const s = rec.student;
+        if (s.section === 'kibar' || String(s.group || '').toLowerCase().includes('kibar')) {
+          delete data[phone];
+          cleaned = true;
+          continue;
+        }
         linkedWASubscribersCache.set(String(phone), rec);
+      }
+      if (cleaned) {
+        fs.writeFileSync(WA_SUBSCRIBERS_PATH, JSON.stringify(data, null, 2));
       }
     }
   } catch (_) { }
@@ -806,6 +855,38 @@ export function isStartChatCommand(text) {
 /** True only for the explicit "Close chat" trigger. */
 export function isCloseChatCommand(text) {
   return CLOSE_CHAT_COMMANDS.includes(normalizeChatCommand(text));
+}
+
+/** True for common greetings or direct start/menu requests. */
+export function isGreetingOrStartOnly(text) {
+  if (!text) return false;
+  const norm = normalizeChatCommand(text);
+  const clean = String(text).toLowerCase().trim();
+  const greetings = [
+    'start chat', 'startchat', 'start the chat', 'chat start', 'start bot', 'bot start',
+    'start', 'bot', 'help', 'menu', 'main menu', 'dashboard',
+    'salam', 'salaam', 'assalam', 'assalamu alaikum', 'assalam o alaikum', 'afzalus salam', 'afzalus salaam',
+    'hi', 'hii', 'hiii', 'hello', 'hey'
+  ];
+  return greetings.includes(norm) || greetings.includes(clean);
+}
+
+/** True for any actionable keyword or menu number that indicates user wants bot assistance. */
+export function isBotInteractionTrigger(text) {
+  if (!text) return false;
+  const clean = String(text).toLowerCase().trim();
+  const norm = normalizeChatCommand(text);
+  if (isGreetingOrStartOnly(text)) return true;
+  if (/^[1-9]$/.test(clean)) return true;
+  const actionKeywords = [
+    'result', 'results', 'marks', 'score', 'scores', 'card',
+    'hazri', 'attendance', 'absent', 'present', 'leave', 'chutti',
+    'jadwal', 'hifz', 'sabaq', 'surah', 'juz',
+    'points', 'league', 'gem', 'gems',
+    'teacher', 'ustad', 'staff', 'students', 'class',
+    'punch', 'self punch', 'reminder', 'verify', 'link', 'unlink'
+  ];
+  return actionKeywords.some(kw => clean === kw || clean.startsWith(kw) || norm.includes(kw));
 }
 
 /**
@@ -1059,18 +1140,60 @@ export function matchTeacherToStudent(teacherName, studentTeacherName) {
   return false;
 }
 
+export function getTeacherAtfalGroups(teacher) {
+  if (!teacher) return [];
+  const tName = normalizeTeacherName(teacher.name || teacher.full_name || teacher.teacherName || '');
+  const groups = [];
+  if (tName.includes('kheroda')) groups.push('01');
+  if (tName.includes('murtaza') || tName.includes('hamid')) groups.push('02');
+  if (tName.includes('chikli') || tName.includes('chikhly')) groups.push('03');
+  if (tName.includes('nihal')) groups.push('04');
+  if (tName.includes('ghee')) { groups.push('05'); groups.push('08'); }
+  if (tName.includes('manpur')) groups.push('06');
+  if (tName.includes('taskeen')) groups.push('07');
+  if (tName.includes('rampura')) groups.push('09');
+  if (tName.includes('patan')) groups.push('10');
+  return groups;
+}
+
 /**
  * Returns all students allocated to the specified teacher based on active Firestore assignments.
+ * Strictly limited to Atfal students and the teacher's designated Atfal group(s).
  */
 export function findTeacherAllocatedStudents(teacher) {
   if (!teacher) return [];
-  const tId = String(teacher.id || teacher.user_id || '').trim();
-  const tName = teacher.name || teacher.full_name || '';
+  const tId = String(teacher.id || '').trim();
+  const tUserId = String(teacher.user_id || teacher.userId || teacher.teacherId || '').trim();
+  const tIds = [tId, tUserId].filter(Boolean);
+  const tName = teacher.name || teacher.full_name || teacher.teacherName || '';
+  const allowedGroups = getTeacherAtfalGroups(teacher);
 
   const allocated = embeddedRoster.filter(s => {
     if (s.is_active === false) return false;
-    if (tId && (String(s.teacher_id) === tId || String(s.badal_teacher_id) === tId)) return true;
-    if (tName && matchTeacherToStudent(tName, s.teacher)) return true;
+    if (s.section === 'kibar' || s.is_kibar === true) return false;
+    const sGrp = String(s.group || '').trim();
+    if (sGrp.toLowerCase().includes('kibar')) return false;
+    if (!ATFAL_VALID_GROUPS.has(sGrp)) return false;
+    if (!s.name || s.name === 'undefined' || s.name.toLowerCase().includes('demo')) return false;
+
+    // Must belong to this teacher's designated Atfal group
+    if (allowedGroups.length > 0 && !allowedGroups.includes(sGrp)) {
+      return false;
+    }
+
+    // Teacher match by ID or Name
+    const idMatch = tIds.length > 0 && tIds.some(id => String(s.teacher_id) === id || String(s.badal_teacher_id) === id);
+    const nameMatch = tName && s.teacher && s.teacher !== 'Unassigned teacher' && matchTeacherToStudent(tName, s.teacher);
+
+    if (idMatch || nameMatch) return true;
+
+    // If group matches directly and student does NOT have a different active teacher assigned
+    if (allowedGroups.length > 0 && allowedGroups.includes(sGrp)) {
+      if (s.teacher && s.teacher !== 'Unassigned teacher' && s.teacher !== 'undefined' && !matchTeacherToStudent(tName, s.teacher)) {
+        return false;
+      }
+      return true;
+    }
     return false;
   });
   return allocated.map(s => (typeof enrichStudentWithLatestResult === 'function' ? enrichStudentWithLatestResult(s) : s));
@@ -1117,6 +1240,20 @@ export function isActiveAtfalTeacher(name) {
 export function syncTeacherProfileRecord(docId, data) {
   if (!docId) return;
   const id = String(docId).trim();
+  // Strictly for Atfal portal only: Ignore any Kibar teachers!
+  if (
+    data && (
+      data.section === 'kibar' ||
+      data.portal_role === 'kibar-teacher' ||
+      (data.program && String(data.program).toLowerCase().includes('kibar'))
+    )
+  ) {
+    return;
+  }
+  const rawTeacherName = data?.full_name || data?.name || '';
+  if (data && !isActiveAtfalTeacher(rawTeacherName)) {
+    return;
+  }
   if (!data || data.is_active === false) {
     const existing = teacherProfilesById.get(id);
     if (existing) {
@@ -1301,8 +1438,17 @@ export function loadLinkedTeachers() {
   try {
     if (fs.existsSync(WA_TEACHERS_PATH)) {
       const data = JSON.parse(fs.readFileSync(WA_TEACHERS_PATH, 'utf8') || '{}');
+      let cleaned = false;
       for (const [phone, rec] of Object.entries(data)) {
+        if (!rec || !rec.teacherName || !isActiveAtfalTeacher(rec.teacherName) || rec.section === 'kibar') {
+          delete data[phone];
+          cleaned = true;
+          continue;
+        }
         linkedWATeachersCache.set(String(phone), rec);
+      }
+      if (cleaned) {
+        fs.writeFileSync(WA_TEACHERS_PATH, JSON.stringify(data, null, 2));
       }
     }
 
@@ -1543,36 +1689,67 @@ export function buildTeacherClassAttendanceSummary(teacher, dateStr = '') {
   const ist = getISTDateParts();
   const targetDateKey = dateStr || ist.dateKey;
   const targetDateDisplay = ist.dateDisplay;
+  const targetDayName = ist.dayName || ist.weekday || '';
 
   let present = 0, absent = 0, leave = 0, pending = 0;
   const presentNames = [];
   const absentNames = [];
   const leaveNames = [];
   const pendingNames = [];
+  const studentRecords = [];
 
   students.forEach(s => {
     const attRec = findStudentAttendance(s, s.phone, targetDateKey);
     const lvRec = findStudentLeave(s, s.phone, targetDateKey);
 
+    let status = 'Pending';
+    let statusLabel = 'Not Marked';
+    let statusEmoji = '⏳';
+
     if (lvRec && /approved|pending/i.test(lvRec.status)) {
       leave++;
       leaveNames.push(s.name);
+      status = 'Leave';
+      statusLabel = 'Leave';
+      statusEmoji = '📝';
     } else if (attRec) {
       const st = String(attRec.status || '').toLowerCase();
       if (st.includes('absent')) {
         absent++;
         absentNames.push(s.name);
+        status = 'Absent';
+        statusLabel = 'Absent';
+        statusEmoji = '❌';
       } else if (st.includes('leave') || st.includes('uzur')) {
         leave++;
         leaveNames.push(s.name);
+        status = 'Leave';
+        statusLabel = 'Leave';
+        statusEmoji = '📝';
       } else {
         present++;
         presentNames.push(s.name);
+        status = 'Present';
+        statusLabel = 'Present';
+        statusEmoji = '✅';
       }
     } else {
       pending++;
       pendingNames.push(s.name);
+      status = 'Pending';
+      statusLabel = 'Not Marked';
+      statusEmoji = '⏳';
     }
+
+    studentRecords.push({
+      name: s.name,
+      student_id: s.student_id || s.id,
+      its: s.its,
+      group: s.group || '',
+      status,
+      statusLabel,
+      statusEmoji
+    });
   });
 
   return {
@@ -1585,6 +1762,8 @@ export function buildTeacherClassAttendanceSummary(teacher, dateStr = '') {
     absentNames,
     leaveNames,
     pendingNames,
+    studentRecords,
+    dayName: targetDayName,
     dateDisplay: targetDateDisplay,
     dateKey: targetDateKey
   };
@@ -1617,7 +1796,7 @@ export function buildTeacherClassResultSummary(teacher) {
       `   📖 Current Juz: *Juz ${s.juz || '—'}* (${s.surat || '—'}) | Jadeed: *${s.totalJadeed || '—'}*\n\n`;
   });
 
-  text += `💡 *To send a student result card image, reply:* \`result [ITS or Name]\``;
+  text += `\n💡 Reply \`result [ITS or Name]\` to view full card image.\n\n💬 *Reply 1, 2, 3, 4, or 5*\nℹ️ Type *Close chat* to return to normal conversation.`;
   return text;
 }
 
@@ -1654,7 +1833,7 @@ export function buildTeacherAttendanceHistory(teacher) {
     text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`): ${st}\n`;
   });
 
-  text += `\n💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`;
+  text += `\n💬 *Reply 1, 2, 3, 4, or 5*\nℹ️ Type *Close chat* to return to normal conversation.`;
   return text;
 }
 
@@ -1674,8 +1853,20 @@ export function getISTDateParts(date = new Date()) {
     second: '2-digit'
   }).formatToParts(date);
   const get = (type) => parts.find(p => p.type === type)?.value || '';
+  const weekdayShort = get('weekday');
+  const dayNamesMap = {
+    Sun: 'Sunday',
+    Mon: 'Monday',
+    Tue: 'Tuesday',
+    Wed: 'Wednesday',
+    Thu: 'Thursday',
+    Fri: 'Friday',
+    Sat: 'Saturday'
+  };
+  const dayName = dayNamesMap[weekdayShort] || weekdayShort;
   return {
-    weekday: get('weekday'), // 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
+    dayName,
+    weekday: weekdayShort, // 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
     year: get('year'),
     month: get('month'),
     day: get('day'),
@@ -1691,7 +1882,7 @@ export function getISTDateParts(date = new Date()) {
  */
 export async function sendTeacherSelfAttendanceReminder(teacher, targetJid, senderPhone = '') {
   const ist = getISTDateParts();
-  const text = `\n\n` +
+  const text =
     `Kindly mark your *Self-Attendance* for today (*${ist.dateDisplay}*).\n` +
     `⏰ Scheduled Time: *4:25 PM*\n\n` +
     `Shukran jazeelan.\n\n` +
@@ -1710,14 +1901,26 @@ export async function sendTeacherElearningAttendanceReminder(teacher, targetJid,
   const ist = getISTDateParts();
   const summary = buildTeacherClassAttendanceSummary(teacher, ist.dateKey);
 
-  const absentStr = summary.absentNames.length > 0 ? `\n   ↳ _${summary.absentNames.join(', ')}_` : '';
-  const leaveStr = summary.leaveNames.length > 0 ? `\n   ↳ _${summary.leaveNames.join(', ')}_` : '';
+  const dayName = summary.dayName || ist.dayName || ist.weekday;
+  const dateDisplay = summary.dateDisplay || ist.dateDisplay;
 
-  const text = `\n\n` +
-    `*Class Attendance Summary (${ist.dateDisplay}):*\n` +
-    `• Total: *${summary.totalStudents}* | ✅ Present: *${summary.presentCount}* | ❌ Absent: *${summary.absentCount}*${absentStr}\n` +
-    `• 📝 Leave: *${summary.leaveCount}*${leaveStr}\n\n` +
-    `Kindly ensure daily Sabaq & Murajah entries are submitted.\n` +
+  let studentLines = '';
+  if (summary.studentRecords && summary.studentRecords.length > 0) {
+    studentLines = summary.studentRecords
+      .map(s => `• *${s.name}:* ${s.statusEmoji} ${s.statusLabel}`)
+      .join('\n');
+  } else {
+    studentLines = '_No allocated students found for your group._';
+  }
+
+  const text =
+    `📅 *${dayName}, ${dateDisplay}*\n` +
+    `*Attendance summary of your group child*\n\n` +
+    `${studentLines}\n\n` +
+    `📊 *Total:* *${summary.totalStudents}* | ✅ *Present:* *${summary.presentCount}* | ❌ *Absent:* *${summary.absentCount}*` +
+    (summary.leaveCount > 0 ? ` | 📝 *Leave:* *${summary.leaveCount}*` : '') +
+    (summary.pendingCount > 0 ? ` | ⏳ *Unmarked:* *${summary.pendingCount}*` : '') +
+    `\n\nKindly ensure daily Sabaq & Murajah entries are submitted.\n` +
     `Shukran.\n\n` +
     `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`;
 
@@ -1762,6 +1965,8 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
 
     for (const [phoneOrLid, rec] of linkedWATeachersCache.entries()) {
       if (!rec || !rec.teacherId) continue;
+      const rawRecName = rec.teacherName || '';
+      if (!isActiveAtfalTeacher(rawRecName) || rec.section === 'kibar') continue;
       const profile = teacherProfilesById.get(rec.teacherId) ||
         teacherProfilesByName.get(normalizeTeacherName(rec.teacherName)) || {
           id: rec.teacherId,
@@ -1770,6 +1975,7 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
           role: rec.role,
           email: rec.teacherEmail
         };
+      if (!isActiveAtfalTeacher(profile.name) || profile.section === 'kibar') continue;
 
       // Resolve real mobile phone number (prefer mobile over LID to prevent duplicate LID+phone shoots)
       let resolvedPhone = cleanPhone(rec.phone || '');
@@ -1803,6 +2009,7 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
 
     // Also include any staff profile teacher with a registered phone not yet added
     for (const t of teacherProfilesList) {
+      if (!isActiveAtfalTeacher(t.name) || t.section === 'kibar') continue;
       const phone = t.cleanPhone || t.cleanWhatsApp || '';
       if (!phone || phone.length < 10) continue;
       const phone10 = phone.slice(-10);
@@ -2295,7 +2502,7 @@ export async function syncTodayAttendanceFromFirestore() {
     const todayKey = ist.dateKey; // e.g. 2026-10-06
     const todayDisplay = ist.dateDisplay; // e.g. 06/10/2026
 
-    for (const colName of ['student_daily_attendance', 'kibar_student_daily_attendance']) {
+    for (const colName of ['student_daily_attendance']) {
       try {
         const [snap1, snap2] = await Promise.all([
           firestoreAdminDb.collection(colName).where('attendance_date', '==', todayKey).get(),
@@ -2704,7 +2911,7 @@ export function enrichStudentWithLatestResult(student) {
   return {
     ...sMatch,
     ...student,
-    teacher: sMatch.teacher || student.teacher || 'Janab Mulla Murtaza bhai Hamid',
+    teacher: sMatch.teacher || student.teacher || '',
     group: sMatch.group || student.group || '—',
     its: sMatch.its || student.its || '',
     name: sMatch.name || student.name || 'Student',
@@ -2888,7 +3095,7 @@ export function generateResultSvg(data) {
   const overallTotal = String(data.overallTotal || '40').trim();
   const juz = String(data.juz || '30').trim();
   const surat = String(data.surat || '—').trim();
-  const teacher = String(data.teacher || 'Janab Mulla Murtaza bhai Hamid').trim();
+  const teacher = String(data.teacher || '').trim();
   const group = String(data.group || '—').trim();
   const its = String(data.its || '').trim();
 
@@ -3328,12 +3535,8 @@ export async function initBaileysSocket() {
         continue;
       }
 
-      // Instant read receipt
-      try {
-        if (msg.key && sock?.readMessages) {
-          await sock.readMessages([msg.key]);
-        }
-      } catch (_) {}
+      // Keep messages unread so normal WhatsApp on phone keeps unread badge & blue ticks only show when user manually opens chat
+      // (Do not call sock.readMessages here)
 
       // Auto-extract and cache LID mapping
       try {
@@ -3448,6 +3651,16 @@ export async function sendWhatsAppMessage(targetJid, content, senderPhone = '', 
 
   // Always use clean text payload (strip buttons array if any to prevent Baileys button rejection)
   const sendPayload = (content && content.buttons && content.text) ? { text: content.text } : content;
+
+  // Universal protection: strip any leading whitespace/empty lines at top of messages
+  if (sendPayload) {
+    if (typeof sendPayload.text === 'string') {
+      sendPayload.text = sendPayload.text.replace(/^\s+/, '');
+    }
+    if (typeof sendPayload.caption === 'string') {
+      sendPayload.caption = sendPayload.caption.replace(/^\s+/, '');
+    }
+  }
 
   const targets = [];
   if (resolvedPhone && resolvedPhone.length >= 10 && resolvedPhone.length <= 13) {
@@ -3729,8 +3942,7 @@ export function formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents = []
   const sampleStudent = allocatedStudents.length > 0 ? allocatedStudents[0] : null;
   const sampleName = sampleStudent ? (sampleStudent.name.split(' ')[0] || 'Child') : 'Child';
 
-  return `\n\n` +
-    `Your WhatsApp is verified for *${studentCount} Students*.\n\n` +
+  return `Your WhatsApp is verified for *${studentCount} Students*.\n\n` +
     `*Commands:*\n` +
     `1️⃣ *1* — Students List 📋\n` +
     `2️⃣ *2* — Today's Hazri Summary 📊\n` +
@@ -3750,8 +3962,7 @@ export function formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents = []
 export function formatTeacherDashboardMenu(teacher, studentCount, sampleStudent = null) {
   const sampleName = sampleStudent ? (sampleStudent.name.split(' ')[0] || 'Child') : 'Child';
 
-  return `\n` +
-    `*Mauze Tahfeez — Teacher Portal*\n\n` +
+  return `*Mauze Tahfeez — Teacher Portal*\n\n` +
     `📚 *Allocated Students:* *${studentCount} Children*\n\n` +
     `*Commands:*\n` +
     `1️⃣ *1* — Students List 📋\n` +
@@ -3771,16 +3982,20 @@ export function formatTeacherDashboardMenu(teacher, studentCount, sampleStudent 
  */
 export function formatTeacherStudentsList(teacher, students) {
   if (!students || !students.length) {
-    return ``;
+    return (
+      `📋 *Allocated Students (0):*\n\n` +
+      `No active Atfal students allocated.\n\n` +
+      `💬 *Reply 1, 2, 3, 4, or 5*\n` +
+      `ℹ️ Type *Close chat* to return to normal conversation.`
+    );
   }
-  let text = `\n` +
-    `📋 *Allocated Students (${students.length}):*\n\n`;
+  let text = `📋 *Allocated Students (${students.length}):*\n\n`;
 
   students.forEach((s, idx) => {
-    text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`) — Juz ${s.juz || '—'} (${s.surat || '—'})\n`;
+    text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`) — Juz ${s.juz || '—'}${s.surat && s.surat !== '—' ? ` (${s.surat})` : ''}\n`;
   });
 
-  text += `\nShukran.\n\n💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`;
+  text += `\n💬 *Reply 1, 2, 3, 4, or 5*\nℹ️ Type *Close chat* to return to normal conversation.`;
   return text;
 }
 
@@ -3788,19 +4003,29 @@ export function formatTeacherStudentsList(teacher, students) {
  * Formats Today's Class Attendance Summary for an Atfal teacher.
  */
 export function formatTeacherAttendanceSummaryText(teacher, summary) {
-  const presentStr = summary.presentNames.length > 0 ? `\n   ↳ _${summary.presentNames.join(', ')}_` : '';
-  const absentStr = summary.absentNames.length > 0 ? `\n   ↳ _${summary.absentNames.join(', ')}_` : '';
-  const leaveStr = summary.leaveNames.length > 0 ? `\n   ↳ _${summary.leaveNames.join(', ')}_` : '';
-  const pendingStr = summary.pendingNames.length > 0 ? `\n   ↳ _${summary.pendingNames.join(', ')}_` : '';
+  const ist = getISTDateParts();
+  const dayName = summary.dayName || ist.dayName || ist.weekday;
+  const dateDisplay = summary.dateDisplay || ist.dateDisplay;
 
-  return `\n\n` +
-    `*Attendance Summary (${summary.dateDisplay}):*\n` +
-    `• Total: *${summary.totalStudents}* | ✅ Present: *${summary.presentCount}*\n` +
-    `• ❌ Absent: *${summary.absentCount}*${absentStr}\n` +
-    `• 📝 Leave: *${summary.leaveCount}*${leaveStr}\n` +
-    `• ⏳ Pending: *${summary.pendingCount}*${pendingStr}\n\n` +
-    `Shukran.\n\n` +
-    `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+  let studentLines = '';
+  if (summary.studentRecords && summary.studentRecords.length > 0) {
+    studentLines = summary.studentRecords
+      .map(s => `• *${s.name}:* ${s.statusEmoji} ${s.statusLabel}`)
+      .join('\n');
+  } else {
+    studentLines = '_No allocated students found for your group._';
+  }
+
+  return (
+    `📅 *${dayName}, ${dateDisplay}*\n` +
+    `*Attendance summary of your group child*\n\n` +
+    `${studentLines}\n\n` +
+    `📊 *Total:* *${summary.totalStudents}* | ✅ *Present:* *${summary.presentCount}* | ❌ *Absent:* *${summary.absentCount}*` +
+    (summary.leaveCount > 0 ? ` | 📝 *Leave:* *${summary.leaveCount}*` : '') +
+    (summary.pendingCount > 0 ? ` | ⏳ *Unmarked:* *${summary.pendingCount}*` : '') +
+    `\n\n💬 *Reply 1, 2, 3, 4, or 5*\n` +
+    `ℹ️ Type *Close chat* to return to normal conversation.`
+  );
 }
 
 /**
@@ -3848,7 +4073,7 @@ export function resolveGuidedChatIdentity(senderPhone, rawJidId = '') {
   const teacher = (teacherRec && teacherRec.teacher) || verifyTeacherByPhone(phone) || (lid ? verifyTeacherByPhone(lid) : null);
   if (teacher) {
     const allocatedStudents = findTeacherAllocatedStudents(teacher) || [];
-    return { role: 'teacher', teacher, allocatedStudents, student: null };
+    return { role: 'teacher', teacher, allocatedStudents, student: null, phone };
   }
 
   // 2. Linked parent / student subscriber, or roster phone auto-match
@@ -3859,11 +4084,11 @@ export function resolveGuidedChatIdentity(senderPhone, rawJidId = '') {
     student = lookupStudentInRoster({ phone: phone }) || (lid ? lookupStudentInRoster({ phone: lid }) : null);
   }
   if (student) {
-    return { role: 'parent', teacher: null, allocatedStudents: [], student };
+    return { role: 'parent', teacher: null, allocatedStudents: [], student, phone };
   }
 
   // 3. Brand-new / unregistered number
-  return { role: 'guest', teacher: null, allocatedStudents: [], student: null };
+  return { role: 'guest', teacher: null, allocatedStudents: [], student: null, phone };
 }
 
 /** Shared footer explaining how to end a guided chat. */
@@ -3877,76 +4102,73 @@ const GUIDED_CHAT_FOOTER =
  * Builds the "Start chat" welcome + menu message for the detected role.
  */
 export function formatGuidedChatWelcome(identity = {}) {
-  const { role, teacher, allocatedStudents = [], student } = identity;
-
+  const { role, teacher, allocatedStudents = [], student, phone = '' } = identity;
+  const phoneDisplay = phone ? ('+' + phone) : '';
   const header =
-    '🤖 *Mauze Tahfeez Assistant* — Chat Started\n' +
-    '━━━━━━━━━━━━━━━━━━━━━\n' +
-    'Salam Jameel,\n';
+    '🤖 *Mauze Tahfeez Assistant*\n' +
+    '━━━━━━━━━━━━━━━━━━━━━\n';
 
-  // A. Teacher / staff
+  // A. Teacher / Staff
   if (role === 'teacher' && teacher) {
+    const count = allocatedStudents.length;
     return header +
-      `Respected Ustad *${teacher.name || 'Janab'}*,\n` +
-      '✅ The assistant is now *ACTIVE* for this chat.' +
-      formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents) +
-      GUIDED_CHAT_FOOTER;
+      'Afzalus Salaam, *' + (teacher.name || 'Janab') + '*,\n' +
+      (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '` (Verified Staff)\n') : '') +
+      '👥 Class: *' + count + ' Students*\n\n' +
+      '*Menu Options:*\n' +
+      '1️⃣ *1* — Students List 👥\n' +
+      '2️⃣ *2* — Today\'s Hazri Summary 📋\n' +
+      '3️⃣ *3* — Attendance History 📅\n' +
+      '4️⃣ *4* — Class Results & Scores 📊\n' +
+      '5️⃣ *5* — Self-Attendance Punch ⏰\n\n' +
+      '💬 *Reply 1, 2, 3, 4, or 5*\n' +
+      'ℹ️ Type *Close chat* to return to normal conversation.';
   }
 
-  // B. Linked parent / student
+  // B. Linked Parent / Student
   if (role === 'parent' && student) {
     return header +
-      'Respected Parent,\n' +
-      '✅ The assistant is now *ACTIVE* for this chat.\n\n' +
-      `👤 Student: *${student.name || 'Student'}* (\`${student.its || 'Verified'}\`)\n\n` +
-      '*Options:*\n' +
+      'Afzalus Salaam,\n' +
+      (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '`\n') : '') +
+      '👤 Student: *' + (student.name || 'Student') + '* (ITS: `' + (student.its || 'Verified') + '`)\n\n' +
+      '*Menu Options:*\n' +
       '1️⃣ *1* — Weekly Result Card 📊\n' +
-      '2️⃣ *2* — Today\'s Attendance 📋\n' +
-      '3️⃣ *3* — Leave Application & Status 📝\n' +
-      '4️⃣ *4* — Atfal Gem League Points 💎\n' +
-      '5️⃣ *5* — Helpline 📞\n\n' +
-      `🌐 *Portal:* ${BOT_CONFIG.PORTAL_URL}\n` +
-      GUIDED_CHAT_FOOTER;
+      '2️⃣ *2* — Today\'s Hazri (Attendance) 📋\n' +
+      '3️⃣ *3* — Leave Status & Apply 📝\n' +
+      '4️⃣ *4* — Gem League Points 💎\n' +
+      '5️⃣ *5* — Contact Helpline 📞\n\n' +
+      '💬 *Reply 1, 2, 3, 4, or 5*\n' +
+      'ℹ️ Type *Close chat* to return to normal conversation.';
   }
 
-  // C. Brand-new / unregistered number
+  // C. Brand-new / Unregistered Number
   return header +
-    'Welcome to *Mauze Tahfeez Galiakot*.\n' +
-    '✅ The assistant is now *ACTIVE* for this chat.\n\n' +
-    '*Here is how to use this chat:*\n' +
-    "1️⃣ *Parents:* reply with your child's *8-digit ITS number* to connect updates, or\n" +
-    '👉 `/verify [Contact], [Name], [ITS]`\n' +
-    '2️⃣ *Ustad / Staff:* reply `/teacher [Full Name], [Email]` to link your staff profile.\n' +
-    '3️⃣ *New Admission (1447-48H):*\n' +
-    '👉 https://mouze-tahfeez-atfal.vercel.app/admission\n\n' +
-    `🌐 *Portal:* ${BOT_CONFIG.PORTAL_URL}\n` +
-    GUIDED_CHAT_FOOTER;
+    'Afzalus Salaam,\n' +
+    (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '` (Unregistered)\n\n') : '\n') +
+    '*Quick Options:*\n' +
+    '1️⃣ *Parents:* Reply with child\'s *8-digit ITS number* to link.\n' +
+    '2️⃣ *Staff:* Reply `/teacher [Full Name], [Email]` to link.\n' +
+    '3️⃣ *Admissions:* https://mouze-tahfeez-atfal.vercel.app/admission\n\n' +
+    '💬 *Reply with your child\'s ITS number to link*\n' +
+    'ℹ️ Type *Close chat* to return to normal conversation.';
 }
 
 /**
- * Builds the "Close chat" confirmation. After this the bot stays silent and
- * normal (manual) chat applies until the user types "Start chat" again.
+ * Builds the "Close chat" confirmation. The bot remains completely silent
+ * in normal chat until the user explicitly types "Start chat" again.
  */
 export function formatGuidedChatClosed(wasOpen = true) {
   return '🔒 *Chat Closed*\n' +
     '━━━━━━━━━━━━━━━━━━━━━\n' +
-    (wasOpen
-      ? 'The assistant has been switched *OFF* for this chat.\n'
-      : 'The assistant was already switched *OFF* for this chat.\n') +
-    'You are now in *normal chat* — our team will reply to you here personally.\n\n' +
-    '👉 Type *Start chat* anytime to switch the assistant back ON.\n\n' +
-    `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
-    '*Mauze Tahfeez - Galiakot*';
+    'The assistant is now *OFF*. You can now chat normally with our team.\n\n' +
+    '👉 Type *Start chat* anytime to switch the assistant back ON.\n' +
+    `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}`;
 }
 
 // ---------------------------------------------------------------------------
 // Inbound Message Router & Instant Responder for WhatsApp Bot
 // ---------------------------------------------------------------------------
 
-/**
- * Recursively unwraps interactive, view-once, ephemeral, and button messages
- * to extract clean user text from any WhatsApp device.
- */
 export function extractMessageText(message) {
   if (!message) return '';
   let m = message;
@@ -4057,12 +4279,11 @@ export async function handleIncomingWhatsAppMessage(msg) {
     return;
   }
 
-  // Bot is OFF for this user -> stay silent so normal/manual chat can proceed.
-  // Greetings (hi / salam / hello) are dropped here BEFORE the anti-spam budget
-  // is touched, so chatter in normal chat can never block a later "Start chat".
+  // User requirement: The bot responds ONLY when the user explicitly types 'Start chat'.
+  // When the chat is closed/off, normal chat applies and the bot remains 100% silent.
   const hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
   if (!hasOpenSession) {
-    console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while the bot is OFF. Normal chat mode (silent pass-through). Type "Start chat" to activate the bot.`);
+    console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while the bot is OFF. Normal chat mode (silent pass-through). User must type 'Start chat' to activate.`);
     return;
   }
 
@@ -4200,8 +4421,8 @@ export async function handleIncomingWhatsAppMessage(msg) {
       cleanCmd.includes('attendance') ||
       cleanCmd.includes('hazri')
     ) {
-      // Non-blocking sync today's attendance in background; instant in-memory response
-      syncTodayAttendanceFromFirestore().catch(() => {});
+      // Sync today's latest attendance from Firestore before rendering summary
+      await syncTodayAttendanceFromFirestore().catch(() => {});
       const summary = buildTeacherClassAttendanceSummary(teacher);
       const text = formatTeacherAttendanceSummaryText(teacher, summary);
       await sendWhatsAppMessage(remoteJid, { text }, senderPhone);
@@ -4552,7 +4773,7 @@ export async function handleIncomingWhatsAppMessage(msg) {
       return;
     } else {
       await sendWhatsAppMessage(remoteJid, {
-        text: `📝 *Tahfeez Admission Form (1447-48H)*\n\nNo active admission record found for your number.\nTo submit a new admission application for *Al-Atfal (Kids)*, *Al-Kibar (Adults)* or *Al-Sigar*, please fill out our online form:\n\n👉 *Online Admission Form:* https://mouze-tahfeez-atfal.vercel.app/admission\n\n📞 Helpline: ${BOT_CONFIG.HELPLINE_NUMBER}\n*Mauze Tahfeez - Galiakot*`
+        text: `📝 *Tahfeez Admission Form (1447-48H)*\n\nNo active admission record found for your number.\nTo submit a new admission application for *Al-Atfal (Kids)*, please fill out our online form:\n\n👉 *Online Admission Form:* https://mouze-tahfeez-atfal.vercel.app/admission\n\n📞 Helpline: ${BOT_CONFIG.HELPLINE_NUMBER}\n*Mauze Tahfeez - Galiakot*`
       }, senderPhone);
       return;
     }
@@ -5166,8 +5387,7 @@ export async function dispatchStudentNotification(payload) {
     if (targetName) saveAttendanceRecord(`name:${targetName.toLowerCase()}`, record);
     if (targetStudentId) saveAttendanceRecord(`id:${targetStudentId}`, record);
 
-    messageText = `\n` +
-      `Respected Parent,\n\n` +
+    messageText = `Respected Parent,\n\n` +
       `Attendance marked for *${studentDisplayName}*${targetIts ? ` (\`${targetIts}\`)` : ''}:\n` +
       `📅 Date: *${attDate}*\n` +
       `📌 Today: *${statusEmoji} ${attStatus}*\n\n` +
@@ -5180,8 +5400,7 @@ export async function dispatchStudentNotification(payload) {
     const teacherName = details?.teacher_name ? ` by *${details.teacher_name}*` : '';
     const dateStr = details?.date || details?.week_date || details?.weekDate || new Date().toLocaleDateString('en-GB');
 
-    messageText = `\n` +
-      `🏆 *Weekly Result Live Update*\n\n` +
+    messageText = `🏆 *Weekly Result Live Update*\n\n` +
       `Respected Parent,\n` +
       `Your child *${studentDisplayName}*${targetIts ? ` (\`${targetIts}\`)` : ''}'s weekly result has been submitted${teacherName} and is now live!\n\n` +
       `📊 *Score:* *${score}/100*\n` +
@@ -5195,8 +5414,7 @@ export async function dispatchStudentNotification(payload) {
     const periodStr = fromD && tillD ? `${fromD} to ${tillD}` : (fromD || 'Requested Dates');
     const reasonStr = details?.reason || details?.note || 'Personal Leave';
 
-    messageText = `\n` +
-      `📝 *Leave Application: ${studentDisplayName}*\n\n` +
+    messageText = `📝 *Leave Application: ${studentDisplayName}*\n\n` +
       `📅 Period: *${periodStr}*\n` +
       `📝 Reason: *${reasonStr}*\n` +
       `⏳ Status: *Pending Approval*\n\n` +
@@ -5210,8 +5428,7 @@ export async function dispatchStudentNotification(payload) {
     const periodStr = fromD && tillD ? `${fromD} to ${tillD}` : (fromD || '');
     const comment = details?.comment || details?.adminComment || details?.admin_comment || details?.note || '';
 
-    messageText = `\n` +
-      `📝 *Leave Update: ${studentDisplayName}*\n\n` +
+    messageText = `📝 *Leave Update: ${studentDisplayName}*\n\n` +
       (periodStr ? `📅 Period: *${periodStr}*\n` : '') +
       `📌 Status: *${statusEmoji} ${lvStatus}*\n` +
       (comment ? `💬 Remark: _${comment}_\n\n` : '\n') +
@@ -5220,8 +5437,7 @@ export async function dispatchStudentNotification(payload) {
   } else if (type === 'leave_chat_message') {
     const comment = details?.comment || details?.adminComment || details?.admin_comment || details?.note || details?.body || '';
 
-    messageText = `\n` +
-      `💬 *Leave Chat: ${studentDisplayName}*\n` +
+    messageText = `💬 *Leave Chat: ${studentDisplayName}*\n` +
       `_${comment}_\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
       `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
@@ -5232,8 +5448,7 @@ export async function dispatchStudentNotification(payload) {
     const periodStr = fromD && tillD ? `${fromD} to ${tillD}` : (fromD || '');
     const reasonStr = details?.reason || details?.body || '';
 
-    messageText = `\n` +
-      `*${evName}*\n` +
+    messageText = `*${evName}*\n` +
       (periodStr ? `📅 Period: *${periodStr}*\n` : '') +
       (reasonStr ? `📝 Note: _${reasonStr}_\n` : '') +
       `Holiday marked for *${studentDisplayName}*.\n\n` +
@@ -5244,20 +5459,17 @@ export async function dispatchStudentNotification(payload) {
     const monthName = details?.monthName || hijriNow.nameEn;
     const payUrl = 'https://www.its52.com/Login.aspx?OneLogin=MAZSTUDENT';
 
-    messageText = `\n` +
-      `Respected Parent,\n\n` +
+    messageText = `Respected Parent,\n\n` +
       `Hub Raqam reminder for *${monthName}* for *${studentDisplayName}*${targetIts ? ` (\`${targetIts}\`)` : ''}:\n\n` +
       `💳 *Pay Online:*\n${payUrl}\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
       `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave)*`;
   } else if (type === 'jadwal') {
-    messageText = `\n` +
-      `Hifz timetable and target updated for *${studentDisplayName}*.\n\n` +
+    messageText = `Hifz timetable and target updated for *${studentDisplayName}*.\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
       `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
   } else {
-    messageText = `\n` +
-      `*${studentDisplayName}:* ${details?.body || details?.title || 'New update recorded.'}\n\n` +
+    messageText = `*${studentDisplayName}:* ${details?.body || details?.title || 'New update recorded.'}\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
       `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League)*`;
   }
@@ -5457,7 +5669,6 @@ export function initFirestoreRealtimeListeners() {
     };
 
     listenToChildProfiles('child_profiles', 'atfal');
-    listenToChildProfiles('kibar_child_profiles', 'kibar');
 
     // 2. Listen to teacher_profiles and kibar_teacher_profiles (Real-Time Staff & Phone Numbers)
     const listenToTeacherProfiles = (colName, section) => {
@@ -5481,7 +5692,6 @@ export function initFirestoreRealtimeListeners() {
     };
 
     listenToTeacherProfiles('teacher_profiles', 'atfal');
-    listenToTeacherProfiles('kibar_teacher_profiles', 'kibar');
 
     // 3. Listen to student_leaves
     const listenToLeaves = (colName) => {
@@ -5555,7 +5765,6 @@ export function initFirestoreRealtimeListeners() {
     };
 
     listenToLeaves('student_leaves');
-    listenToLeaves('kibar_student_leaves');
 
     // 4. Listen to student_daily_attendance
     const listenToAttendance = (colName) => {
@@ -5598,7 +5807,6 @@ export function initFirestoreRealtimeListeners() {
     };
 
     listenToAttendance('student_daily_attendance');
-    listenToAttendance('kibar_student_daily_attendance');
 
     // 5. Listen to weekly_results and kibar_weekly_results (Mark Progress)
     const listenToWeeklyResults = (colName) => {
@@ -5656,7 +5864,6 @@ export function initFirestoreRealtimeListeners() {
     };
 
     listenToWeeklyResults('weekly_results');
-    listenToWeeklyResults('kibar_weekly_results');
 
     // Sync today's attendance initially
     syncTodayAttendanceFromFirestore().catch(() => {});
@@ -6775,10 +6982,19 @@ export function startWhatsAppBotEngine() {
     console.log(`[WHATSAPP BOT] ⏱ Monday-Saturday Teacher Scheduler Active (4:25 PM Self-Attendance & 10:00 PM eLearning/Attendance Summary).`);
 
     // Live Admissions Auto-Sync Worker (Deduplicated, Protected from spamming old submissions)
-    const syncAdmissionsFromCloud = async () => {
+    // Polls a cheap "created since" delta every 10s and does a full sync only
+    // every 5 minutes, so the Firestore read quota is never burned by polling.
+    let lastAdmissionSyncIso = '';
+    let lastFullAdmissionSyncAt = 0;
+    const syncAdmissionsFromCloud = async (forceFull = false) => {
       try {
         const cloudUrl = 'https://mouze-tahfeez-atfal.vercel.app/api/admission-admin';
-        const res = await fetch(cloudUrl, { signal: AbortSignal.timeout(4000) });
+        const nowMs = Date.now();
+        const doFull = forceFull || !lastAdmissionSyncIso || (nowMs - lastFullAdmissionSyncAt > 5 * 60 * 1000);
+        const requestUrl = doFull
+          ? cloudUrl
+          : `${cloudUrl}?since=${encodeURIComponent(lastAdmissionSyncIso)}`;
+        const res = await fetch(requestUrl, { signal: AbortSignal.timeout(6000) });
         if (res.ok) {
           const json = await res.json();
           if (json.success && Array.isArray(json.data)) {
@@ -6790,12 +7006,34 @@ export function startWhatsAppBotEngine() {
               }
             } catch (_) {}
 
-            const map = new Map();
-            localList.forEach(item => { if (item.application_id) map.set(item.application_id, item); });
+            // IDs the admin permanently deleted. The cloud copy can lag behind
+            // (static seed file on Vercel), so never pull these back in.
+            let tombstonedIds = new Set();
+            try {
+              const tombstonePath = path.resolve('.admission-deleted-ids.json');
+              if (fs.existsSync(tombstonePath)) {
+                const ids = JSON.parse(fs.readFileSync(tombstonePath, 'utf8')) || [];
+                if (Array.isArray(ids)) tombstonedIds = new Set(ids.map(String));
+              }
+            } catch (_) {}
 
+            const map = new Map();
             let hasNew = false;
+            localList.forEach(item => {
+              const id = String(item.application_id || item.id || '');
+              if (!id) return;
+              if (tombstonedIds.has(id)) {
+                // Purge any previously re-synced copy from the local seed.
+                hasNew = true;
+                return;
+              }
+              if (item.application_id) map.set(item.application_id, item);
+            });
+
             const now = Date.now();
-            const FRESH_SUBMISSION_WINDOW_MS = 10 * 60 * 1000; // 10 minutes max for auto-welcome
+            // 30 minutes so a quota hiccup / brief bot restart cannot swallow the
+            // welcome message, while still never greeting genuinely old records.
+            const FRESH_SUBMISSION_WINDOW_MS = 30 * 60 * 1000;
 
             const DELETED_DUMMY_IDS = new Set([
               'MT-1447-86769213',
@@ -6806,6 +7044,7 @@ export function startWhatsAppBotEngine() {
 
             for (const item of json.data) {
               if (!item.application_id || DELETED_DUMMY_IDS.has(item.application_id) || DELETED_DUMMY_IDS.has(item.id)) continue;
+              if (tombstonedIds.has(String(item.application_id)) || tombstonedIds.has(String(item.id || ''))) continue;
               if (!map.has(item.application_id)) {
                 map.set(item.application_id, item);
                 hasNew = true;
@@ -6818,7 +7057,6 @@ export function startWhatsAppBotEngine() {
 
               // Auto-dispatch welcome notification ONLY IF fresh AND not yet dispatched
               if (isFresh && !isAdmissionDispatched(item.application_id, 'submission') && item.status === 'pending') {
-                saveDispatchedAdmission(item.application_id, 'submission');
                 const rawPhone = item.whatsapp_number || item.phone || '';
                 const phone = cleanPhone(rawPhone);
                 const fullName = item.full_name || 'Mumin';
@@ -6827,9 +7065,17 @@ export function startWhatsAppBotEngine() {
 
                 if (sock && baileysStatus === 'CONNECTED' && phone) {
                   const jid = `${phone}@s.whatsapp.net`;
-                  const welcomeMsg = `Salaam ${fullName},\n\nThank you for registering for *${prog}* (1447-48H) at Tahfeez Galiakot.\n\nYour admission status is: *⏳ Pending Admin Review*\nApplication Ref ID: *${appId}*\n\nWe have received your application and our administration will review and update you shortly.\n\nHelpline: +91 81079 25353\nTahfeez – Galiakot`;
-                  await sock.sendMessage(jid, { text: welcomeMsg });
-                  console.log(`[ADMISSION-CLOUD-SYNC] 🚀 Auto-dispatched welcome WhatsApp to +${phone} for ${fullName} (${appId})`);
+                  const welcomeMsg = `Salaam *${fullName}*,\n\nThank you for registering for *${prog}* (1447-48H) at Tahfeez Galiakot.\n\nYour admission status is: *⏳ Pending Admin Review*\nApplication Ref ID: *${appId}*\n\nWe have received your application. Our administration will review it and let you know soon.\n\n📞 Helpline: +91 81079 25353\n*Mauze Tahfeez – Galiakot*`;
+                  try {
+                    await sock.sendMessage(jid, { text: welcomeMsg });
+                    // Mark only after a successful send, so a reconnect or a
+                    // transient failure retries on the next 10s cycle instead
+                    // of silently losing the welcome message.
+                    saveDispatchedAdmission(item.application_id, 'submission');
+                    console.log(`[ADMISSION-CLOUD-SYNC] 🚀 Auto-dispatched welcome WhatsApp to +${phone} for ${fullName} (${appId})`);
+                  } catch (sendErr) {
+                    console.warn('[ADMISSION-CLOUD-SYNC] ⚠️ Welcome send failed, will retry:', sendErr.message);
+                  }
                 }
               } else if (!isAdmissionDispatched(item.application_id, 'submission')) {
                 // Mark older historical submission as recorded so it never gets fired later
@@ -6842,15 +7088,52 @@ export function startWhatsAppBotEngine() {
               fs.writeFileSync(dataPath, JSON.stringify(merged, null, 2), 'utf8');
               console.log(`[ADMISSION-CLOUD-SYNC] 📥 Synced ${merged.length} admissions from Vercel cloud to local disk.`);
             }
+
+            // Next poll only asks for records created after this instant
+            // (1 minute of overlap guards against clock/ordering skew).
+            if (json.degraded === true) {
+              // The server could not read its own store — retry this same window
+              // instead of skipping past submissions created during the outage.
+              console.warn('[ADMISSION-CLOUD-SYNC] ⚠️ Cloud read degraded; retrying the same window.');
+            } else {
+              lastAdmissionSyncIso = new Date(Date.now() - 60 * 1000).toISOString();
+              if (doFull) lastFullAdmissionSyncAt = Date.now();
+            }
           }
         }
       } catch (_) {}
     };
 
-    // Run admission sync every 10 seconds
-    setInterval(syncAdmissionsFromCloud, 10000);
-    setTimeout(syncAdmissionsFromCloud, 2000);
-    console.log(`[WHATSAPP BOT] 🔄 Cloud Admission Auto-Sync Worker active (polling Vercel every 5s).`);
+    // Delta poll every 10s; the worker itself escalates to a full sync every 5 minutes.
+    setInterval(() => { syncAdmissionsFromCloud(false); }, 10000);
+    setTimeout(() => { syncAdmissionsFromCloud(true); }, 2000);
+    console.log(`[WHATSAPP BOT] 🔄 Cloud Admission Auto-Sync Worker active (delta poll every 10s, full sync every 5 min).`);
+
+    // Always-on scheduled-notification dispatcher. Scheduled app notifications
+    // used to fire only while an admin had the portal open in a browser; this
+    // daemon runs 24/7, so schedules now fire at their exact time regardless.
+    const runScheduledNotificationDispatcher = async () => {
+      try {
+        const res = await fetch('https://mouze-tahfeez-atfal.vercel.app/api/send-fcm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'process-scheduled', source: 'bot-scheduler' }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) {
+          const json = await res.json().catch(() => null);
+          if (json && Array.isArray(json.processed) && (json.processed.length || json.failed?.length)) {
+            console.log(
+              `[NOTIF-SCHEDULER] ⏰ Dispatched ${json.processed.length} due scheduled notification(s)` +
+              `${json.failed?.length ? ` (${json.failed.length} failed)` : ''}.`,
+            );
+          }
+        }
+      } catch (_) {}
+    };
+    setInterval(runScheduledNotificationDispatcher, 30 * 1000);
+    setTimeout(runScheduledNotificationDispatcher, 8 * 1000);
+    console.log(`[WHATSAPP BOT] ⏰ Scheduled notification dispatcher active (every 30s).`);
   });
 
   // Universal multi-port listeners: bind all common Railway/cloud ports (2785, 8080, 3000)

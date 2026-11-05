@@ -26,6 +26,7 @@ import {
   Check,
 } from "lucide-react";
 import "./StudentProfileView.css";
+import AtfalStudentIdCard from "./AtfalStudentIdCard.jsx";
 import { compressImageToDataUrl, cleanPhotoUrl } from "../utils/imageUtils.js";
 
 const resolveStudentPhoto = cleanPhotoUrl;
@@ -647,235 +648,298 @@ export default function StudentProfileView({
   const displayGroup = studentProfile?.group_name || studentProfile?.groupName || "Assigned by Admin";
   const displayWhatsapp = studentProfile?.whatsapp_number || "Not provided";
   const displayGender = (studentProfile?.gender || "male").toLowerCase() === "female" ? "Female" : "Male";
-  const displayJuz = studentProfile?.juz || hifzDetails?.juz || childInfo.hifzJuz || "—";
-  const displaySurat = studentProfile?.surat || hifzDetails?.surat || childInfo.hifzSurat || "—";
+  const displayJuz = studentProfile?.latestResult?.wusool_juz || studentProfile?.wusool_juz || studentProfile?.juz || hifzDetails?.juz || childInfo.hifzJuz || "—";
+  const displaySurat = studentProfile?.latestResult?.wusool_surah || studentProfile?.wusool_surah || studentProfile?.surat || hifzDetails?.surat || childInfo.hifzSurat || "—";
   const displayMuhaffiz = studentProfile?.teacherName || studentProfile?.teacher_name || hifzDetails?.muhaffiz_name || childInfo.muhaffizName || "Assigned Teacher";
+
+  const isAtfal =
+    !isKibar &&
+    !studentProfile?.is_kibar &&
+    studentProfile?.section !== "kibar" &&
+    portalRole !== "kibar-student";
 
   return (
     <div className="student-profile-wrapper">
-      {/* ----------------- 1. HERO PROFILE CARD ----------------- */}
-      <div className="sp-hero-card">
-        <div className="sp-hero-left">
-          <div className="sp-avatar-container">
-            {pendingPhoto?.url ? (
-              <>
-                <img src={pendingPhoto.url} alt={displayName} className="sp-avatar-img" />
-                <span className="sp-avatar-pending-badge">Reviewing</span>
-              </>
-            ) : activePhotoUrl ? (
-              <img
-                src={activePhotoUrl}
-                alt={displayName}
-                className="sp-avatar-img"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.style.display = "none";
-                  const fb = e.currentTarget.parentElement?.querySelector(".sp-avatar-placeholder");
-                  if (fb) fb.style.display = "flex";
-                }}
-              />
-            ) : null}
-            <div className="sp-avatar-placeholder" style={{ display: activePhotoUrl ? "none" : "flex" }}>
-              <User size={44} strokeWidth={1.8} />
-            </div>
-          </div>
+      {isAtfal ? (
+        <>
+          {/* ----------------- ATFAL OFFICIAL 3D FLIP ID CARD ----------------- */}
+          <AtfalStudentIdCard
+            studentProfile={studentProfile}
+            hifzDetails={hifzDetails}
+            childInfo={childInfo}
+            activePhotoUrl={activePhotoUrl}
+            pendingPhoto={pendingPhoto}
+            onOpenEdit={() => setIsEditOpen(true)}
+            fileInputRef={fileInputRef}
+          />
 
-          <div className="sp-hero-info">
-            <div className="sp-hero-name-row">
-              <h2 className="sp-hero-name">{displayName}</h2>
-              <span className={`sp-hero-badge ${isKibar ? "kibar" : "atfal"}`}>
-                {isKibar ? "Tahfeez al Kibar" : "Atfal Student"}
-              </span>
-            </div>
-
-            {displayArabic && (
-              <div className="sp-hero-arabic" dir="rtl">
-                {displayArabic}
+          {/* Pending Photo Auto-Review Banner */}
+          {pendingPhoto && (
+            <div className="sp-pending-photo-banner card-appear" style={{ maxWidth: 440, margin: "0 auto", width: "100%" }}>
+              <div className="sp-ppb-left">
+                <div className="sp-ppb-icon">
+                  <Clock size={22} />
+                </div>
+                <div>
+                  <h4 className="sp-ppb-title">Photo Auto-Review in Progress</h4>
+                  <p className="sp-ppb-desc">
+                    Passport size verified & {pendingPhoto.detectedBg || "approved studio"} background detected.
+                    Automatically promotes to your permanent profile in:
+                  </p>
+                </div>
               </div>
-            )}
 
-            <div className="sp-hero-meta">
-              <div className="sp-hero-meta-item">
-                <Hash size={14} color="#8b6d31" />
-                <span>ITS: <strong>{displayIts}</strong></span>
-              </div>
-              <div className="sp-hero-meta-item">
-                <Users size={14} color="#8b6d31" />
-                <span>Group: <strong>{displayGroup}</strong></span>
+              <div className="sp-ppb-timer">
+                <Sparkles size={16} />
+                <span>{timeLeftStr || "15:00"}</span>
               </div>
             </div>
-          </div>
-        </div>
+          )}
 
-        <div className="sp-hero-actions">
-          <button
-            type="button"
-            className="sp-edit-btn"
-            onClick={() => setIsEditOpen(true)}
-            title="Edit student profile details"
-          >
-            <Edit3 size={16} />
-            <span>Edit Profile</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ----------------- 2. PENDING PHOTO BANNER (IF IN 15-MIN REVIEW QUEUE) ----------------- */}
-      {pendingPhoto && (
-        <div className="sp-pending-photo-banner card-appear">
-          <div className="sp-ppb-left">
-            <div className="sp-ppb-icon">
-              <Clock size={22} />
+          {/* Academic Teacher Feedback (if available) */}
+          {childInfo?.teacherNote && (
+            <div className="sp-card card-appear" style={{ maxWidth: 440, margin: "0 auto 12px", width: "100%" }}>
+              <div className="sp-card-header">
+                <div className="sp-card-icon">
+                  <MessageCircle size={18} />
+                </div>
+                <h3 className="sp-card-title">Teacher Feedback & Note</h3>
+              </div>
+              <div style={{ padding: "12px", borderRadius: "12px", background: "#FAF7F2" }}>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--deep-brown, #3d2b1f)", lineHeight: 1.6 }}>
+                  {childInfo.teacherNote}
+                </p>
+              </div>
             </div>
-            <div>
-              <h4 className="sp-ppb-title">Photo Auto-Review in Progress</h4>
-              <p className="sp-ppb-desc">
-                Passport size verified & {pendingPhoto.detectedBg || "approved studio"} background detected.
-                Automatically promotes to your permanent profile in:
-              </p>
+          )}
+        </>
+      ) : (
+        <>
+          {/* ----------------- 1. HERO PROFILE CARD ----------------- */}
+          <div className="sp-hero-card">
+            <div className="sp-hero-left">
+              <div className="sp-avatar-container">
+                {pendingPhoto?.url ? (
+                  <>
+                    <img src={pendingPhoto.url} alt={displayName} className="sp-avatar-img" />
+                    <span className="sp-avatar-pending-badge">Reviewing</span>
+                  </>
+                ) : activePhotoUrl ? (
+                  <img
+                    src={activePhotoUrl}
+                    alt={displayName}
+                    className="sp-avatar-img"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.style.display = "none";
+                      const fb = e.currentTarget.parentElement?.querySelector(".sp-avatar-placeholder");
+                      if (fb) fb.style.display = "flex";
+                    }}
+                  />
+                ) : null}
+                <div className="sp-avatar-placeholder" style={{ display: activePhotoUrl ? "none" : "flex" }}>
+                  <User size={44} strokeWidth={1.8} />
+                </div>
+              </div>
+
+              <div className="sp-hero-info">
+                <div className="sp-hero-name-row">
+                  <h2 className="sp-hero-name">{displayName}</h2>
+                  <span className={`sp-hero-badge ${isKibar ? "kibar" : "atfal"}`}>
+                    {isKibar ? "Tahfeez al Kibar" : "Atfal Student"}
+                  </span>
+                </div>
+
+                {displayArabic && (
+                  <div className="sp-hero-arabic" dir="rtl">
+                    {displayArabic}
+                  </div>
+                )}
+
+                <div className="sp-hero-meta">
+                  <div className="sp-hero-meta-item">
+                    <Hash size={14} color="#8b6d31" />
+                    <span>ITS: <strong>{displayIts}</strong></span>
+                  </div>
+                  <div className="sp-hero-meta-item">
+                    <Users size={14} color="#8b6d31" />
+                    <span>Group: <strong>{displayGroup}</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="sp-hero-actions">
+              <button
+                type="button"
+                className="sp-edit-btn"
+                onClick={() => setIsEditOpen(true)}
+                title="Edit student profile details"
+              >
+                <Edit3 size={16} />
+                <span>Edit Profile</span>
+              </button>
             </div>
           </div>
 
-          <div className="sp-ppb-timer">
-            <Sparkles size={16} />
-            <span>{timeLeftStr || "15:00"}</span>
+          {/* ----------------- 2. PENDING PHOTO BANNER (IF IN 15-MIN REVIEW QUEUE) ----------------- */}
+          {pendingPhoto && (
+            <div className="sp-pending-photo-banner card-appear">
+              <div className="sp-ppb-left">
+                <div className="sp-ppb-icon">
+                  <Clock size={22} />
+                </div>
+                <div>
+                  <h4 className="sp-ppb-title">Photo Auto-Review in Progress</h4>
+                  <p className="sp-ppb-desc">
+                    Passport size verified & {pendingPhoto.detectedBg || "approved studio"} background detected.
+                    Automatically promotes to your permanent profile in:
+                  </p>
+                </div>
+              </div>
+
+              <div className="sp-ppb-timer">
+                <Sparkles size={16} />
+                <span>{timeLeftStr || "15:00"}</span>
+              </div>
+            </div>
+          )}
+
+          {/* ----------------- 3. DETAILS GRID CARDS ----------------- */}
+          <div className="sp-details-grid">
+            {/* Card 1: Student Registry Info */}
+            <div className="sp-card card-appear">
+              <div className="sp-card-header">
+                <div className="sp-card-icon">
+                  <User size={18} />
+                </div>
+                <h3 className="sp-card-title">Student Registry Information</h3>
+              </div>
+
+              <div className="sp-info-list">
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Full Name</span>
+                  <span className="sp-info-value">{displayName}</span>
+                </div>
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Arabic Name</span>
+                  <span className="sp-info-value" dir="rtl" style={{ fontFamily: "'Al-Kanz', serif", fontSize: "1.25rem" }}>
+                    {displayArabic || "—"}
+                  </span>
+                </div>
+                <div className="sp-info-row">
+                  <span className="sp-info-label">ITS Number</span>
+                  <span className="sp-info-value">{displayIts}</span>
+                </div>
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Gender</span>
+                  <span className="sp-info-value">{displayGender}</span>
+                </div>
+                <div className="sp-info-row">
+                  <span className="sp-info-label">WhatsApp Contact</span>
+                  <span className="sp-info-value">{displayWhatsapp}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Administrative & System Info (Locked fields highlighted) */}
+            <div className="sp-card card-appear">
+              <div className="sp-card-header">
+                <div className="sp-card-icon">
+                  <Shield size={18} />
+                </div>
+                <h3 className="sp-card-title">System & Administrative Registry</h3>
+              </div>
+
+              <div className="sp-info-list">
+                <div className="sp-info-row">
+                  <span className="sp-info-label">
+                    <Lock size={13} color="#8c735d" /> Auth Email
+                  </span>
+                  <div style={{ textAlign: "right" }}>
+                    <span className="sp-info-value">{displayEmail}</span>
+                    <div style={{ marginTop: 2 }}>
+                      <span className="sp-locked-badge">Admin Managed</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sp-info-row">
+                  <span className="sp-info-label">
+                    <Lock size={13} color="#8c735d" /> Assigned Group
+                  </span>
+                  <div style={{ textAlign: "right" }}>
+                    <span className="sp-info-value">{displayGroup}</span>
+                    <div style={{ marginTop: 2 }}>
+                      <span className="sp-locked-badge">Admin Assigned</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Direct Muhaffiz</span>
+                  <span className="sp-info-value">{displayMuhaffiz}</span>
+                </div>
+
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Current Hifz Target</span>
+                  <span className="sp-info-value">
+                    Juz {displayJuz} · {displaySurat}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Academic Feedback & Notes */}
+            <div className="sp-card card-appear">
+              <div className="sp-card-header">
+                <div className="sp-card-icon">
+                  <MessageCircle size={18} />
+                </div>
+                <h3 className="sp-card-title">Teacher Feedback & Note</h3>
+              </div>
+
+              <div style={{ padding: "12px", borderRadius: "12px", background: "#FAF7F2", minHeight: "80px" }}>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--deep-brown, #3d2b1f)", lineHeight: 1.6, fontStyle: childInfo.teacherNote ? "normal" : "italic" }}>
+                  {childInfo.teacherNote || "No teacher feedback recorded for this period."}
+                </p>
+              </div>
+            </div>
+
+            {/* Card 4: Monthly Progress Snapshot */}
+            <div className="sp-card card-appear">
+              <div className="sp-card-header">
+                <div className="sp-card-icon">
+                  <CalendarCheck size={18} />
+                </div>
+                <h3 className="sp-card-title">Monthly Progress Snapshot</h3>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div style={{ padding: "14px", borderRadius: "12px", background: "#FAF7F2", textAlign: "center" }}>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--soft-brown, #6d4c41)", textTransform: "uppercase" }}>
+                    Attendance
+                  </span>
+                  <div style={{ fontSize: "clamp(1.5rem, 3.5vw, 2rem)", fontWeight: 800, color: "var(--gold, #c5a059)", marginTop: 4 }}>
+                    {childInfo.monthlyAttendance || "0"}
+                  </div>
+                  <span style={{ fontSize: "0.75rem", color: "#8d7362" }}>days this month</span>
+                </div>
+
+                <div style={{ padding: "14px", borderRadius: "12px", background: "#FAF7F2", textAlign: "center" }}>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--soft-brown, #6d4c41)", textTransform: "uppercase" }}>
+                    Jadeed Pages
+                  </span>
+                  <div style={{ fontSize: "clamp(1.5rem, 3.5vw, 2rem)", fontWeight: 800, color: "var(--gold, #c5a059)", marginTop: 4 }}>
+                    {childInfo.monthlyJadeed || "0"}
+                  </div>
+                  <span style={{ fontSize: "0.75rem", color: "#8d7362" }}>pages memorized</span>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        </>
       )}
-
-      {/* ----------------- 3. DETAILS GRID CARDS ----------------- */}
-      <div className="sp-details-grid">
-        {/* Card 1: Student Registry Info */}
-        <div className="sp-card card-appear">
-          <div className="sp-card-header">
-            <div className="sp-card-icon">
-              <User size={18} />
-            </div>
-            <h3 className="sp-card-title">Student Registry Information</h3>
-          </div>
-
-          <div className="sp-info-list">
-            <div className="sp-info-row">
-              <span className="sp-info-label">Full Name</span>
-              <span className="sp-info-value">{displayName}</span>
-            </div>
-            <div className="sp-info-row">
-              <span className="sp-info-label">Arabic Name</span>
-              <span className="sp-info-value" dir="rtl" style={{ fontFamily: "'Al-Kanz', serif", fontSize: "1.1rem" }}>
-                {displayArabic || "—"}
-              </span>
-            </div>
-            <div className="sp-info-row">
-              <span className="sp-info-label">ITS Number</span>
-              <span className="sp-info-value">{displayIts}</span>
-            </div>
-            <div className="sp-info-row">
-              <span className="sp-info-label">Gender</span>
-              <span className="sp-info-value">{displayGender}</span>
-            </div>
-            <div className="sp-info-row">
-              <span className="sp-info-label">WhatsApp Contact</span>
-              <span className="sp-info-value">{displayWhatsapp}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Administrative & System Info (Locked fields highlighted) */}
-        <div className="sp-card card-appear">
-          <div className="sp-card-header">
-            <div className="sp-card-icon">
-              <Shield size={18} />
-            </div>
-            <h3 className="sp-card-title">System & Administrative Registry</h3>
-          </div>
-
-          <div className="sp-info-list">
-            <div className="sp-info-row">
-              <span className="sp-info-label">
-                <Lock size={13} color="#8c735d" /> Auth Email
-              </span>
-              <div style={{ textAlign: "right" }}>
-                <span className="sp-info-value">{displayEmail}</span>
-                <div style={{ marginTop: 2 }}>
-                  <span className="sp-locked-badge">Admin Managed</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="sp-info-row">
-              <span className="sp-info-label">
-                <Lock size={13} color="#8c735d" /> Assigned Group
-              </span>
-              <div style={{ textAlign: "right" }}>
-                <span className="sp-info-value">{displayGroup}</span>
-                <div style={{ marginTop: 2 }}>
-                  <span className="sp-locked-badge">Admin Assigned</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="sp-info-row">
-              <span className="sp-info-label">Direct Muhaffiz</span>
-              <span className="sp-info-value">{displayMuhaffiz}</span>
-            </div>
-
-            <div className="sp-info-row">
-              <span className="sp-info-label">Current Hifz Target</span>
-              <span className="sp-info-value">
-                Juz {displayJuz} · {displaySurat}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Academic Feedback & Notes */}
-        <div className="sp-card card-appear">
-          <div className="sp-card-header">
-            <div className="sp-card-icon">
-              <MessageCircle size={18} />
-            </div>
-            <h3 className="sp-card-title">Teacher Feedback & Note</h3>
-          </div>
-
-          <div style={{ padding: "12px", borderRadius: "12px", background: "#FAF7F2", minHeight: "80px" }}>
-            <p style={{ margin: 0, fontSize: "0.88rem", color: "#4A3828", lineHeight: 1.6, fontStyle: childInfo.teacherNote ? "normal" : "italic" }}>
-              {childInfo.teacherNote || "No teacher feedback recorded for this period."}
-            </p>
-          </div>
-        </div>
-
-        {/* Card 4: Monthly Progress Snapshot */}
-        <div className="sp-card card-appear">
-          <div className="sp-card-header">
-            <div className="sp-card-icon">
-              <CalendarCheck size={18} />
-            </div>
-            <h3 className="sp-card-title">Monthly Progress Snapshot</h3>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-            <div style={{ padding: "14px", borderRadius: "14px", background: "#FAF7F2", textAlign: "center" }}>
-              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7A6655", textTransform: "uppercase" }}>
-                Attendance
-              </span>
-              <div style={{ fontSize: "1.7rem", fontWeight: 800, color: "#b8860b", marginTop: 4 }}>
-                {childInfo.monthlyAttendance || "0"}
-              </div>
-              <span style={{ fontSize: "0.72rem", color: "#8c735d" }}>days this month</span>
-            </div>
-
-            <div style={{ padding: "14px", borderRadius: "14px", background: "#FAF7F2", textAlign: "center" }}>
-              <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#7A6655", textTransform: "uppercase" }}>
-                Jadeed Pages
-              </span>
-              <div style={{ fontSize: "1.7rem", fontWeight: 800, color: "#b8860b", marginTop: 4 }}>
-                {childInfo.monthlyJadeed || "0"}
-              </div>
-              <span style={{ fontSize: "0.72rem", color: "#8c735d" }}>pages memorized</span>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* ----------------- 4. EDIT PROFILE MODAL ----------------- */}
       {isEditOpen && (
@@ -991,7 +1055,7 @@ export default function StudentProfileView({
                         </>
                       )}
                     </button>
-                    <p style={{ margin: "6px 0 0", fontSize: "0.74rem", color: "#7a6655" }}>
+                    <p style={{ margin: "6px 0 0", fontSize: "0.75rem", color: "var(--soft-brown, #6d4c41)" }}>
                       * When photo matches size, clarity, and background guidelines 100%, it auto-updates instantly within 1 minute.
                     </p>
                   </div>
@@ -1050,8 +1114,8 @@ export default function StudentProfileView({
                       <CheckCircle2 size={16} />
                       <span>Background Color: {photoReviewResult.detectedBg} (Approved 100%)</span>
                     </div>
-                    <div style={{ marginTop: 6, fontWeight: 700, color: "#15803d", display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem" }}>
-                      <Sparkles size={16} color="#15803d" />
+                    <div style={{ marginTop: 6, fontWeight: 700, color: "#2e7d32", display: "flex", alignItems: "center", gap: 6, fontSize: "0.875rem" }}>
+                      <Sparkles size={16} color="#2e7d32" />
                       <span>100% Match Verified — Profile Photo Updated Successfully!</span>
                     </div>
                   </div>
@@ -1080,7 +1144,7 @@ export default function StudentProfileView({
                     type="text"
                     dir="rtl"
                     className="sp-input"
-                    style={{ fontFamily: "'Al-Kanz', serif", fontSize: "1.1rem" }}
+                    style={{ fontFamily: "'Al-Kanz', serif", fontSize: "1.25rem" }}
                     value={arabicName}
                     onChange={(e) => setArabicName(e.target.value)}
                     placeholder="اسم الطالب"
@@ -1158,7 +1222,7 @@ export default function StudentProfileView({
                 {/* LOCKED: Auth Email */}
                 <div className="sp-field">
                   <label>
-                    <Lock size={13} color="#8c735d" /> Auth Email (Admin Locked)
+                    <Lock size={13} color="var(--soft-brown, #6d4c41)" /> Auth Email (Admin Locked)
                   </label>
                   <input
                     type="email"
@@ -1168,7 +1232,7 @@ export default function StudentProfileView({
                     value={displayEmail}
                     title="Email is bound to auth and can only be modified by system administration"
                   />
-                  <small style={{ color: "#8c735d", fontSize: "0.7rem" }}>
+                  <small style={{ color: "var(--soft-brown, #6d4c41)", fontSize: "0.75rem" }}>
                     🔒 Filled with auth email. Cannot be edited.
                   </small>
                 </div>
@@ -1176,7 +1240,7 @@ export default function StudentProfileView({
                 {/* LOCKED: Group */}
                 <div className="sp-field">
                   <label>
-                    <Lock size={13} color="#8c735d" /> Assigned Group (Admin Locked)
+                    <Lock size={13} color="var(--soft-brown, #6d4c41)" /> Assigned Group (Admin Locked)
                   </label>
                   <input
                     type="text"
@@ -1186,7 +1250,7 @@ export default function StudentProfileView({
                     value={displayGroup}
                     title="Group allocation is strictly managed by administration"
                   />
-                  <small style={{ color: "#8c735d", fontSize: "0.7rem" }}>
+                  <small style={{ color: "var(--soft-brown, #6d4c41)", fontSize: "0.75rem" }}>
                     🔒 Assigned by Admin. Cannot be edited.
                   </small>
                 </div>

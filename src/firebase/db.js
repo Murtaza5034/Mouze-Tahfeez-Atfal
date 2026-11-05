@@ -125,11 +125,14 @@ const SHARED_COLLECTIONS = new Set([
   "admission_cms_settings",
   "admission_audit_logs",
   "admission_venue_photos",
+  "parent_portal_logs",
 ]);
 
 export function resolveCollectionName(name) {
   if (!name) return name;
-  const str = String(name);
+  let str = String(name);
+  if (str === "portal_access") str = "user_portal_access";
+  if (str === "kibar_portal_access") str = "kibar_user_portal_access";
   if (str.startsWith("atfal_")) {
     return str.slice(6);
   }
@@ -154,6 +157,7 @@ const DOC_ID_BY = {
   self_jadawal: (d) => d.user_id || d.id,
   user_portal_access: (d) => d.user_id || d.id,
   parent_report_views: (d) => d.student_id || d.id,
+  parent_portal_logs: (d) => d.id || null,
   page_visibility: (d) => [d.page_key, d.role].join("__"),
   user_fcm_tokens: (d) => d.fcm_token || d.token,
   weekly_results: (d) => [d.student_id, d.week_date].join("_"),
@@ -827,7 +831,9 @@ async function executeInsert(state) {
     }
     notifyDataChange(state.collection, { action: "insert", count: rows.length });
   } catch (e) {
-    console.error(`Firestore insert error on collection "${state.collection}":`, e);
+    if (state.collection !== "parent_portal_logs") {
+      console.error(`Firestore insert error on collection "${state.collection}":`, e);
+    }
     return { data: null, error: { message: e.message || String(e) } };
   }
   if (!state.markSelectAfterWrite) return { data: null, error: null };

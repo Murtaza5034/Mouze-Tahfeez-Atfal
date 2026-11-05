@@ -169,7 +169,7 @@ export default function AppUpdatePopup() {
         )}
 
         <div className="app-update-popup-header">
-          <div className="app-update-popup-badge" style={{ background: isForceTime ? "linear-gradient(135deg, #ef4444, #dc2626)" : undefined }}>
+          <div className="app-update-popup-badge" style={{ background: isForceTime ? "linear-gradient(135deg, #b91c1c, #8b2626)" : undefined }}>
             {isForceTime ? "FORCED UPDATE" : "NEW RELEASE"}
           </div>
           <div className="app-update-popup-icon-row">

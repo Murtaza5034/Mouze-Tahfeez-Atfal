@@ -58,6 +58,9 @@ public class SplashActivity extends AppCompatActivity {
         if (extras == null || extras.isEmpty()) return;
         boolean isNotifTap = extras.containsKey("google.message_id")
                 || extras.containsKey("redirectPage")
+                || extras.containsKey("redirect_page")
+                || extras.containsKey("type")
+                || extras.containsKey("notification_id")
                 || extras.containsKey("google.c.a.e");
         if (!isNotifTap) return;
         JSONObject obj = new JSONObject();

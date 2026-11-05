@@ -83,8 +83,14 @@ async function dispatchSubmissionWhatsApp(application) {
   if (cleanPhone.startsWith("+")) cleanPhone = cleanPhone.substring(1);
   else if (cleanPhone.length === 10) cleanPhone = "91" + cleanPhone;
 
-  // 1. Trigger via Local WhatsApp Bot (Port 2785) with deduplication support
+  // 1. Trigger the WhatsApp bot. A public bot URL (Railway / tunnel) is used
+  // first when configured, because Vercel cannot reach localhost.
+  const botBase = String(
+    process.env.WHATSAPP_BOT_URL || process.env.WHATSAPP_BOT_PUBLIC_URL || ""
+  ).replace(/\/+$/, "");
+
   for (const botUrl of [
+    ...(botBase ? [`${botBase}/api/whatsapp-admission`, `${botBase}/api/send-message`] : []),
     "http://localhost:2785/api/whatsapp-admission",
     "http://127.0.0.1:2785/api/whatsapp-admission",
     "http://localhost:2785/api/send-message",

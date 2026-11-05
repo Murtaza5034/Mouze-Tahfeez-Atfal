@@ -1061,6 +1061,24 @@
   box-shadow: 0 6px 18px rgba(16, 185, 129, 0.48);
 }
 
+/* ── Compact premium ON-TIME popup ── */
+.teacher-att-modal-card.ontime-card {
+  max-width: 372px;
+}
+
+.teacher-att-modal-header.ontime.compact {
+  padding: 20px 18px 16px 18px;
+}
+
+.teacher-att-modal-header.ontime.compact .teacher-att-modal-title {
+  font-size: clamp(1rem, 2.4vw, 1.12rem);
+}
+
+.teacher-att-modal-body.compact {
+  padding: 12px 16px 16px 16px;
+  gap: 7px;
+}
+
 .teacher-gps-saved-pill {
   display: inline-flex;
   align-items: center;

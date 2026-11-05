@@ -1,11 +1,11 @@
-# Graph Report - Mauze Tahfeez  (2026-10-15)
+# Graph Report - Mauze Tahfeez  (2026-10-16)
 
 ## Corpus Check
-- 1990 files · ~3,017,333 words
+- 2018 files · ~3,037,917 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 21008 nodes · 38420 edges · 1351 communities (1069 shown, 282 thin omitted)
+- 21403 nodes · 38813 edges · 1372 communities (1083 shown, 289 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 979 edges (avg confidence: 0.83)
 - Token cost: 0 input · 0 output
 
@@ -32,18 +32,18 @@
 - app.module.ts
 - telegram-webhook.js
 - session.service.ts
-- types.ts
+- resources/catalog.ts
 - PluginInstance
 - CacheService
 - OpenWAClient.java
 - HookRunner
-- messages.ts
-- RequireRole
+- types.ts
+- AdminTeacherAttendanceSettings.jsx
 - Chats.tsx
 - SendImageStatusDto
 - .agent/skills/impeccable/scripts/live-browser.js
 - LocalConnectionTest
-- policy.py
+- ToolCall
 - .gemini/skills/impeccable/scripts/live-browser.js
 - .encodeSegment
 - dependencies
@@ -51,7 +51,7 @@
 - WebhookEvent
 - GSD Planner Agent
 - api.ts
-- bulk-message.service.ts
+- message.service.ts
 - Conversation
 - message.entity.ts
 - engine.factory.ts
@@ -71,7 +71,7 @@
 - Builder
 - encodeSegment
 - GroupService
-- ContactController
+- ContactService
 - client_test.go
 - GSD-STYLE.md
 - initGlobalBar
@@ -92,11 +92,11 @@
 - ChatsResourceTest.java
 - webhook.service.ts
 - admissionService.js
-- ToStrictBoolean
+- SendBulkMessageDto
 - compilerOptions
-- auth.service.ts
+- ApiKey
 - Common Errors
-- SessionController
+- .logInfo
 - filter-types.ts
 - initGlobalBar
 - Http
@@ -110,7 +110,7 @@
 - 08 - Development Guidelines
 - types_message.go
 - dependencies
-- catalog.controller.ts
+- CatalogController
 - Builder
 - devDependencies
 - progress.ts
@@ -127,8 +127,8 @@
 - GSD Debugger Agent
 - 15 - Project Roadmap
 - AgentTest
-- baileys.adapter.ts
-- marhalaRanking.js
+- WebhookResponseDto
+- AdminPortal
 - _make_mock_connection
 - PluginLoaderService
 - /map Workflow
@@ -137,9 +137,9 @@
 - initGlobalBar
 - JadwalTrackingView.jsx
 - StorageService
-- plugin-loader.service.ts
+- plugin-loader.service.spec.ts
 - retryMiddleware
-- plugin.interfaces.ts
+- plugin-loader.service.ts
 - ChannelsResourceTest.java
 - TemplatesResourceTest.java
 - New
@@ -150,7 +150,7 @@
 - 12.3 Connection Issues
 - Infrastructure.tsx
 - MessagesResource
-- infra.controller.spec.ts
+- Tool Orchestration
 - db.js
 - AgentConfigTest
 - HookRunnerTest
@@ -164,12 +164,12 @@
 - nativeAppUpdate.js
 - profile.service.ts
 - Node.js Best Practices
-- worker-bootstrap.ts
+- Verification Chains (by Language)
 - coverageThreshold
-- StatsController
+- Context Management
 - /plan Workflow
 - queries.ts
-- local/__init__.py
+- The 20 Anti-Patterns
 - ContextInjectionTest
 - McpServerConfigTest
 - GeminiConfigTest
@@ -180,7 +180,7 @@
 - Node.js Backend Patterns
 - HookManager
 - api-key.entity.ts
-- Sessions.tsx
+- Logs.tsx
 - SessionsResource
 - ChannelService
 - _make_step
@@ -198,13 +198,13 @@
 - devDependencies
 - MockBackend
 - openwa.sh
-- .getEngine
+- StatusController
 - Hook Types
 - initPageChat
 - resolveLiveInjectionAnchor
 - Plugins.tsx
 - Badal Teacher Test Checklist
-- ssrf-guard.ts
+- Persona Protocol
 - ProcessToolCallsTest
 - AntigravityValidationErrorTest
 - ToolCallTest
@@ -214,7 +214,7 @@
 - compilerOptions
 - ClientTest
 - .onCreate
-- group.controller.ts
+- group.dto.ts
 - Node.js Backend Patterns
 - AgentConfigTest
 - LocalConnectionDisconnectTest
@@ -241,7 +241,7 @@
 - agent_middleware.py
 - chats.ts
 - 1770200000000-NormalizeSynchronizeUuidColumns.spec.ts
-- PluginManifest
+- plugin-installer.ts
 - 22 - n8n Integration
 - OpenWA Go SDK
 - _async_tool
@@ -252,12 +252,12 @@
 - scripts
 - MessageBody.tsx
 - OpenWA/package.json
-- WebhooksResource
+- webhooks.ts
 - composer.json
 - SessionsResource
 - ResourcesTest
 - App Hosting CLI Commands
-- plugin-worker.integration.spec.ts
+- getting_started/hooks.py
 - initPageChat
 - 05 - Database Design
 - 20 - Community Guidelines
@@ -270,7 +270,7 @@
 - ContentFromFileResolverTest
 - StepTest
 - patch
-- request-metrics.ts
+- GRAVITAS Prompt Template
 - errors.go
 - patch-wwebjs-201832.js
 - 10.6 Monitoring & Observability
@@ -279,7 +279,7 @@
 - package.json
 - LocalConnectionStderrReaderTest
 - /execute Workflow
-- ToolContext
+- antigravity/__init__.py
 - ToolConfirmationHookTest
 - AskUserHandlerTest
 - main.swift
@@ -287,7 +287,7 @@
 - n8n Appointment Booking Workflow
 - Deterministic Rules for Migration
 - Firebase Remote Config iOS Setup Guide
-- TemplatesResource
+- templates.ts
 - 2.2 Functional Requirements
 - qvac-examples/package.json
 - 6.4.11 Administration (Infrastructure, Plugins, MCP)
@@ -352,13 +352,13 @@
 - reset-password.js
 - test-jadawal-table.js
 - Contributing to OpenWA
-- CallService
+- .reject
 - portal-proxy.js
 - fix.js
 - composio
 - el
 - ScopeBatchIdUniqueToSession1781800000000
-- resolveClientIp
+- Agent: General
 - 17 - Dashboard Design
 - 6.4.2 Messages
 - firebase-messaging-sw.js
@@ -369,8 +369,8 @@
 - MyApplication
 - .test_agent_chat_multimodal_input
 - 11 - Operational Runbooks
-- resolveLiveInjectionAnchor
-- resolveLiveInjectionAnchor
+- Agent: Verify
+- captureElementToBlob
 - infra.controller.ts
 - stats.service.ts
 - 28 - Multitenancy
@@ -445,8 +445,8 @@
 - test_upsert.cjs
 - ingress.service.ts
 - message.controller.ts
-- .unsupported
-- message-mapper.ts
+- The 7 Attack Vectors
+- GroupChat
 - release.sh
 - fix_gender_remaining.mjs
 - fix_teacher_admin_role.mjs
@@ -475,12 +475,12 @@
 - continuous.sh
 - presubmit.sh
 - TestMcpBridgeFiltering
-- SendMediaMessageDto
+- 08-development-guidelines.md
 - @tanstack/react-query
 - 5. Re-render Optimization
 - Package.swift
 - 6.4.3 Contacts
-- ConversationSendTest
+- Model-Native Optimization Notes (Gemini tuned)
 - 6.4.4 Groups
 - 07.11 API Keys
 - vite.config.ts
@@ -612,7 +612,7 @@
 - McpBridge
 - rmyndharis-openwa
 - plugins.service.ts
-- CreateSessionDto
+- RequestPairingCodeDto
 - Common ARIA patterns
 - Understandable
 - Common ARIA patterns
@@ -653,10 +653,10 @@
 - [0.2.0] - 2026-06-15
 - [0.2.2] - 2026-06-15
 - .gemini/skills/impeccable/SKILL.md
-- [0.4.6] - 2026-06-20
+- Memory Protocol
 - 6.6 Webhook Events & Delivery Semantics
 - S
-- ApiKey
+- redact-config.ts
 - @rmyndharis/openwa
 - Sections
 - React Best Practices
@@ -696,7 +696,7 @@
 - P
 - W
 - pull_request_template.md
-- wa-web-version.ts
+- Agent: Plan
 - policies.py
 - /new-project Workflow
 - applyEditing
@@ -800,10 +800,10 @@
 - Session: YYYY-MM-DD HH:MM
 - [0.2.5] - 2026-06-16
 - Technology Stack
-- @composio/core
+- Subagent Patterns
 - @ai-sdk/mcp
 - [0.7.13] - 2026-06-29
-- [0.8.9] - 2026-07-06
+- GRAVITAS -- Engineering Reliability Runtime
 - mountSvelteComponentVariant
 - enrichStudentWithLatestResult
 - mountSvelteComponentVariant
@@ -985,29 +985,29 @@
 - .claude/skills/react-best-practices/rules/_template.md
 - .claude/skills/vite/GENERATION.md
 - /pause Workflow
-- [0.8.14] - 2026-07-10
+- AsyncChatRoom
 - @capacitor/app
 - /remove-phase Workflow
 - react-refresh
 - Responsive Design
 - Webhook Signature Verification
-- bridge.py
+- Gravitas -- Verification Reference
 - /research-phase Workflow
 - [0.7.19] - 2026-07-02
 - /web-search Workflow
 - react-router-dom
-- SessionsService
+- types_session.go
 - OpenWA SDKs
 - @capacitor/push-notifications
 - types_chat.go
-- redis-throttler.storage.ts
+- verify.sh
 - Design System: Mauze Tahfeez Atfal
-- integration.module.ts
+- infra.controller.spec.ts
 - Cross-Platform Commands Reference
 - TestLocalHarnessTest
 - ConvenienceBuilderTest
 - ShortCircuitTest
-- VideoTest
+- LabelsService
 - Scenario: Building a Simple Todo API
 - Responsive Design
 - lottie-web
@@ -1015,10 +1015,10 @@
 - tool-registry.spec.ts
 - admission-cms.js
 - 6.4.8 Webhooks (management)
-- .logInfo
-- ApiKeyGuard
+- DockerService
+- DashboardCharts.tsx
 - react
-- LocalConnectionHookAcceptanceTest
+- Gravitas -- Delegation Reference
 - jspdf
 - LocalConnectionUnexpectedCloseTest
 - Gemini Adapter
@@ -1102,7 +1102,7 @@
 - validate-templates.sh script
 - validate-workflows.sh script
 - .claude/skills/impeccable/reference/document.md
-- OverviewCard.jsx
+- Gravitas -- Interruption Recovery Reference
 - handleManualEditActivity
 - .gemini/skills/impeccable/reference/document.md
 - handleManualEditActivity
@@ -1117,9 +1117,9 @@
 - .agents/skills/impeccable/reference/onboard.md
 - @capacitor/share
 - .claude/skills/impeccable/reference/onboard.md
-- WhatsAppBotAdminPage.jsx
+- Gravitas -- Task Contract Reference
 - .gemini/skills/impeccable/reference/onboard.md
-- SupportBot.jsx
+- vercel.json
 - Operate mode depth (and Read notes)
 - The Toolkit
 - Operate mode depth (and Read notes)
@@ -1129,9 +1129,9 @@
 - The Toolkit
 - Operate mode depth (and Read notes)
 - The Toolkit
-- actOnAgentTarget
-- onAnnotDown
 - claimAndActOnAgentTarget
+- onAnnotDown
+- actOnAgentTarget
 - createLiveBrowserSessionState
 - createLiveBrowserSessionState
 - Extract Flow
@@ -1153,7 +1153,7 @@
 - Generate Report
 - New visual work
 - .agent/skills/impeccable/reference/optimize.md
-- actOnAgentTarget
+- claimAndActOnAgentTarget
 - New visual work
 - .agents/skills/impeccable/reference/optimize.md
 - New visual work
@@ -1185,12 +1185,12 @@
 - Generate Combined Critique Report
 - .agents/skills/impeccable/reference/polish.md
 - .agents/skills/impeccable/reference/quieter.md
-- scheduleAcceptCleanup
+- mountSvelteComponentVariant
 - .claude/skills/impeccable/reference/clarify.md
 - Nielsen's 10 Heuristics
 - .claude/skills/impeccable/reference/polish.md
 - .claude/skills/impeccable/reference/quieter.md
-- mountSvelteComponentVariant
+- scheduleAcceptCleanup
 - .gemini/skills/impeccable/reference/clarify.md
 - Nielsen's 10 Heuristics
 - .gemini/skills/impeccable/reference/polish.md
@@ -1199,7 +1199,7 @@
 - Generate Combined Critique Report
 - Init flow
 - Init flow
-- useMobileBackNavigation
+- Agent: Explore
 - Generate Combined Critique Report
 - Init flow
 - Generate Combined Critique Report
@@ -1233,7 +1233,7 @@
 - Extract Flow
 - Shape
 - 4.13 Dependency Security
-- [0.10.2] - 2026-07-20
+- LocalConnectionToolCallHooksTest
 - Generate Report
 - Generate Report
 - Cognitive Load Assessment
@@ -1247,8 +1247,8 @@
 - Impeccable Manual Edit Applier
 - .agents/skills/impeccable/scripts/live-browser-ignores.js
 - [0.10.8] - 2026-07-23
-- [0.1.6] - 2026-05-17
-- [0.4.8] - 2026-06-21
+- TestWebSocket
+- .setName
 - Impeccable Finish Reviewer
 - Impeccable Manual Edit Applier
 - Generate Report
@@ -1312,12 +1312,33 @@
 - Persuade and Experience
 - Read
 - @babel/core
-- eslint-plugin-react-hooks
+- openTunePopover
 - firebase-admin
 - 4.4 Data Encryption
 - 4.9 Security Headers
 - jszip
 - qrcode
+- Gravitas -- Model Routing Reference
+- Gravitas -- Adaptive Reasoning Reference
+- Gravitas -- Reconnaissance Reference
+- is_path_in_workspace
+- Code of Conduct
+- DecoratorTest
+- ThinkingLevelTest
+- 23 — Plugin Sandboxing
+- Security Policy
+- TestWebSocketTest
+- [0.10.1] - 2026-07-20
+- [0.2.10] - 2026-06-17
+- [0.2.3] - 2026-06-15
+- [0.2.4] - 2026-06-16
+- [0.4.1] - 2026-06-18
+- [0.7.18] - 2026-07-02
+- coordinator.md
+- run-checks.sh
+- SESSION_FAILURES.md
+- autoskills
+- globals
 
 ## God Nodes (most connected - your core abstractions)
 1. `ApiResponse` - 150 edges
@@ -1332,29 +1353,29 @@
 10. `PluginLoaderService` - 73 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `ThinkingLevel` --inherits--> `str`  [EXTRACTED]
+  antigravity-sdk-python-main/google/antigravity/types.py → OpenWA/dashboard/src/utils/pluginConfigForm.test.ts
 - `startWhatsAppBotEngine()` --references--> `DELETED_DUMMY_IDS`  [EXTRACTED]
   scripts/mauze-whatsapp-bot.js → api/admission-admin.js
+- `MarhalaMonthlyPage()` --references--> `headers`  [EXTRACTED]
+  src/components/MarhalaMonthlyPage.jsx → vercel.json
+- `MarhalaResultsPage()` --references--> `headers`  [EXTRACTED]
+  src/components/MarhalaResultsPage.jsx → vercel.json
 - `enableInlineEdit()` --indirect_call--> `own()`  [INFERRED]
   .agent/skills/impeccable/scripts/live-browser.js → .agent/skills/impeccable/scripts/live-browser-dom.js
-- `layoutFlowChildren()` --indirect_call--> `pickable()`  [INFERRED]
-  .agent/skills/impeccable/scripts/live-browser.js → .agent/skills/impeccable/scripts/live-browser-dom.js
-- `enableInlineEdit()` --indirect_call--> `own()`  [INFERRED]
-  .agents/skills/impeccable/scripts/live-browser.js → .agents/skills/impeccable/scripts/live-browser-dom.js
-- `layoutFlowChildren()` --indirect_call--> `pickable()`  [INFERRED]
-  .agents/skills/impeccable/scripts/live-browser.js → .agents/skills/impeccable/scripts/live-browser-dom.js
 
 ## Import Cycles
 - 4-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/core/plugins/index.ts`
-- 5-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugins.module.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/core/plugins/index.ts`
 - 5-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/message/message.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/core/plugins/index.ts`
+- 5-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugins.module.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/core/plugins/index.ts`
 - 5-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/plugins/engines/baileys/index.ts -> OpenWA/src/core/plugins/index.ts`
 - 5-file cycle: `OpenWA/src/core/plugins/index.ts -> OpenWA/src/core/plugins/plugin-loader.service.ts -> OpenWA/src/modules/session/session.service.ts -> OpenWA/src/engine/engine.factory.ts -> OpenWA/src/plugins/engines/whatsapp-web-js/index.ts -> OpenWA/src/core/plugins/index.ts`
 
-## Communities (1351 total, 282 thin omitted)
+## Communities (1372 total, 289 thin omitted)
 
 ### Community 0 - "App.jsx"
-Cohesion: 0.03
-Nodes (154): AdminLeaveManagement(), AdminPortal(), App(), handleAuthChange(), handleOnline(), handleVisibilityChange(), initialize(), isNetworkError() (+146 more)
+Cohesion: 0.02
+Nodes (153): AdminLeaveManagement(), App(), handleAuthChange(), handleOnline(), handleVisibilityChange(), initialize(), isNetworkError(), loadPortalData() (+145 more)
 
 ### Community 1 - "Builder"
 Cohesion: 0.02
@@ -1370,15 +1391,15 @@ Nodes (22): HttpRequestData, ClientTest, OpenWAClient, ErrorsTest, CallsResource
 
 ### Community 4 - ".agents/skills/impeccable/scripts/live-browser.js"
 Cohesion: 0.03
-Nodes (139): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+131 more)
+Nodes (126): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+118 more)
 
 ### Community 5 - "BaileysAdapter"
-Cohesion: 0.05
-Nodes (4): BaileysAdapter, Channel, EngineEventCallbacks, MediaInput
+Cohesion: 0.04
+Nodes (8): BaileysAdapter, Channel, ChannelMessage, Label, MediaInput, MessageReaction, StatusPostOptions, StatusResult
 
 ### Community 6 - ".claude/skills/impeccable/scripts/live-browser.js"
 Cohesion: 0.03
-Nodes (126): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+118 more)
+Nodes (135): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), bindEditBadgeProxy(), bufferToBase64(), buildCollapsible() (+127 more)
 
 ### Community 7 - "._make_strategy"
 Cohesion: 0.03
@@ -1386,47 +1407,47 @@ Nodes (52): GetDefaultBinaryPathTest, LocalConnectionStrategyApiKeyTest, LocalCo
 
 ### Community 8 - "WhatsAppWebJsAdapter"
 Cohesion: 0.05
-Nodes (7): buildEditedMessage(), extractWwebjsCall(), isNoLidForUserError(), WhatsAppWebJsAdapter, wwebjsAckToDeliveryStatus(), isChannelJid(), MessageResult
+Nodes (10): extractLinkedParentJID(), extractWwebjsCall(), isHttpUrl(), loadRemoteMedia(), WhatsAppWebJsAdapter, wwebjsAckToDeliveryStatus(), wwebjsGroupRecipientIds(), isChannelJid() (+2 more)
 
 ### Community 9 - "LocalAgentConfig"
-Cohesion: 0.03
-Nodes (100): AsyncChatRoom, main(), pass_turn(), Independent loop for one agent — reacts to new messages., Format only the new messages this agent hasn't seen yet. Agent is stateful and…, Decline to respond in the current turn. Call this when the topic is outside…, Manages a fully async conversation where agents react independently., Start a discussion and let agents react freely until done. (+92 more)
+Cohesion: 0.02
+Nodes (100): main(), main(), main(), Runs the interactive CLI loop for the Google Antigravity SDK., Entry point for the interactive CLI example. Args: argv: List of command-line…, Reads the file at the given path and returns its content with lines inverted.…, read_file_upside_down(), run() (+92 more)
 
 ### Community 10 - "antigravity/types.py"
-Cohesion: 0.03
-Nodes (67): _add(), main(), _print_telemetry(), Runs the interactive CLI loop for the Google Antigravity SDK., Entry point for the interactive CLI example. Args: argv: List of command-line…, Reads the file at the given path and returns its content with lines inverted.…, Adds two nullable ints, preserving None when both are absent., Prints telemetry data for the current turn. (+59 more)
+Cohesion: 0.04
+Nodes (67): log_interaction(), on_interaction, Logs interaction requests. Skips all questions., _add(), Adds two nullable ints, preserving None when both are absent., on_interact(), on_interaction, Handles user interaction requests. (+59 more)
 
 ### Community 12 - "Connection"
 Cohesion: 0.04
-Nodes (28): Initializes the Agent. Args: config: Declarative agent configuration., AgentConfig, Connection, ConnectionStrategy, Any, Content, field_validator, A live session with an agent backend. This is the common contract that all… (+20 more)
+Nodes (30): Initializes the Agent. Args: config: Declarative agent configuration., AgentConfig, Connection, ConnectionStrategy, Any, Content, field_validator, A live session with an agent backend. This is the common contract that all… (+22 more)
 
 ### Community 13 - "LocalConnection"
 Cohesion: 0.04
-Nodes (48): LocalConnection, LocalConnectionStep, _make_step_id(), normalize_wire_path(), _PendingCallKey, _PendingCallValue, Any, Content (+40 more)
+Nodes (47): _extract_tool_result(), LocalConnection, _make_step_id(), normalize_wire_path(), _PendingCallKey, _PendingCallValue, Any, Content (+39 more)
 
 ### Community 14 - "app.module.ts"
-Cohesion: 0.03
-Nodes (70): AppModule, mcpModules, queueModules, searchModules, serveStaticModules, Module, StorageModule, Global (+62 more)
+Cohesion: 0.04
+Nodes (64): mcpModules, queueModules, searchModules, serveStaticModules, StorageModule, Global, Module, RedisThrottlerStorage (+56 more)
 
 ### Community 15 - "telegram-webhook.js"
 Cohesion: 0.10
 Nodes (43): buildResultCaption(), checkSafetyLimit(), cleanPhone(), __dirname, embeddedRoster, escapeXml(), extractStudentInfoFromMessage(), __filename (+35 more)
 
 ### Community 16 - "session.service.ts"
-Cohesion: 0.03
-Nodes (64): isUniqueConstraintError(), computeFeatureFlags(), FeatureFlags, resolveFeatureFlags(), LidMapping, Column, Entity, Index (+56 more)
+Cohesion: 0.04
+Nodes (58): isUniqueConstraintError(), ChatState, DeliveryStatus, GroupEvent, IncomingCallEvent, LocationInput, PollInput, ReactionEvent (+50 more)
 
-### Community 17 - "types.ts"
-Cohesion: 0.05
-Nodes (38): CatalogResource, NOTE: the catalog controller is mounted under the session root, so catalog, SearchResource, BatchMessageResult, BatchProgress, BulkMediaRequest, BulkMessageContent, BulkMessageItem (+30 more)
+### Community 17 - "resources/catalog.ts"
+Cohesion: 0.19
+Nodes (8): CatalogResource, NOTE: the catalog controller is mounted under the session root, so catalog, CatalogInfo, CatalogProduct, CatalogProductsQuery, PaginatedProducts, SendCatalogRequest, SendProductRequest
 
 ### Community 18 - "PluginInstance"
-Cohesion: 0.06
-Nodes (40): PluginConfigSchema, CreateInstanceDto, InstanceView, MintedInstance, ApiProperty, ApiPropertyOptional, IsBoolean, IsNotEmpty (+32 more)
+Cohesion: 0.07
+Nodes (35): CreateInstanceDto, InstanceView, ApiProperty, ApiPropertyOptional, IsBoolean, IsNotEmpty, IsObject, IsOptional (+27 more)
 
 ### Community 19 - "CacheService"
-Cohesion: 0.11
-Nodes (10): CacheModule, Global, Module, CACHE_QUIT_TIMEOUT_MS, CacheService, SessionInfo, SessionStats, FakeClient (+2 more)
+Cohesion: 0.10
+Nodes (11): CacheModule, Global, Module, CACHE_QUIT_TIMEOUT_MS, CacheService, SessionInfo, SessionStats, FakeClient (+3 more)
 
 ### Community 20 - "OpenWAClient.java"
 Cohesion: 0.06
@@ -1434,39 +1455,39 @@ Nodes (14): FunctionalInterface, java.net.http.HttpClient, Builder, ClientConfig
 
 ### Community 21 - "HookRunner"
 Cohesion: 0.03
-Nodes (61): LocalConnectionPostTurnHookTest, Tests for post-turn hook dispatch., Verifies PostTurnHook fires when a terminal model step is received., Verifies TARGET_ENVIRONMENT steps are yielded by receive_steps()., Verifies PostTurnHook does NOT fire for TARGET_ENVIRONMENT steps., HookRunner, Any, Content (+53 more)
+Nodes (71): PrintToolCallHook, HookContext, HookResult, Hook to print tool calls before they run., PrintToolCallHook, HookContext, HookResult, Hook to print tool calls before they run. (+63 more)
 
-### Community 22 - "messages.ts"
-Cohesion: 0.08
-Nodes (22): MessagesResource, NOTE: the real paths use the `/send-` prefix, e.g. `/messages/send-text`., BatchStatusResponse, BulkMessageResponse, ChatHistoryMessage, DeleteMessageRequest, EditMessageRequest, ForwardMessageRequest (+14 more)
+### Community 22 - "types.ts"
+Cohesion: 0.05
+Nodes (49): MessagesResource, NOTE: the real paths use the `/send-` prefix, e.g. `/messages/send-text`., BatchMessageResult, BatchProgress, BatchStatusResponse, BulkMediaRequest, BulkMessageContent, BulkMessageItem (+41 more)
 
-### Community 23 - "RequireRole"
-Cohesion: 0.14
-Nodes (19): ApiConsumes, RequireRole(), PluginsController, ApiOperation, ApiTags, Body, Controller, Delete (+11 more)
+### Community 23 - "AdminTeacherAttendanceSettings.jsx"
+Cohesion: 0.12
+Nodes (32): AdminTeacherAttendanceManager(), formatDateKey(), formatHumanDate(), normalizeName(), AdminTeacherAttendanceSettings(), initGoogleMap(), ALL_DAYS, GOOGLE_MAP_TYPES (+24 more)
 
 ### Community 24 - "Chats.tsx"
 Cohesion: 0.06
 Nodes (50): LightboxItem, MediaLightbox(), Props, useCurrentEngineQuery(), useChannelMessages(), messagesQueryKey, useChatMessages(), useChatMessagesActions() (+42 more)
 
 ### Community 25 - "SendImageStatusDto"
-Cohesion: 0.08
-Nodes (37): IsDefined, SendImageStatusDto, SendVideoStatusDto, StatusMediaInput, ApiProperty, ApiPropertyOptional, ArrayMaxSize, IsArray (+29 more)
+Cohesion: 0.22
+Nodes (16): IsDefined, SendImageStatusDto, SendVideoStatusDto, StatusMediaInput, ApiProperty, ApiPropertyOptional, ArrayMaxSize, IsArray (+8 more)
 
 ### Community 26 - ".agent/skills/impeccable/scripts/live-browser.js"
 Cohesion: 0.03
-Nodes (147): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+139 more)
+Nodes (130): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64(), buildCollapsible() (+122 more)
 
 ### Community 27 - "LocalConnectionTest"
 Cohesion: 0.04
 Nodes (27): LocalConnectionSerializationTest, LocalConnectionTest, Tests that LocalConnectionStep maps fields correctly., Tests that thinking field is correctly populated from step dict., Tests that thinking defaults to empty string when not present., Tests that thinking field flows from proto through to SDK Step., Tests that thinking and text are independent, non-exclusive fields. This is the…, Tests that thinking-only steps are TARGET_USER but not is_complete_response.… (+19 more)
 
-### Community 28 - "policy.py"
+### Community 28 - "ToolCall"
 Cohesion: 0.05
-Nodes (68): HookContext, HookResult, HookContext, HookResult, allow(), allow_all(), ask_user(), _bucket_index() (+60 more)
+Nodes (56): allow(), allow_all(), ask_user(), _bucket_index(), confirm_run_command(), Decision, deny(), deny_all() (+48 more)
 
 ### Community 29 - ".gemini/skills/impeccable/scripts/live-browser.js"
 Cohesion: 0.03
-Nodes (126): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+118 more)
+Nodes (141): applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+133 more)
 
 ### Community 30 - ".encodeSegment"
 Cohesion: 0.03
@@ -1477,8 +1498,8 @@ Cohesion: 0.03
 Nodes (73): adm-zip, archiver, @aws-sdk/client-s3, better-sqlite3, @bull-board/api, @bull-board/express, @bull-board/nestjs, bullmq (+65 more)
 
 ### Community 32 - "onAnnotDown"
-Cohesion: 0.13
-Nodes (23): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), cursorForPlaceholderEdge(), finalizeEditingPin() (+15 more)
+Cohesion: 0.12
+Nodes (25): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), clampPlaceholderSize(), cursorForPlaceholderEdge() (+17 more)
 
 ### Community 33 - "WebhookEvent"
 Cohesion: 0.05
@@ -1492,21 +1513,21 @@ Nodes (46): `<action>`, Anti-Patterns to Avoid, Building Dependencies, Checklist
 Cohesion: 0.04
 Nodes (48): MessageTester, useSessionGroupsQuery(), fallbackMime, mediaAccept, mediaMessageTypes, MessageTester(), messageTypes, TERMINAL_BATCH_STATUSES (+40 more)
 
-### Community 36 - "bulk-message.service.ts"
-Cohesion: 0.09
-Nodes (23): SsrfBlockedError, renderTemplate(), applySendingGate(), BulkMessageContent, BulkMessageService, resolveFinalBatchStatus(), resolveMaxConcurrentBatches(), sanitizeBatchError() (+15 more)
+### Community 36 - "message.service.ts"
+Cohesion: 0.06
+Nodes (32): SSRF_BLOCKED_CLIENT_MESSAGE, renderTemplate(), applySendingGate(), Catalog, PaginatedProducts, Product, ProductQueryOptions, CatalogService (+24 more)
 
 ### Community 37 - "Conversation"
 Cohesion: 0.04
-Nodes (36): Returns the active Conversation session. Use this for advanced session…, _parse_usage_metadata(), Extracts UsageMetadata from proto message., _add_usage(), Conversation, Any, Content, Sends a message to the agent. If a turn is still in progress, drains all… (+28 more)
+Nodes (38): _print_telemetry(), Prints telemetry data for the current turn., Returns the active Conversation session. Use this for advanced session…, _parse_usage_metadata(), Extracts UsageMetadata from proto message., _add_usage(), Conversation, Any (+30 more)
 
 ### Community 38 - "message.entity.ts"
 Cohesion: 0.04
-Nodes (49): deps(), mkTransport(), registerPluginSearchProvider(), RegisterPluginSearchProviderDeps, unregisterPluginSearchProvider(), AddMessagesFts1782400000000, MessageType, MessageDirection (+41 more)
+Nodes (59): deps(), mkTransport(), registerPluginSearchProvider(), RegisterPluginSearchProviderDeps, AddMessagesFts1782400000000, MessageType, Message, MessageDirection (+51 more)
 
 ### Community 39 - "engine.factory.ts"
-Cohesion: 0.08
-Nodes (10): IEnginePlugin, PluginContext, PluginType, EngineCreateOptions, EngineFactory, Injectable, BaileysMessageStore, BaileysPlugin (+2 more)
+Cohesion: 0.03
+Nodes (41): IEnginePlugin, IPlugin, PluginContext, PluginType, Optional, BaileysMessageStoreService, isMissingParentSessionError(), positiveIntFromEnv() (+33 more)
 
 ### Community 40 - "HttpExecutor"
 Cohesion: 0.06
@@ -1514,27 +1535,27 @@ Nodes (10): GuzzleHttp\ClientInterface, Client, HttpExecutor, CallsResource, Cat
 
 ### Community 41 - "App.tsx"
 Cohesion: 0.06
-Nodes (35): App(), AppContent(), Chats, Dashboard, Login, queryClient, Templates, Webhooks (+27 more)
+Nodes (40): App(), AppContent(), Chats, Dashboard, Login, queryClient, Sessions, Templates (+32 more)
 
 ### Community 42 - "client.ts"
-Cohesion: 0.09
-Nodes (19): OpenWAClient, OpenWAClientOptions, classifyApiError(), buildUrl(), ClientConfig, FetchLike, HttpMethod, LOCALHOST_HOSTS (+11 more)
+Cohesion: 0.07
+Nodes (22): OpenWAClient, OpenWAClientOptions, classifyApiError(), buildUrl(), ClientConfig, FetchLike, HttpMethod, LOCALHOST_HOSTS (+14 more)
 
 ### Community 43 - "connectSSE"
+Cohesion: 0.05
+Nodes (119): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applyOriginalAttrsToSvelteAnchor(), applySavedSessionMeta(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), captureAndEmit() (+111 more)
+
+### Community 44 - "applyEditing"
+Cohesion: 0.08
+Nodes (35): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectManualContextPieces(), walk(), contextElementForManualEdit(), copyEditContainerContext() (+27 more)
+
+### Community 45 - "connectSSE"
 Cohesion: 0.06
 Nodes (103): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applySavedSessionMeta(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), captureAndEmit(), checkpointPayload() (+95 more)
 
-### Community 44 - "applyEditing"
-Cohesion: 0.06
-Nodes (42): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectEditableTextRows(), visit(), collectManualContextPieces(), walk() (+34 more)
-
-### Community 45 - "connectSSE"
-Cohesion: 0.05
-Nodes (116): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applyOriginalAttrsToSvelteAnchor(), applySavedSessionMeta(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), captureAndEmit() (+108 more)
-
 ### Community 46 - "mcp.server.ts"
-Cohesion: 0.09
-Nodes (29): BullBoardAuthMiddleware, res, Injectable, McpModule, McpModuleOptions, _moduleOptions, Module, KeyRateLimiter (+21 more)
+Cohesion: 0.06
+Nodes (38): BullBoardAuthMiddleware, res, Injectable, ProxyAwareThrottlerGuard, Injectable, ipMatches(), ipv4ToInt(), normalizeIp() (+30 more)
 
 ### Community 47 - "StatusResourceTest.java"
 Cohesion: 0.06
@@ -1542,11 +1563,11 @@ Nodes (13): Builder, SendImageStatusRequest, Builder, SendTextStatusRequest, Bui
 
 ### Community 48 - "dependencies"
 Cohesion: 0.09
-Nodes (23): ai, autoskills, @capacitor/android, @capacitor/core, @capacitor/filesystem, @capacitor/geolocation, leaflet, dependencies (+15 more)
+Nodes (23): ai, @capacitor/android, @capacitor/core, @capacitor/filesystem, @capacitor/geolocation, @composio/core, leaflet, dependencies (+15 more)
 
 ### Community 49 - "connectSSE"
-Cohesion: 0.05
-Nodes (105): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applySavedSessionMeta(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), captureAndEmit(), checkpointPayload() (+97 more)
+Cohesion: 0.06
+Nodes (103): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applySavedSessionMeta(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), captureAndEmit(), checkpointPayload() (+95 more)
 
 ### Community 50 - "connectSSE"
 Cohesion: 0.06
@@ -1554,7 +1575,7 @@ Nodes (103): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponen
 
 ### Community 51 - "SessionService"
 Cohesion: 0.05
-Nodes (19): sessionTools(), EventsGateway, QRCodeResponseDto, ApiProperty, Session, SessionStatus, Column, CreateDateColumn (+11 more)
+Nodes (23): computeFeatureFlags(), FeatureFlags, resolveFeatureFlags(), sessionTools(), EventsGateway, QRCodeResponseDto, ApiProperty, Session (+15 more)
 
 ### Community 52 - "functions/src/index.ts"
 Cohesion: 0.08
@@ -1565,16 +1586,16 @@ Cohesion: 0.06
 Nodes (15): Builder, BulkMediaRequest, Builder, BulkMessageContent, Builder, BulkMessageItem, BulkMessageType, AUDIO (+7 more)
 
 ### Community 54 - "encodeSegment"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (20): encodeSegment(), ContactsResource, ListContactsQuery, GroupsResource, ListGroupsQuery, ProfileResource, CheckNumberResponse, ContactPhoneResponse (+12 more)
 
 ### Community 55 - "GroupService"
 Cohesion: 0.13
 Nodes (16): groupTools(), GroupController, ApiBody, ApiOperation, ApiParam, ApiTags, Body, Controller (+8 more)
 
-### Community 56 - "ContactController"
-Cohesion: 0.24
-Nodes (11): ContactController, ApiOperation, ApiParam, ApiQuery, ApiTags, Controller, Delete, Get (+3 more)
+### Community 56 - "ContactService"
+Cohesion: 0.15
+Nodes (14): contactTools(), ContactController, ApiOperation, ApiParam, ApiQuery, ApiTags, Controller, Delete (+6 more)
 
 ### Community 57 - "client_test.go"
 Cohesion: 0.12
@@ -1585,12 +1606,12 @@ Cohesion: 0.06
 Nodes (34): Anti-Patterns to Avoid, Banners, Brevity with Substance, Checkpoint Structure, Commit Conventions, Context Engineering, Core Philosophy, Decision Gates (+26 more)
 
 ### Community 59 - "initGlobalBar"
-Cohesion: 0.07
-Nodes (70): agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure() (+62 more)
+Cohesion: 0.06
+Nodes (75): actOnAgentTarget(), agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), cancelEditing(), cancelEditingToPicking() (+67 more)
 
 ### Community 60 - "docs/README.md"
-Cohesion: 0.07
-Nodes (25): 8.12 Contributing Guide, Add shared memory size, Check migration status, Code Review Checklist, Docker Issues, Getting Started, Issue Reporting, Regenerate migration (+17 more)
+Cohesion: 0.09
+Nodes (15): Community Resources, Sanitized docker-compose.yml or .env, Community Integrations, API Example, API Key, Contributing, Documentation Map, Features (Current) (+7 more)
 
 ### Community 61 - "devDependencies"
 Cohesion: 0.03
@@ -1602,15 +1623,15 @@ Nodes (22): MessagesService, BatchStatusResponse, BulkMessageResponse, ChatHisto
 
 ### Community 63 - "worker-capability.ts"
 Cohesion: 0.04
-Nodes (28): isMissingTableError(), isUniqueViolation(), driverErr(), qfe(), ConversationSendDeps, ConversationSendEnvelope, PluginMappingsCapability, CapabilityContext (+20 more)
+Nodes (25): isUniqueViolation(), ConversationSendDeps, ConversationSendEnvelope, PluginMappingsCapability, PluginsModule, Global, Module, CapabilityContext (+17 more)
 
 ### Community 64 - "scripts"
 Cohesion: 0.05
 Nodes (44): scripts, build, build:all, check:versions, dashboard:build, dashboard:ci, dashboard:dev, dashboard:install (+36 more)
 
 ### Community 65 - "applyEditing"
-Cohesion: 0.06
-Nodes (42): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectEditableTextRows(), visit(), collectManualContextPieces(), walk() (+34 more)
+Cohesion: 0.07
+Nodes (37): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectManualContextPieces(), walk(), contextElementForManualEdit(), copyEditContainerContext() (+29 more)
 
 ### Community 66 - "Jadwal.jsx"
 Cohesion: 0.04
@@ -1621,12 +1642,12 @@ Cohesion: 0.07
 Nodes (29): Anti-Patterns, ✅ Atomic commits, Authentication Gates, Checkpoint Protocol, Checkpoint Return Format, Checkpoint Types, Confirm the commit landed, Continuation Handling (+21 more)
 
 ### Community 68 - "run"
-Cohesion: 0.05
-Nodes (65): broken_tool(), greet(), log_compaction(), log_interaction(), log_post_subagent_call(), log_post_tool_call(), log_post_turn(), log_pre_subagent_call() (+57 more)
+Cohesion: 0.08
+Nodes (38): broken_tool(), greet(), log_compaction(), log_post_subagent_call(), log_post_tool_call(), log_post_turn(), log_pre_subagent_call(), log_pre_tool_call_decide() (+30 more)
 
 ### Community 69 - "ChatResponse"
-Cohesion: 0.06
-Nodes (30): _find_generated_image(), _header(), main(), Streams a ChatResponse, printing text and tool calls as they arrive., Searches the antigravity brain dirs for a generated image by name. The…, Runs the generator/discriminator multimodal pipeline., run(), _stream_response() (+22 more)
+Cohesion: 0.05
+Nodes (35): _find_generated_image(), _header(), main(), Streams a ChatResponse, printing text and tool calls as they arrive., Searches the antigravity brain dirs for a generated image by name. The…, Runs the generator/discriminator multimodal pipeline., run(), _stream_response() (+27 more)
 
 ### Community 70 - "ChatResponseStreamTest"
 Cohesion: 0.05
@@ -1634,7 +1655,7 @@ Nodes (22): ChatResponseStreamTest, Cache replay: thoughts → tool_calls → te
 
 ### Community 71 - "Changelog"
 Cohesion: 0.04
-Nodes (49): [0.10.1] - 2026-07-20, [0.10.4] - 2026-07-21, [0.10.7] - 2026-07-23, [0.2.10] - 2026-06-17, [0.2.3] - 2026-06-15, [0.2.4] - 2026-06-16, [0.2.6] - 2026-06-16, [0.4.1] - 2026-06-18 (+41 more)
+Nodes (49): [0.10.2] - 2026-07-20, [0.10.4] - 2026-07-21, [0.10.7] - 2026-07-23, [0.1.6] - 2026-05-17, [0.2.6] - 2026-06-16, [0.4.6] - 2026-06-20, [0.4.8] - 2026-06-21, [0.6.1] - 2026-06-22 (+41 more)
 
 ### Community 72 - "android.webkit.JavascriptInterface"
 Cohesion: 0.19
@@ -1649,48 +1670,48 @@ Cohesion: 0.07
 Nodes (14): ChatState, PAUSED, RECORDING, TYPING, ChatSummary, Builder, DeleteChatRequest, Builder (+6 more)
 
 ### Community 75 - "webhook.service.ts"
-Cohesion: 0.04
-Nodes (56): incrementWebhookDeliveryFailures(), isSsrfProtectionEnabled(), redactSsrfError(), DateTransformer, dateColumnType(), isPostgres(), jsonColumnType(), ConcurrencyLimiter (+48 more)
+Cohesion: 0.05
+Nodes (60): RFC-1918, RFC-2606, RFC-6052, incrementWebhookDeliveryFailures(), assertNoRedirect(), assertSafeFetchUrl(), BLOCKED_V4, expandIPv6() (+52 more)
 
 ### Community 76 - "admissionService.js"
 Cohesion: 0.13
 Nodes (31): AdmissionAdminDashboard(), AdmissionCmsSettings(), load(), AdmissionForm(), loadSettings(), COUNTRY_CODES, KIBAR_VENUE_OPTIONS, SANAD_OPTIONS (+23 more)
 
-### Community 77 - "ToStrictBoolean"
-Cohesion: 0.09
-Nodes (33): coerceStrictBoolean(), coerceStrictNumber(), NumberSubject, PIPE_TRANSFORM_OPTS, PIPE_VALIDATOR_OPTS, Subject, IsBoolean, IsInt (+25 more)
+### Community 77 - "SendBulkMessageDto"
+Cohesion: 0.14
+Nodes (21): BulkMediaDto, BulkMessageContentDto, BulkMessageItemDto, BulkMessageOptionsDto, BulkMessageResponseDto, SendBulkMessageDto, ApiProperty, ApiPropertyOptional (+13 more)
 
 ### Community 78 - "compilerOptions"
 Cohesion: 0.07
 Nodes (28): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, jsx, lib, module, moduleDetection, moduleResolution (+20 more)
 
-### Community 79 - "auth.service.ts"
-Cohesion: 0.09
-Nodes (32): IsDateString, hashApiKey(), AuthController, ApiOperation, ApiTags, Body, Controller, Delete (+24 more)
+### Community 79 - "ApiKey"
+Cohesion: 0.05
+Nodes (51): ApiHeader, IsDateString, AuditContext, hashApiKey(), AuthController, ApiOperation, ApiTags, Body (+43 more)
 
 ### Community 80 - "Common Errors"
 Cohesion: 0.04
 Nodes (44): Authentication, Find Available Models, Usage, Vercel AI Gateway, `addToolResult` → `addToolOutput`, Common Errors, `generateObject` → `generateText` with `output`, Manual JSON parsing → `generateText` with `output` (+36 more)
 
-### Community 81 - "SessionController"
-Cohesion: 0.23
-Nodes (14): SessionResponseDto, ApiPropertyOptional, SessionController, ApiOperation, ApiParam, ApiQuery, ApiTags, Body (+6 more)
+### Community 81 - ".logInfo"
+Cohesion: 0.11
+Nodes (25): SessionScoped(), DeleteChatDto, ApiProperty, IsNotEmpty, IsString, Matches, MarkChatReadDto, ApiProperty (+17 more)
 
 ### Community 82 - "filter-types.ts"
-Cohesion: 0.05
-Nodes (64): Expose, ToStrictNumber(), IsHeaderMap(), CreateWebhookDto, FILTERS_API_EXAMPLE, ApiProperty, ApiPropertyOptional, ArrayMinSize (+56 more)
+Cohesion: 0.06
+Nodes (47): IsHeaderMap(), CreateWebhookDto, FILTERS_API_EXAMPLE, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt (+39 more)
 
 ### Community 83 - "initGlobalBar"
-Cohesion: 0.07
-Nodes (69): agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure() (+61 more)
+Cohesion: 0.06
+Nodes (75): actOnAgentTarget(), agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), cancelEditing(), cancelEditingToPicking() (+67 more)
 
 ### Community 84 - "Http"
 Cohesion: 0.07
 Nodes (11): com.google.gson.Gson, com.google.gson.JsonElement, OpenWAApiError, OpenWAAuthError, OpenWAConflictError, OpenWAForbiddenError, OpenWANotImplementedError, OpenWARateLimitError (+3 more)
 
 ### Community 85 - "BaileysSessionStore"
-Cohesion: 0.08
-Nodes (16): BaileysSessionStore, LastMessage, WhatsAppWebJsConfig, LidMappingStore, chatKind, ParsedWaId, parseWaId(), toNeutralJid() (+8 more)
+Cohesion: 0.07
+Nodes (21): isSelfAdmin(), mapBaileysGroup(), mapBaileysGroupInfo(), NormalizeJid, BaileysSessionStore, LastMessage, chatKind, ParsedWaId (+13 more)
 
 ### Community 86 - "CatalogResourceTest.java"
 Cohesion: 0.08
@@ -1705,8 +1726,8 @@ Cohesion: 0.12
 Nodes (14): IOSNotificationGuideModal(), FCMService, stashNotificationTap(), firebaseApp, firebaseConfig, getFCMToken(), getMessagingInstance(), messaging (+6 more)
 
 ### Community 89 - "supabaseClient.js"
-Cohesion: 0.04
-Nodes (85): LazyAppUpdateManager, DEPLOY_STAGES, PLAY_TRACKS, STATUS_CONFIG, AdminHelpManagement(), CATEGORIES, AdminTeacherAttendanceManager(), formatDateKey() (+77 more)
+Cohesion: 0.05
+Nodes (53): LazyAppUpdateManager, DEPLOY_STAGES, PLAY_TRACKS, STATUS_CONFIG, AdminHelpManagement(), CATEGORIES, AsbaaqAttendanceHistoryCard(), extractDateOrTimeString() (+45 more)
 
 ### Community 90 - "Common Errors"
 Cohesion: 0.04
@@ -1728,7 +1749,7 @@ Nodes (32): BatchError, BatchMessageResult, BatchProgress, BatchStatusResponse, 
 Cohesion: 0.10
 Nodes (21): i18next, i18next-browser-languagedetector, linkify-react, linkifyjs, dependencies, i18next, i18next-browser-languagedetector, linkify-react (+13 more)
 
-### Community 95 - "catalog.controller.ts"
+### Community 95 - "CatalogController"
 Cohesion: 0.16
 Nodes (18): CatalogController, ApiOperation, ApiTags, Body, Controller, Get, Param, Post (+10 more)
 
@@ -1746,7 +1767,7 @@ Nodes (24): calculateProgress(), ChildProgress, getChildProgress(), mockChildPro
 
 ### Community 99 - ".setUp"
 Cohesion: 0.06
-Nodes (17): LocalConnectionBuiltinDecideHookTest, LocalConnectionCompactionHookTest, LocalConnectionSessionHooksTest, LocalConnectionToolCallHooksTest, LocalConnectionToolCallNoRunnerTest, Tests for tool call handling when no ToolRunner is configured., Verifies that a tool call with no ToolRunner queues a step for the user. Why:…, Tests for session start/end hook dispatch. (+9 more)
+Nodes (16): LocalConnectionBuiltinDecideHookTest, LocalConnectionCompactionHookTest, LocalConnectionHookAcceptanceTest, LocalConnectionSessionHooksTest, LocalConnectionToolCallNoRunnerTest, Tests for tool call handling when no ToolRunner is configured., Verifies that a tool call with no ToolRunner queues a step for the user. Why:…, Tests for session start/end hook dispatch. (+8 more)
 
 ### Community 100 - "LocalConnectionBuiltinToolHooksTest"
 Cohesion: 0.09
@@ -1761,8 +1782,8 @@ Cohesion: 0.08
 Nodes (11): Exception, GuzzleHttp\Exception\ConnectException, OpenWAApiException, OpenWAAuthException, OpenWAConflictException, OpenWAException, OpenWAForbiddenException, OpenWANotImplementedException (+3 more)
 
 ### Community 103 - "main.ts"
-Cohesion: 0.09
-Nodes (32): exportDataDir, main(), DASHBOARD_DIST, dashboardBuildPresent, dashboardServingEnabled, createLogger(), assertNoDefaultSecretsInProduction(), CorsPolicy (+24 more)
+Cohesion: 0.05
+Nodes (46): exportDataDir, main(), AppModule, DASHBOARD_DIST, dashboardBuildPresent, dashboardServingEnabled, Module, applyGlobalValidation() (+38 more)
 
 ### Community 104 - "LabelService"
 Cohesion: 0.14
@@ -1796,29 +1817,29 @@ Nodes (48): 15.1 Release Strategy, 15.2 Version Numbering, 15.3 Phase 1: MVP (Mo
 Cohesion: 0.17
 Nodes (6): AgentTest, object, patch, Guard fires when enabled_tools includes a non-read-only tool., Guard fires when all tools are listed explicitly., No guard when write tools are enabled AND policies are provided.
 
-### Community 112 - "baileys.adapter.ts"
-Cohesion: 0.06
-Nodes (46): RFC-6350, BAILEYS_BROWSER, BAILEYS_LOG_LEVELS, createBaileysLogger(), createSilentLogger(), isSelfAdmin(), mapBaileysGroup(), mapBaileysGroupInfo() (+38 more)
+### Community 112 - "WebhookResponseDto"
+Cohesion: 0.11
+Nodes (22): Expose, ApiProperty, ApiPropertyOptional, WebhookResponseDto, ApiOperation, ApiParam, ApiTags, Body (+14 more)
 
-### Community 113 - "marhalaRanking.js"
+### Community 113 - "AdminPortal"
 Cohesion: 0.07
-Nodes (56): getCleanSurahName(), MarhalaMonthlyPage(), JadeedBox(), MarhalaResultsPage(), SURAH_NAMES_AR, SURAH_NAMES_EN, clearGoogleSheetsDemoData(), getGoogleSheetsWebhookUrl() (+48 more)
+Nodes (63): AdminPortal(), showAction(), AttendanceCard(), DatePicker(), downloadFile(), fixArabicScript(), getFatemiInfo(), getReportActionTime() (+55 more)
 
 ### Community 114 - "_make_mock_connection"
 Cohesion: 0.10
 Nodes (17): _make_mock_connection(), Verifies multiple send() calls dispatch independently. What: Checks that each…, Validates per-conversation state management. Ensures that get_state/set_state…, Verifies get_state returns the default for missing keys. What: Checks the…, Verifies set_state stores values retrievable by get_state. What: Checks round-…, Verifies set_state overwrites existing values. What: Checks that re-setting a…, Verifies that separate ToolContext instances have independent state. What:…, Creates a mock Connection with sensible defaults. Args: **overrides: Attribute… (+9 more)
 
 ### Community 115 - "PluginLoaderService"
-Cohesion: 0.09
-Nodes (9): PluginInstance, PluginRegistryEntry, LEGACY_REMOVED_PLUGIN_IDS, PluginLoaderService, seedConfigDefaults(), Injectable, Optional, PluginStorageService (+1 more)
+Cohesion: 0.05
+Nodes (21): PluginInstance, PluginManifest, PluginRegistryEntry, PluginStatus, PluginStorage, FakeHost, manifest(), seed() (+13 more)
 
 ### Community 116 - "/map Workflow"
 Cohesion: 0.08
 Nodes (26): 0. Delegate the Mapping, 10. Offer Next Steps, 1. Validate Project, 2. Analyze Project Structure, 2a. Directory Analysis, 2b. Entry Points, 2c. Component Detection, 3. Analyze Dependencies (+18 more)
 
 ### Community 117 - "MessageService"
-Cohesion: 0.14
-Nodes (15): messageTools(), MessageResponseDto, Message, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn (+7 more)
+Cohesion: 0.13
+Nodes (19): messageTools(), PluginMessagingCapability, MessageResponseDto, SendAudioMessageDto, SendMediaMessageDto, SendTextMessageDto, ApiProperty, ApiPropertyOptional (+11 more)
 
 ### Community 118 - "AtfalTeacherLeagueEntry.jsx"
 Cohesion: 0.15
@@ -1826,27 +1847,27 @@ Nodes (11): AtfalLeagueLockModal(), MONTHS_LIST, WEEKS_LIST, AtfalTeacherLeagueE
 
 ### Community 119 - "initGlobalBar"
 Cohesion: 0.06
-Nodes (75): actOnAgentTarget(), agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), cancelEditing(), cancelEditingToPicking() (+67 more)
+Nodes (81): agentHasWorkInFlight(), agentStatusText(), barPaletteForTheme(), beginNewLiveConfiguration(), brandMarkSvg(), buildParamsPanel(), buildPlaceholderResizeHandles(), cancelEditing() (+73 more)
 
 ### Community 120 - "JadwalTrackingView.jsx"
 Cohesion: 0.14
 Nodes (22): LazyJadwalTrackingView, downloadFile(), getFileSubfolder(), isStorageAccessGranted(), nativeDownload(), requestStorageAccess(), formatJadeed(), formatJuzhali() (+14 more)
 
 ### Community 121 - "StorageService"
-Cohesion: 0.06
-Nodes (14): positiveIntFromEnv(), ENV_KEYS, mockedS3Client, S3ClientConfig, S3Config, StorageService, Injectable, isPathWithin() (+6 more)
-
-### Community 122 - "plugin-loader.service.ts"
 Cohesion: 0.04
-Nodes (34): shouldDispatchToPlugin(), deepMerge(), isPlainObject(), isPluginActiveForSession(), resolvePluginConfig(), IPlugin, PluginStatus, FakeHost (+26 more)
+Nodes (24): createLogger(), positiveIntFromEnv(), ENV_KEYS, mockedS3Client, S3ClientConfig, S3Config, StorageService, Injectable (+16 more)
+
+### Community 122 - "plugin-loader.service.spec.ts"
+Cohesion: 0.03
+Nodes (51): buildSandboxWorkerEnv(), dispatchConversationMedia(), CapturingLoader, RealWorkerLoader, PluginWorkerHost, FakeChannel, lastLifecycle(), BOOTSTRAP (+43 more)
 
 ### Community 123 - "retryMiddleware"
 Cohesion: 0.17
 Nodes (18): config, Logger, Middleware, nopLogger, RetryPolicy, RoundTripperFunc, net/http.RoundTripper, time.Duration (+10 more)
 
-### Community 124 - "plugin.interfaces.ts"
+### Community 124 - "plugin-loader.service.ts"
 Cohesion: 0.06
-Nodes (24): RFC-7230, buildConversationSendFacade(), ConversationMediaType, MEDIA_TYPES, MESSAGE_HOOK_EVENTS, IngressChallengeSpec, IngressPreflightCheck, PluginCapabilityError (+16 more)
+Nodes (35): RFC-7230, buildConversationSendFacade(), ConversationMediaType, MEDIA_TYPES, MESSAGE_HOOK_EVENTS, shouldDispatchToPlugin(), deepMerge(), isPlainObject() (+27 more)
 
 ### Community 125 - "ChannelsResourceTest.java"
 Cohesion: 0.13
@@ -1884,9 +1905,9 @@ Nodes (42): 12.1 Quick Diagnostics, 12.2 Podman Compatibility, 12.3 Connection I
 Cohesion: 0.10
 Nodes (28): Infrastructure, emptyForm, PluginInstances(), useCreateInstanceMutation(), useDeleteInstanceMutation(), useEnginesQuery(), useInfraConfigQuery(), useInfraStatusQuery() (+20 more)
 
-### Community 135 - "infra.controller.spec.ts"
-Cohesion: 0.05
-Nodes (29): BaileysMessageStoreService, isMissingParentSessionError(), positiveIntFromEnv(), Injectable, InjectRepository, BaileysStoredMessage, Column, CreateDateColumn (+21 more)
+### Community 135 - "Tool Orchestration"
+Cohesion: 0.06
+Nodes (33): 1. Parallel by Default, 2. Tool Selection Hierarchy, 3. Never Retry Verbatim, 4. Confirm Before Destructive Actions, After implementation, After write, Always capture output, Always read before write (+25 more)
 
 ### Community 136 - "db.js"
 Cohesion: 0.04
@@ -1909,8 +1930,8 @@ Cohesion: 0.09
 Nodes (55): ae(), be(), bt(), Ce(), s(), Ct(), de(), dt() (+47 more)
 
 ### Community 141 - "events.gateway.ts"
-Cohesion: 0.10
-Nodes (23): ConnectedSocket, MessageBody, buildRoomName(), SUBSCRIBABLE_EVENTS, SubscribableEvent, WSClientMessage, WSClientMessageType, WSErrorResponse (+15 more)
+Cohesion: 0.11
+Nodes (22): ConnectedSocket, MessageBody, buildRoomName(), SUBSCRIBABLE_EVENTS, SubscribableEvent, WSClientMessage, WSClientMessageType, WSErrorResponse (+14 more)
 
 ### Community 142 - "14.3 Database Migration: SQLite → PostgreSQL"
 Cohesion: 0.05
@@ -1933,36 +1954,36 @@ Cohesion: 0.15
 Nodes (20): AppUpdatePopup(), root, rootElement, checkForUpdate(), completeFlexibleUpdate(), decideUpdateAction(), delay(), describeError() (+12 more)
 
 ### Community 147 - "profile.service.ts"
-Cohesion: 0.10
-Nodes (24): SetProfileNameDto, SetProfilePictureDto, SetProfileStatusDto, PIPE_OPTS, ApiProperty, ApiPropertyOptional, IsNotEmpty, IsOptional (+16 more)
+Cohesion: 0.11
+Nodes (18): SetProfileNameDto, SetProfilePictureDto, SetProfileStatusDto, PIPE_OPTS, ApiProperty, ApiPropertyOptional, IsNotEmpty, IsOptional (+10 more)
 
 ### Community 148 - "Node.js Best Practices"
 Cohesion: 0.05
 Nodes (39): 10. Decision Checklist, 1. Framework Selection (2025), 2. Runtime Considerations (2025), 3. Architecture Principles, 4. Error Handling Principles, 5. Async Patterns Principles, 6. Validation Principles, 7. Security Principles (+31 more)
 
-### Community 149 - "worker-bootstrap.ts"
-Cohesion: 0.06
-Nodes (24): HostToWorkerMessage, baseConfig, capClient, errorMessage(), handle(), hookRegistry, LifecyclePlugin, logger (+16 more)
+### Community 149 - "Verification Chains (by Language)"
+Cohesion: 0.07
+Nodes (27): Baseline (before implementation), C#, Edge Case Matrix, Evidence Format (cite verbatim), Evidence Requirements, Go, Issuing VERDICT: FAIL, Issuing VERDICT: PASS (+19 more)
 
 ### Community 150 - "coverageThreshold"
 Cohesion: 0.06
 Nodes (31): global, ./src/core/hooks/, ./src/modules/auth/, ./src/modules/search/, ./src/modules/session/, ./src/modules/webhook/, branches, functions (+23 more)
 
-### Community 151 - "StatsController"
-Cohesion: 0.29
-Nodes (6): StatsController, ApiOperation, ApiTags, Controller, Get, Param
+### Community 151 - "Context Management"
+Cohesion: 0.08
+Nodes (25): Context Budgeting, Context Hygiene Rules, Context Management, Context Structure (by Task Size), Cross-session continuity, Don't pass:, Large task (full codebase, 200K–1M tokens), Long Session Management (+17 more)
 
 ### Community 152 - "/plan Workflow"
 Cohesion: 0.08
 Nodes (23): 10. Offer Next Steps, 1. Validate Environment (Planning Lock), 2. Parse and Normalize Arguments, 3. Validate Phase, 4. Ensure Phase Directory, 5. Handle Research, 6. Create Plans, 6a. Gather Context (+15 more)
 
 ### Community 153 - "queries.ts"
-Cohesion: 0.06
-Nodes (60): ApiKeys, colorForType(), DashboardCharts(), FALLBACK_COLORS, formatTick(), PERIODS, shortChat(), TYPE_COLORS (+52 more)
+Cohesion: 0.08
+Nodes (50): ApiKeys, PageHeader(), PageHeaderProps, useApiKeysQuery(), useCreateApiKeyMutation(), useCreateTemplateMutation(), useCreateWebhookMutation(), useDeleteApiKeyMutation() (+42 more)
 
-### Community 154 - "local/__init__.py"
-Cohesion: 0.06
-Nodes (32): callable_to_tool_proto(), _extract_tool_result(), _get_default_binary_path(), _get_sdk_version(), LocalConnectionStrategy, SystemInstructions, Returns the version of the Google Antigravity SDK., Finds the default binary path, supporting both internal and external wheels. (+24 more)
+### Community 154 - "The 20 Anti-Patterns"
+Cohesion: 0.08
+Nodes (23): 10. Preamble Padding, 11. Over-scoping, 12. Quiet Workarounds, 13. Scope Narrowing Without Disclosure, 14. Post-hoc Rationalization, 15. False Precision, 16. Context Window Gaslighting, 17. Tool Trust Abuse (+15 more)
 
 ### Community 155 - "ContextInjectionTest"
 Cohesion: 0.13
@@ -1985,8 +2006,8 @@ Cohesion: 0.14
 Nodes (12): ChannelsResource, ChannelMessageQuery, ChannelMessageRecord, ChannelRecord, SubscribeChannelRequest, contract, Mirrors, WireCatalog (+4 more)
 
 ### Community 160 - "ApiResponse"
-Cohesion: 0.29
-Nodes (12): ApiResponse, MessageController, ApiOperation, ApiParam, ApiQuery, ApiTags, Body, Controller (+4 more)
+Cohesion: 0.10
+Nodes (34): ApiResponse, getEffectiveWebVersionInfo(), RequireRole(), InfraController, writtenEnv(), ApiBody, ApiOperation, ApiTags (+26 more)
 
 ### Community 161 - "Node.js Best Practices"
 Cohesion: 0.05
@@ -1997,16 +2018,16 @@ Cohesion: 0.06
 Nodes (33): API Response Format, Authentication & Authorization, Caching Strategies, Database Patterns, Dependency Injection, DI Container, JWT Authentication, MongoDB with Mongoose (+25 more)
 
 ### Community 163 - "HookManager"
-Cohesion: 0.12
-Nodes (12): HOOK_EVENT_REGISTRY, HookContext, HookEvent, HookHandler, HookRegistration, HookResult, isKnownHookEvent(), KNOWN_HOOK_EVENTS (+4 more)
+Cohesion: 0.10
+Nodes (15): HOOK_EVENT_REGISTRY, HookContext, HookEvent, HookHandler, HookRegistration, HookResult, isKnownHookEvent(), KNOWN_HOOK_EVENTS (+7 more)
 
 ### Community 164 - "api-key.entity.ts"
-Cohesion: 0.09
-Nodes (24): readTool, PUBLIC_KEY, REQUIRED_ROLE_KEY, SESSION_SCOPED_KEY, SessionScoped(), ApiKeyRole, NOTE: declared BEFORE @Get(':contactId') so the literal segment wins over the…, RedriveController (+16 more)
+Cohesion: 0.08
+Nodes (27): setRequestActor(), AuthValidateController, ApiTags, Controller, PUBLIC_KEY, REQUIRED_ROLE_KEY, SESSION_SCOPED_KEY, ApiKeyRole (+19 more)
 
-### Community 165 - "Sessions.tsx"
-Cohesion: 0.10
-Nodes (17): Logs, Sessions, CustomSelect(), CustomSelectOption, CustomSelectProps, Modal(), ModalProps, queryKeys (+9 more)
+### Community 165 - "Logs.tsx"
+Cohesion: 0.15
+Nodes (12): Logs, CustomSelect(), CustomSelectOption, CustomSelectProps, useLogsQuery(), Logs(), auditApi, AuditLog (+4 more)
 
 ### Community 166 - "SessionsResource"
 Cohesion: 0.17
@@ -2017,12 +2038,12 @@ Cohesion: 0.10
 Nodes (20): ChannelController, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags, Body, Controller (+12 more)
 
 ### Community 168 - "_make_step"
-Cohesion: 0.03
-Nodes (64): ConversationChatTest, ConversationClearHistoryTest, ConversationCreateTest, ConversationHistoryTest, ConversationReceiveChunksTest, ConversationReceiveStepsTest, ConversationSendDrainTest, _make_step() (+56 more)
+Cohesion: 0.02
+Nodes (67): ConversationChatTest, ConversationClearHistoryTest, ConversationCreateTest, ConversationHistoryTest, ConversationReceiveChunksTest, ConversationReceiveStepsTest, ConversationSendDrainTest, ConversationSendTest (+59 more)
 
 ### Community 169 - "TestLocalHarness"
-Cohesion: 0.08
-Nodes (14): TestCase, Awaits a test event to be fired with a given timeout., Simulates the harness transmitting an OutputEvent to the SDK., Simulates the harness transmitting a ToolCall event to the SDK., Simulates the harness transmitting a ToolConfirmationRequest event., Mock WebSocket allowing async injection and inspection of messages., Helper to test LocalConnection by simulating the Go harness side of the…, Simulates the SDK initiating a disconnect. (+6 more)
+Cohesion: 0.12
+Nodes (11): Awaits a test event to be fired with a given timeout., Simulates the harness transmitting an OutputEvent to the SDK., Simulates the harness transmitting a ToolCall event to the SDK., Simulates the harness transmitting a ToolConfirmationRequest event., Helper to test LocalConnection by simulating the Go harness side of the…, Simulates the SDK initiating a disconnect., Simulates the Go harness closing the WebSocket connection., Awaits the next response from the SDK and returns the parsed JSON. (+3 more)
 
 ### Community 170 - ".agents/skills/impeccable/scripts/modern-screenshot.umd.js"
 Cohesion: 0.09
@@ -2034,7 +2055,7 @@ Nodes (13): buildResultCaption(), checkSessionStatus(), DISPATCH_LOG, escapeXml(
 
 ### Community 172 - "types_test.py"
 Cohesion: 0.11
-Nodes (10): AntigravityConnectionErrorTest, AskQuestionModelsTest, Tests for AskQuestion related models., Tests for the ThinkingLevel enum., Verifies each enum member has the expected string value., Verifies ThinkingLevel members compare equal to their string values., Validates the AntigravityConnectionError hierarchy., Verifies that AntigravityConnectionError is a proper Exception. (+2 more)
+Nodes (10): AntigravityConnectionErrorTest, AskQuestionModelsTest, Tests for AskQuestion related models., Validates the AntigravityConnectionError hierarchy., Verifies that AntigravityConnectionError is a proper Exception., Verifies that the message is stored and retrievable., Validates the Video content attachment primitive and its validators., Verifies that a Video can be successfully constructed with valid arguments. (+2 more)
 
 ### Community 173 - "SEO optimization"
 Cohesion: 0.06
@@ -2062,7 +2083,7 @@ Nodes (9): Validates the ToolResult Pydantic model., Verifies construction of a 
 
 ### Community 180 - "devDependencies"
 Cohesion: 0.09
-Nodes (23): eslint-plugin-react-refresh, devDependencies, eslint, @eslint/js, eslint-plugin-react-refresh, globals, @types/node, @types/react (+15 more)
+Nodes (23): eslint-plugin-react-hooks, eslint-plugin-react-refresh, devDependencies, eslint, @eslint/js, eslint-plugin-react-hooks, eslint-plugin-react-refresh, @types/node (+15 more)
 
 ### Community 181 - "MockBackend"
 Cohesion: 0.15
@@ -2072,17 +2093,17 @@ Nodes (8): GuzzleHttp\Client, GuzzleHttp\Handler\MockHandler, GuzzleHttp\Handler
 Cohesion: 0.33
 Nodes (16): cmd_build(), cmd_help(), cmd_logs(), cmd_restart(), cmd_start(), cmd_status(), cmd_stop(), cmd_update() (+8 more)
 
-### Community 183 - ".getEngine"
-Cohesion: 0.14
-Nodes (6): StatusPostOptions, StatusResult, CatalogService, Injectable, StatusService, Injectable
+### Community 183 - "StatusController"
+Cohesion: 0.23
+Nodes (10): StatusController, ApiOperation, ApiTags, Body, Controller, Delete, Get, Param (+2 more)
 
 ### Community 184 - "Hook Types"
 Cohesion: 0.06
 Nodes (31): Basic Chat, Hello World Example, Interactive Chat Loop, Mechanics of the Interactive Loop, Streaming Response, Streaming Thoughts, Compaction Hook, Hook Types (+23 more)
 
 ### Community 185 - "initPageChat"
-Cohesion: 0.07
-Nodes (57): agentHasWorkInFlight(), armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer() (+49 more)
+Cohesion: 0.08
+Nodes (50): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+42 more)
 
 ### Community 186 - "resolveLiveInjectionAnchor"
 Cohesion: 0.16
@@ -2096,9 +2117,9 @@ Nodes (24): Plugins, useToast(), usePluginsQuery(), ConfigField(), PluginConfigU
 Cohesion: 0.06
 Nodes (34): 1.1 Verify columns exist, 1.2 Verify RLS allows admin updates, 1. Database Schema Check, 2.1 Open Admin Portal, 2.2 Assign Badal Teacher, 2.3 Verify Database Update, 2. Admin: Assign Badal Teacher (via UI), 3.1 Login as Badal Teacher (Teacher B) (+26 more)
 
-### Community 189 - "ssrf-guard.ts"
-Cohesion: 0.16
-Nodes (22): RFC-1918, RFC-2606, RFC-6052, assertNoRedirect(), assertSafeFetchUrl(), BLOCKED_V4, expandIPv6(), getAllowedHosts() (+14 more)
+### Community 189 - "Persona Protocol"
+Cohesion: 0.08
+Nodes (23): After Tool Calls, Always open with:, Autonomous Operation Voice, Core Voice, Disagreement Protocol, Do, Don't, Examples (+15 more)
 
 ### Community 190 - "ProcessToolCallsTest"
 Cohesion: 0.12
@@ -2132,9 +2153,9 @@ Nodes (22): compilerOptions, declaration, esModuleInterop, forceConsistentCasing
 Cohesion: 0.23
 Nodes (3): MauzeBackLockBridge, MauzeMediaPermissionBridge, MauzeNotifBridge
 
-### Community 199 - "group.controller.ts"
+### Community 199 - "group.dto.ts"
 Cohesion: 0.17
-Nodes (20): ArrayNotEmpty, CreateGroupDto, GroupDescriptionDto, GroupSettingsDto, GroupSubjectDto, JoinGroupDto, ParticipantsDto, PIPE_OPTS (+12 more)
+Nodes (19): ArrayNotEmpty, CreateGroupDto, GroupDescriptionDto, GroupSettingsDto, GroupSubjectDto, JoinGroupDto, ParticipantsDto, PIPE_OPTS (+11 more)
 
 ### Community 200 - "Node.js Backend Patterns"
 Cohesion: 0.06
@@ -2209,12 +2230,12 @@ Cohesion: 0.12
 Nodes (13): Returns all steps received across all turns. This is the full, uncompacted…, ConversationUsageMetadataTest, Creates a Step with optional usage_metadata for testing., Verifies cumulative usage is initialized to zero, not None., Verifies usage is summed from every step that reports it., Verifies None usage fields don't affect the cumulative total., Verifies cumulative usage spans multiple send/receive cycles., Verifies total_usage returns a copy, not a reference to internal state. (+5 more)
 
 ### Community 218 - "onAnnotDown"
-Cohesion: 0.13
-Nodes (23): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), cursorForPlaceholderEdge(), finalizeEditingPin() (+15 more)
+Cohesion: 0.15
+Nodes (21): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), cancelEditingPin(), clampPlaceholderSize(), finalizeEditingPin(), initAnnotOverlay() (+13 more)
 
 ### Community 219 - "Template"
-Cohesion: 0.08
-Nodes (33): CreateTemplateDto, TemplateResponseDto, ApiProperty, ApiPropertyOptional, IsNotEmpty, IsOptional, IsString, MaxLength (+25 more)
+Cohesion: 0.07
+Nodes (35): mockEngineResult, QbMock, CreateTemplateDto, TemplateResponseDto, ApiProperty, ApiPropertyOptional, IsNotEmpty, IsOptional (+27 more)
 
 ### Community 220 - "BuilderTest"
 Cohesion: 0.14
@@ -2240,9 +2261,9 @@ Nodes (7): ChatsResource, ListChatsQuery, NOTE: these endpoints live under the s
 Cohesion: 0.22
 Nodes (4): NormalizeSynchronizeUuidColumns1770200000000, PK_TABLES, SchemaOpts, SESSION_FKS
 
-### Community 226 - "PluginManifest"
-Cohesion: 0.17
-Nodes (12): PluginManifest, DEFAULT_PACKAGE_LIMITS, INSTALLABLE_TYPES, PackageLimits, ParsedPackage, parsePluginPackage(), readEntryData(), REQUIRED_FIELDS (+4 more)
+### Community 226 - "plugin-installer.ts"
+Cohesion: 0.18
+Nodes (11): DEFAULT_PACKAGE_LIMITS, INSTALLABLE_TYPES, PackageLimits, ParsedPackage, parsePluginPackage(), readEntryData(), REQUIRED_FIELDS, RESERVED_PLUGIN_IDS (+3 more)
 
 ### Community 227 - "22 - n8n Integration"
 Cohesion: 0.06
@@ -2284,8 +2305,8 @@ Nodes (9): linkifyOptions, MessageBodyBase(), Props, renderNode(), findSingleBac
 Cohesion: 0.15
 Nodes (12): author, description, engines, node, license, name, overrides, shell-quote (+4 more)
 
-### Community 237 - "WebhooksResource"
-Cohesion: 0.21
+### Community 237 - "webhooks.ts"
+Cohesion: 0.24
 Nodes (5): WebhooksResource, CreateWebhookRequest, UpdateWebhookRequest, WebhookResponse, WebhookTestResult
 
 ### Community 238 - "composer.json"
@@ -2296,9 +2317,9 @@ Nodes (27): authors, autoload, autoload-dev, psr-4, psr-4, dev-main, config, sor
 Cohesion: 0.06
 Nodes (30): App Hosting CLI Commands, Automated deployment via GitHub (CI/CD), Backend Management, Initialization, `npx -y firebase-tools@latest apphosting:backends:create`, `npx -y firebase-tools@latest apphosting:backends:delete <backend-id>`, `npx -y firebase-tools@latest apphosting:backends:get <backend-id>`, `npx -y firebase-tools@latest apphosting:backends:list` (+22 more)
 
-### Community 242 - "plugin-worker.integration.spec.ts"
-Cohesion: 0.13
-Nodes (14): BOOTSTRAP, CAP_FIXTURE, CTX_FIXTURE, CTX_LIFECYCLE_FIXTURE, FIXTURE, HOOK_CONFIG_FIXTURE, HOOK_FIXTURE, HOOK_HANG_FIXTURE (+6 more)
+### Community 242 - "getting_started/hooks.py"
+Cohesion: 0.14
+Nodes (22): broken_tool(), greet(), main(), on_compact(), on_end(), on_error(), on_start(), post_tool() (+14 more)
 
 ### Community 243 - "initPageChat"
 Cohesion: 0.07
@@ -2348,9 +2369,9 @@ Nodes (7): Validates the Step Pydantic model., Verifies that a Step can be const
 Cohesion: 0.21
 Nodes (8): AskQuestionHookTest, patch, Tests for AskQuestionHook., Verifies that the user can select an option by its index., Verifies that the user can select an option by its exact text., Verifies that the user can provide a write-in response., Verifies that the user can skip a question by providing empty input., Verifies that EOFError results in a cancelled response.
 
-### Community 255 - "request-metrics.ts"
-Cohesion: 0.14
-Nodes (16): RequestMetricsInterceptor, resolveRoute(), SKIPPED_PREFIXES, Ctx, mockedRecord, noopHandler, Injectable, CounterSeries (+8 more)
+### Community 255 - "GRAVITAS Prompt Template"
+Cohesion: 0.09
+Nodes (21): Assembling the Full Prompt, Bug Fix, Example: Bug Fix Task, Explore Dispatch, Feature Addition, For a conditional subagent, For Long Sessions (after context compression), GRAVITAS Prompt Template (+13 more)
 
 ### Community 256 - "errors.go"
 Cohesion: 0.23
@@ -2384,9 +2405,9 @@ Nodes (6): LocalConnectionStderrReaderTest, Tests for the background stderr read
 Cohesion: 0.10
 Nodes (19): 10. Offer Next Steps, 1. Validate Environment, 2. Validate Phase Exists, 3. Ensure Phase Directory Exists, 4. Discover Plans, 5. Group Plans by Wave, 6. Execute Waves, 6a. Check Delegation Capability (+11 more)
 
-### Community 264 - "ToolContext"
-Cohesion: 0.11
-Nodes (14): lookup_fruit_sku(), main(), Looks up the SKU for a given fruit. Args: fruit_name: The name of the fruit.…, Records the count of fruits by SKU. Args: sku: The SKU of the fruit. count: The…, record_fruit(), Any, Conversation-aware context injected into tools that request it. Modeled after…, Initializes the ToolContext. Args: conn: The active connection to the agent… (+6 more)
+### Community 264 - "antigravity/__init__.py"
+Cohesion: 0.06
+Nodes (29): lookup_fruit_sku(), main(), Looks up the SKU for a given fruit. Args: fruit_name: The name of the fruit.…, Records the count of fruits by SKU. Args: sku: The SKU of the fruit. count: The…, record_fruit(), _get_default_binary_path(), SystemInstructions, Finds the default binary path, supporting both internal and external wheels. (+21 more)
 
 ### Community 265 - "ToolConfirmationHookTest"
 Cohesion: 0.18
@@ -2405,7 +2426,7 @@ Cohesion: 0.09
 Nodes (55): ae(), be(), bt(), Ce(), s(), Ct(), de(), dt() (+47 more)
 
 ### Community 269 - "n8n Appointment Booking Workflow"
-Cohesion: 0.18
+Cohesion: 0.20
 Nodes (10): Alternative Slots Message, Availability Check, Booking Intent Check, Confirmation Message, Flow, Minimal Node Checklist, n8n Appointment Booking Workflow, Normalize the Request (+2 more)
 
 ### Community 270 - "Deterministic Rules for Migration"
@@ -2416,8 +2437,8 @@ Nodes (27): 1. Per-Function Configuration, 2. Global Configuration (`setGlobalOp
 Cohesion: 0.07
 Nodes (25): Add Dependencies to Gradle Build, App-level `build.gradle.kts` (`<project>/<app-module>/build.gradle.kts`), Fetch and Activate Values, Firebase Remote Config Android Setup Guide, Follow up Steps, Project and App Setup, Project-level `build.gradle.kts` (`<project>/build.gradle.kts`), Set In-App Defaults (+17 more)
 
-### Community 272 - "TemplatesResource"
-Cohesion: 0.27
+### Community 272 - "templates.ts"
+Cohesion: 0.29
 Nodes (4): TemplatesResource, CreateTemplateRequest, TemplateRecord, UpdateTemplateRequest
 
 ### Community 273 - "2.2 Functional Requirements"
@@ -2473,8 +2494,8 @@ Cohesion: 0.07
 Nodes (28): 13.1 Architecture Overview, 13.2 Session Affinity Strategy, 13.3 Docker Swarm Deployment, 13.4 Kubernetes Deployment, 13.5 Load Balancer Configuration, 13.6 Capacity Planning, 13.7 Monitoring, 13 - Horizontal Scaling Guide (+20 more)
 
 ### Community 286 - "pathEscape"
-Cohesion: 0.12
-Nodes (14): CallsService, ContactsService, LabelsService, SuccessResult, pathEscape(), CheckNumberResponse, ContactPhoneResponse, ContactRecord (+6 more)
+Cohesion: 0.09
+Nodes (17): CallsService, ContactsService, SessionsService, SuccessResult, pathEscape(), CheckNumberResponse, ContactPhoneResponse, ContactRecord (+9 more)
 
 ### Community 287 - "add-uuid-defaults-migration.spec.ts"
 Cohesion: 0.22
@@ -2645,12 +2666,12 @@ Cohesion: 0.25
 Nodes (5): envContent, envPath, supabase, supabaseKey, supabaseUrl
 
 ### Community 336 - "Contributing to OpenWA"
-Cohesion: 0.08
-Nodes (21): Adoption, Attribution, Code of Conduct, Enforcement, Our pledge, Our standards, Before opening a pull request, Code of conduct (+13 more)
+Cohesion: 0.20
+Nodes (10): Before opening a pull request, Code of conduct, Contributing to OpenWA, Conventions, Getting started, Issues vs. Discussions — pick the right channel, License, Project layout (+2 more)
 
-### Community 337 - "CallService"
-Cohesion: 0.14
-Nodes (12): CallController, ApiOperation, ApiParam, ApiTags, Controller, HttpCode, Param, Post (+4 more)
+### Community 337 - ".reject"
+Cohesion: 0.33
+Nodes (5): ApiOperation, ApiParam, HttpCode, Param, Post
 
 ### Community 338 - "portal-proxy.js"
 Cohesion: 0.52
@@ -2666,11 +2687,11 @@ Nodes (6): oauth, type, url, mcp, composio, $schema
 
 ### Community 341 - "el"
 Cohesion: 0.07
-Nodes (55): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+47 more)
+Nodes (56): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+48 more)
 
-### Community 343 - "resolveClientIp"
-Cohesion: 0.17
-Nodes (9): ProxyAwareThrottlerGuard, Injectable, ipMatches(), ipv4ToInt(), normalizeIp(), RequestLike, resolveClientIp(), InstanceThrottlerGuard (+1 more)
+### Community 343 - "Agent: General"
+Cohesion: 0.10
+Nodes (20): Agent: General, Always run the full chain for the language, Before Writing Any Code, Cite verbatim, Code Standards, Compare to baseline, Don't over-engineer, Execution Protocol (+12 more)
 
 ### Community 344 - "17 - Dashboard Design"
 Cohesion: 0.09
@@ -2704,21 +2725,21 @@ Nodes (3): Verifies conversation raises RuntimeError before session starts., Ver
 Cohesion: 0.09
 Nodes (21): 11.1 Overview, 11.2 Incident Response, 11.3 Maintenance Procedures, 11.4 Monitoring & Alerting, 11.5 Capacity Planning, 11.6 Emergency Contacts, 11 - Operational Runbooks, Alert Response Matrix (+13 more)
 
-### Community 354 - "resolveLiveInjectionAnchor"
-Cohesion: 0.16
-Nodes (19): buildSvelteExpressionTextMap(), buildSveltePropValuesFromLiveElement(), buildSveltePropValuesV2(), cloneWithoutElements(), collectTextNodes(), collectVisibleTexts(), cssEscapeIdent(), elementMatchesOriginalMarkup() (+11 more)
+### Community 354 - "Agent: Verify"
+Cohesion: 0.10
+Nodes (20): 1. Coverage check, 2. Test quality check, 3. Security spot-check (if auth/input/db code changed), Adversarial Test Review, Agent: Verify, Edge Case Matrix, Escalation, Full Verification Chain (+12 more)
 
-### Community 355 - "resolveLiveInjectionAnchor"
-Cohesion: 0.16
-Nodes (19): buildSvelteExpressionTextMap(), buildSveltePropValuesFromLiveElement(), buildSveltePropValuesV2(), cloneWithoutElements(), collectTextNodes(), collectVisibleTexts(), cssEscapeIdent(), elementMatchesOriginalMarkup() (+11 more)
+### Community 355 - "captureElementToBlob"
+Cohesion: 0.12
+Nodes (20): averageRgb01(), captureChromeNodes(), captureElementFromRenderedAncestor(), captureElementToBlob(), compileShader(), cssColorToRgb01(), dominantRgb01(), findBackdropAncestor() (+12 more)
 
 ### Community 356 - "infra.controller.ts"
-Cohesion: 0.09
-Nodes (36): ImportStorageDto, ApiProperty, IsNotEmpty, IsString, BaileysStoredMessageRow, ConversationMappingRow, DatabaseConfigDto, EngineConfigDto (+28 more)
+Cohesion: 0.05
+Nodes (47): isMissingTableError(), driverErr(), qfe(), DockerModule, Module, ContainerInfo, MANAGED_DOCKER_PROFILES, OrchestrationResult (+39 more)
 
 ### Community 357 - "stats.service.ts"
-Cohesion: 0.06
-Nodes (32): ApiExcludeEndpoint, Headers, getSessionReconnectAttemptsTotal(), getSessionReconnectLoopAlertsTotal(), incrementSessionReconnectAttempts(), incrementSessionReconnectLoopAlerts(), getWebhookDeliveryFailuresTotal(), Public() (+24 more)
+Cohesion: 0.05
+Nodes (47): ApiExcludeEndpoint, Headers, RequestMetricsInterceptor, resolveRoute(), SKIPPED_PREFIXES, Ctx, mockedRecord, noopHandler (+39 more)
 
 ### Community 358 - "28 - Multitenancy"
 Cohesion: 0.09
@@ -2726,7 +2747,7 @@ Nodes (21): 28.10 Observability, 28.11 API surface (additive, no breaking change
 
 ### Community 359 - "el"
 Cohesion: 0.07
-Nodes (56): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+48 more)
+Nodes (55): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+47 more)
 
 ### Community 362 - "nest-cli.json"
 Cohesion: 0.33
@@ -2853,8 +2874,8 @@ Cohesion: 0.60
 Nodes (4): run(), supabase, testFCM(), testWA()
 
 ### Community 403 - "07.2 Endpoints"
-Cohesion: 0.14
-Nodes (14): 07.14 Real-time (WebSocket), 07.1 Overview, 07.2 Endpoints, 07.7 Message Templates, 07.9 Labels & Status, 07 - API Collection, Authentication, DELETE /api/sessions/:sessionId/templates/:id (+6 more)
+Cohesion: 0.22
+Nodes (9): 07.14 Real-time (WebSocket), 07.2 Endpoints, 07.7 Message Templates, 07.9 Labels & Status, DELETE /api/sessions/:sessionId/templates/:id, GET /api/sessions/:sessionId/templates, GET /api/sessions/:sessionId/templates/:id, POST /api/sessions/:sessionId/templates (+1 more)
 
 ### Community 404 - "gradlew"
 Cohesion: 0.83
@@ -2897,16 +2918,12 @@ Cohesion: 0.06
 Nodes (36): All, ApiOkResponse, IngressResponseContract, IngressSignatureSpec, PluginIngressRoute, EngineStatus, AckRenderCtx, AckResult (+28 more)
 
 ### Community 429 - "message.controller.ts"
-Cohesion: 0.13
-Nodes (29): IsLatitude, IsLongitude, DeleteMessageDto, EditMessageDto, ForwardMessageDto, ReactMessageDto, ReplyMessageDto, SendContactDto (+21 more)
+Cohesion: 0.05
+Nodes (57): IsLatitude, IsLongitude, coerceStrictBoolean(), coerceStrictNumber(), NumberSubject, PIPE_TRANSFORM_OPTS, PIPE_VALIDATOR_OPTS, Subject (+49 more)
 
-### Community 430 - ".unsupported"
-Cohesion: 0.13
-Nodes (4): ChannelMessage, Label, MessageReaction, Status
-
-### Community 431 - "message-mapper.ts"
-Cohesion: 0.06
-Nodes (14): buildIncomingMessageBase(), mapContactFields(), mapWwebjsMessageType(), RawContactFields, RawMessageFields, MessageContact, BusinessClient, GroupChat (+6 more)
+### Community 430 - "The 7 Attack Vectors"
+Cohesion: 0.10
+Nodes (19): Adversarial Critique Protocol, Auth Middleware Order, Common Failure Patterns (Historical), Critique Output Format, Critique Thresholds, DB Migration Without Transaction, Import Style Breaks Tree Shaking, Test Assertion Mismatch (+11 more)
 
 ### Community 438 - "07.3 Sessions"
 Cohesion: 0.12
@@ -2925,8 +2942,8 @@ Cohesion: 0.11
 Nodes (17): 1. Structure Analysis, 2. Dependency Analysis, 3. Pattern Analysis, 4. Integration Analysis, 5. Technical Debt Analysis, Analysis Domains, ARCHITECTURE.md, Checklist (+9 more)
 
 ### Community 442 - "25 - Integration Fabric"
-Cohesion: 0.12
-Nodes (16): 23 — Plugin Sandboxing, Configuration, Trust tiers, What changes for plugin authors, What the sandbox does NOT guarantee, What the sandbox guarantees, 25.1 What it is, 25.2 Design principle: one new primitive, everything else a clone (+8 more)
+Cohesion: 0.20
+Nodes (10): 25.1 What it is, 25.2 Design principle: one new primitive, everything else a clone, 25.3 Architecture, 25.4 Core components, 25.5 Data model, 25.6 Security model, 25.7 Scale and durability, 25.8 The Integration SDK (v1) (+2 more)
 
 ### Community 446 - "5. Re-render Optimization"
 Cohesion: 0.12
@@ -2937,8 +2954,8 @@ Cohesion: 0.15
 Nodes (14): checkAndSendFatemiFeeReminders(), dispatchStudentNotification(), findStudentInRosterById(), findTeacherPhoneForStudent(), formatFeeReminderMessage(), formatTargetJid(), getFatemiHijriMonth(), getStudentLeaguePoints() (+6 more)
 
 ### Community 448 - "AuditService"
-Cohesion: 0.06
-Nodes (31): resolveSessionScope(), getRequestActor(), AuditController, ApiOperation, ApiQuery, ApiTags, Controller, Get (+23 more)
+Cohesion: 0.07
+Nodes (29): resolveSessionScope(), getRequestActor(), AuditController, ApiOperation, ApiQuery, ApiTags, Controller, Get (+21 more)
 
 ### Community 449 - ".claude/skills/impeccable/SKILL.md"
 Cohesion: 0.05
@@ -2948,9 +2965,9 @@ Nodes (38): Assess Adaptation Challenge, Implement & Verify, Recommended Actions
 Cohesion: 0.19
 Nodes (10): patch, Helper to set up ClientSessionGroup mock with tools added during connect., Verifies that all tools are kept when no filtering is configured., Verifies that disabled tools are filtered out., Verifies that only enabled tools are kept., Verifies that ValueError is raised if configured enabled_tools do not exist., Verifies that ValueError is raised if configured disabled_tools do not exist., Verifies filtering works independently for multiple servers. (+2 more)
 
-### Community 461 - "SendMediaMessageDto"
-Cohesion: 0.20
-Nodes (14): SendAudioMessageDto, SendMediaMessageDto, SendTextMessageDto, ApiProperty, ApiPropertyOptional, ArrayMaxSize, IsArray, IsBoolean (+6 more)
+### Community 461 - "08-development-guidelines.md"
+Cohesion: 0.11
+Nodes (15): 07.1 Overview, 07 - API Collection, Authentication, Responses, Sections, 8.12 Contributing Guide, Add shared memory size, Check migration status (+7 more)
 
 ### Community 463 - "5. Re-render Optimization"
 Cohesion: 0.12
@@ -2960,9 +2977,9 @@ Nodes (16): 5.10 Subscribe to Derived State, 5.11 Use Functional setState Update
 Cohesion: 0.25
 Nodes (8): 6.4.3 Contacts, DELETE /api/sessions/:sessionId/contacts/:contactId/block, GET /api/sessions/:sessionId/contacts, GET /api/sessions/:sessionId/contacts/check/:number, GET /api/sessions/:sessionId/contacts/:contactId, GET /api/sessions/:sessionId/contacts/:contactId/phone, GET /api/sessions/:sessionId/contacts/:contactId/profile-picture, POST /api/sessions/:sessionId/contacts/:contactId/block
 
-### Community 466 - "ConversationSendTest"
-Cohesion: 0.25
-Nodes (5): ConversationSendTest, Validates send behavior including idle-wait and turn tracking., When already idle, send() delegates to connection without draining., Verifies that send accepts multimodal Content payloads and delegates to…, Verifies each send records a turn boundary index in the history.
+### Community 466 - "Model-Native Optimization Notes (Gemini tuned)"
+Cohesion: 0.12
+Nodes (16): 10. Integration with GRAVITAS Tiers, 11. Portability Notes (tuned on Gemini, re-validate elsewhere), 12. Anti-patterns for Gemini, 1. Adaptive Reasoning, 2. Outcome-First Prompting, 3. Few-Shot Examples — Gemini's Strongest Lever, 4. Markdown Structure Over XML, 5. Context Window — Large, But Use Wisely (+8 more)
 
 ### Community 467 - "6.4.4 Groups"
 Cohesion: 0.12
@@ -3245,8 +3262,8 @@ Cohesion: 0.18
 Nodes (10): 1. Layout, 2. Auth model (replaces `auth.users` + `user_portal_access`), 3. Collections (1:1 table → collection unless noted), 3. Query → Firestore mapping, 4. Cloud Functions, 4. RLS → Rules mapping, 5. Storage, 7. Client adapter (+2 more)
 
 ### Community 566 - ".connect"
-Cohesion: 0.17
-Nodes (13): get_mcp_tools(), _is_tool_allowed(), McpServerConfig, Connects to an MCP server based on its configuration. Args: server_cfg: The…, Connects to a local MCP server over stdio. Args: command: The command to run to…, Connects to a remote MCP server over SSE. Args: url: The URL of the SSE…, Connects to a remote MCP server over Streamable HTTP. Args: url: The URL of the…, Establishes connection using ClientSessionGroup and registers tools. (+5 more)
+Cohesion: 0.11
+Nodes (20): _component_name_hook(), get_mcp_tool_prefix(), get_mcp_tools(), _is_tool_allowed(), Any, McpServerConfig, Connects to an MCP server based on its configuration. Args: server_cfg: The…, Connects to a local MCP server over stdio. Args: command: The command to run to… (+12 more)
 
 ### Community 567 - "OpenWA Dashboard"
 Cohesion: 0.18
@@ -3450,11 +3467,11 @@ Nodes (8): Errors, Install, License, Messaging, Notes, rmyndharis-openwa, Search
 
 ### Community 618 - "plugins.service.ts"
 Cohesion: 0.06
-Nodes (38): PluginConfigField, PluginI18n, annotateCatalog(), CatalogEntry, CatalogPlugin, compareSemver(), InstallFromUrlDto, PluginConfigDto (+30 more)
+Nodes (39): ApiConsumes, PluginConfigSchema, PluginI18n, resolvePluginMainPath(), annotateCatalog(), CatalogEntry, CatalogPlugin, compareSemver() (+31 more)
 
-### Community 619 - "CreateSessionDto"
-Cohesion: 0.06
-Nodes (26): CreateSessionDto, ApiProperty, ApiPropertyOptional, IsIn, IsOptional, IsString, IsUrl, Matches (+18 more)
+### Community 619 - "RequestPairingCodeDto"
+Cohesion: 0.28
+Nodes (6): PairingCodeResponseDto, RequestPairingCodeDto, ApiProperty, IsNotEmpty, IsString, Matches
 
 ### Community 620 - "Common ARIA patterns"
 Cohesion: 0.25
@@ -3529,8 +3546,8 @@ Cohesion: 0.29
 Nodes (7): 2.1 Avoid Barrel File Imports, 2.2 Conditional Module Loading, 2.3 Defer Non-Critical Third-Party Libraries, 2.4 Dynamic Imports for Heavy Components, 2.5 Prefer Statically Analyzable Paths, 2.6 Preload Based on User Intent, 2. Bundle Size Optimization
 
 ### Community 639 - "IkhtebarMushaf.jsx"
-Cohesion: 0.09
-Nodes (53): resolveSurahPage(), SurahPagePicker(), clearAllIkhtebarHistory(), deleteIkhtebarHistoryEntry(), extractSurahInfo(), formatArabicPromptText(), formatDuration(), getPageUrls() (+45 more)
+Cohesion: 0.07
+Nodes (57): resolveSurahPage(), SurahPagePicker(), clearAllIkhtebarHistory(), deleteIkhtebarHistoryEntry(), extractSurahInfo(), formatArabicPromptText(), formatDuration(), getPageUrls() (+49 more)
 
 ### Community 640 - "bug_report.md"
 Cohesion: 0.29
@@ -3594,7 +3611,7 @@ Nodes (7): 2.1 Avoid Barrel File Imports, 2.2 Conditional Module Loading, 2.3 De
 
 ### Community 655 - "ToolRunner"
 Cohesion: 0.18
-Nodes (8): Registry and executor for in-process Python tools. Tools are registered by name…, Sets the ToolContext for injection into tools that request it. Args: ctx: The…, Registers a tool by name. At registration time, the tool's signature is…, Removes a tool by name. Args: name: The name of the tool to remove. Raises:…, The names of all registered tools., A copy of the registered tools dictionary., ToolRunner, PythonTool
+Nodes (8): Registry and executor for in-process Python tools. Tools are registered by name…, Registers a tool by name. At registration time, the tool's signature is…, Removes a tool by name. Args: name: The name of the tool to remove. Raises:…, The names of all registered tools., A copy of the registered tools dictionary., Executes a batch of tool calls concurrently and returns structured results.…, ToolRunner, PythonTool
 
 ### Community 656 - "[0.1.7] - 2026-06-13"
 Cohesion: 0.29
@@ -3612,9 +3629,9 @@ Nodes (7): [0.2.2] - 2026-06-15, Added, Changed, Dependencies, Fixed, Security, 
 Cohesion: 0.06
 Nodes (31): Assess Adaptation Challenge, Implement & Verify, Recommended Actions, Recommended Actions, Craft (deprecated alias), Monorepo notes, Opting out of the boot check, Step 1: Run the pass (+23 more)
 
-### Community 660 - "[0.4.6] - 2026-06-20"
-Cohesion: 0.67
-Nodes (3): [0.4.6] - 2026-06-20, Added, Fixed
+### Community 660 - "Memory Protocol"
+Cohesion: 0.12
+Nodes (16): Before saving, Cross-Session Continuity Pattern, Don't save, `feedback` — What the user has corrected, Layer 1 — Session Memory (in-session, ephemeral), Layer 2 — Project Memory (cross-session, persistent), Memory Index — GRAVITAS_MEMORY.md, Memory Lifecycle (+8 more)
 
 ### Community 661 - "6.6 Webhook Events & Delivery Semantics"
 Cohesion: 0.29
@@ -3624,9 +3641,9 @@ Nodes (7): 6.6 Webhook Events & Delivery Semantics, Delivery semantics — at-le
 Cohesion: 0.29
 Nodes (7): S, S3 (Simple Storage Service), Session, shadcn/ui, SQLite, Strategy Pattern, Swagger
 
-### Community 663 - "ApiKey"
-Cohesion: 0.08
-Nodes (23): ApiHeader, AuditContext, AuthService, bannerKeyLine(), resolveSeedApiKey(), createMockApiKey(), hashKey(), Injectable (+15 more)
+### Community 663 - "redact-config.ts"
+Cohesion: 0.24
+Nodes (15): elementSignature(), isMeaningful(), isPlainObject(), redactObject(), redactSecretConfig(), redactValue(), restoreObject(), restoreSecretConfig() (+7 more)
 
 ### Community 664 - "@rmyndharis/openwa"
 Cohesion: 0.29
@@ -3784,9 +3801,9 @@ Nodes (6): W, WAHA, WAL (Write-Ahead Logging), Webhook, WebSocket, whatsapp-web.
 Cohesion: 0.33
 Nodes (5): Checklist, Description, Related Issues, Screenshots (if applicable), Type of Change
 
-### Community 703 - "wa-web-version.ts"
-Cohesion: 0.22
-Nodes (11): buildRemotePin(), getEffectiveWebVersionInfo(), pickSettledWebVersion(), __resetWebVersionCache(), resolveCurrentWebVersion(), resolveWebVersionPin(), FIXED_NOW, WA_VERSION_REGISTRY_URL (+3 more)
+### Community 703 - "Agent: Plan"
+Cohesion: 0.12
+Nodes (15): Agent: Plan, Calibrated Reasoning Phase, Complexity Heuristics, Plan Agent Rules, Plan Templates, Planning Process, Step 1 — Absorb Everything Explore Found, Step 2 — Extended Research (for Tier 1+) (+7 more)
 
 ### Community 704 - "policies.py"
 Cohesion: 0.24
@@ -3901,8 +3918,8 @@ Cohesion: 0.40
 Nodes (5): T, Tailwind CSS, TanStack Query, TypeORM, TypeScript
 
 ### Community 733 - "whatsapp-web-js.adapter.ts"
-Cohesion: 0.05
-Nodes (37): CallNotFoundError, ChannelMediaNotSupportedError, ChannelNotFoundError, ChatLabelsUnsupportedError, EngineNotReadyError, EngineNotSupportedError, EngineRefusedError, GroupNotFoundError (+29 more)
+Cohesion: 0.03
+Nodes (79): RFC-6350, CallNotFoundError, ChannelMediaNotSupportedError, ChannelNotFoundError, ChatLabelsUnsupportedError, EngineNotReadyError, EngineNotSupportedError, EngineRefusedError (+71 more)
 
 ### Community 734 - "removeLinkedSubscriber"
 Cohesion: 0.50
@@ -4137,8 +4154,8 @@ Cohesion: 0.40
 Nodes (5): ./src/modules/integration/, branches, functions, lines, statements
 
 ### Community 803 - "applyEditing"
-Cohesion: 0.08
-Nodes (35): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectManualContextPieces(), walk(), contextElementForManualEdit(), copyEditContainerContext() (+27 more)
+Cohesion: 0.06
+Nodes (42): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectEditableTextRows(), visit(), collectManualContextPieces(), walk() (+34 more)
 
 ### Community 804 - "Example: Add User Authentication"
 Cohesion: 0.17
@@ -4160,25 +4177,29 @@ Nodes (3): [0.2.5] - 2026-06-16, Added, Fixed
 Cohesion: 0.17
 Nodes (11): {Category 1}, {Category 2}, Configuration, Core Technologies, Dependencies, External Dependencies, File Size Inventory, Infrastructure (+3 more)
 
+### Community 809 - "Subagent Patterns"
+Cohesion: 0.12
+Nodes (15): Agent Communication Rules, Anti-Patterns, Core Decision: Spawn or Act Directly?, Dispatching an Agent, Example Dispatch: Explore, Example Dispatch: General, Example Dispatch: Verify, Pattern 1: Sequential Pipeline (+7 more)
+
 ### Community 811 - "[0.7.13] - 2026-06-29"
 Cohesion: 0.67
 Nodes (3): [0.7.13] - 2026-06-29, Fixed, Security
 
-### Community 812 - "[0.8.9] - 2026-07-06"
-Cohesion: 0.67
-Nodes (3): [0.8.9] - 2026-07-06, Changed, Fixed
+### Community 812 - "GRAVITAS -- Engineering Reliability Runtime"
+Cohesion: 0.14
+Nodes (13): DECISION RECORDS, DEEP REFERENCES, DELEGATION, EFFORT PROFILES, Evidence, GRAVITAS -- Engineering Reliability Runtime, MODES, OUTPUT FORMAT (+5 more)
 
 ### Community 813 - "mountSvelteComponentVariant"
-Cohesion: 0.11
-Nodes (29): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+21 more)
+Cohesion: 0.09
+Nodes (38): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+30 more)
 
 ### Community 814 - "enrichStudentWithLatestResult"
 Cohesion: 0.18
 Nodes (15): buildTeacherClassResultSummary(), createSilentLogger(), deriveMarhalaFromJuz(), enrichStudentWithLatestResult(), fetchLatestResultFromFirestore(), getStoredWeeklyResult(), getStudentMarhala(), initBaileysSocket() (+7 more)
 
 ### Community 815 - "mountSvelteComponentVariant"
-Cohesion: 0.10
-Nodes (31): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+23 more)
+Cohesion: 0.09
+Nodes (38): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+30 more)
 
 ### Community 816 - "/complete-milestone Workflow"
 Cohesion: 0.18
@@ -4272,9 +4293,9 @@ Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Ad
 Cohesion: 0.20
 Nodes (9): 1. Capture Current State, 2. Add Journal Entry, 3. Commit State, 4. Display Handoff, Auto-Save Protocol, Minimum Auto-Save Content, /pause Workflow, Proactive Auto-Save (Session Limit Protection) (+1 more)
 
-### Community 996 - "[0.8.14] - 2026-07-10"
-Cohesion: 0.67
-Nodes (3): [0.8.14] - 2026-07-10, Added, Fixed
+### Community 996 - "AsyncChatRoom"
+Cohesion: 0.21
+Nodes (8): AsyncChatRoom, main(), pass_turn(), Independent loop for one agent — reacts to new messages., Format only the new messages this agent hasn't seen yet. Agent is stateful and…, Decline to respond in the current turn. Call this when the topic is outside…, Manages a fully async conversation where agents react independently., Start a discussion and let agents react freely until done.
 
 ### Community 998 - "/remove-phase Workflow"
 Cohesion: 0.20
@@ -4288,9 +4309,9 @@ Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Ad
 Cohesion: 0.33
 Nodes (5): Headers, Node.js / Express, Processing Checklist, Python / FastAPI, Webhook Signature Verification
 
-### Community 1002 - "bridge.py"
-Cohesion: 0.25
-Nodes (7): _component_name_hook(), get_mcp_tool_prefix(), Any, Generates the standard namespace prefix for an MCP server's tools., Renames tools to prefix them with the server name. Args: name: Original tool…, named_parameters, Verifies prefix and sanitization logic under different connection contexts.
+### Community 1002 - "Gravitas -- Verification Reference"
+Cohesion: 0.17
+Nodes (11): Adversarial Edge Cases (strict/security work), Completion Gating, Evidence Requirements by Claim, Gravitas -- Verification Reference, Regression Baseline, Reproduction-First Debugging, Requirement-Evidence States, Scope-Appropriate Verification (+3 more)
 
 ### Community 1003 - "/research-phase Workflow"
 Cohesion: 0.20
@@ -4304,9 +4325,9 @@ Nodes (3): [0.7.19] - 2026-07-02, Added, Fixed
 Cohesion: 0.20
 Nodes (9): 1. Formulate Query, 2. Execute Search, 3. Analyze Results, 4. Summarize Findings, 5. Offer Next Steps, Integration with GSD, Related, /web-search Workflow (+1 more)
 
-### Community 1008 - "SessionsService"
-Cohesion: 0.09
-Nodes (15): CreateSessionRequest, ListSessionsQuery, MemoryUsage, PairingCodeResponse, QrCodeResponse, RequestPairingCodeRequest, SessionResponse, SessionsService (+7 more)
+### Community 1008 - "types_session.go"
+Cohesion: 0.25
+Nodes (8): CreateSessionRequest, ListSessionsQuery, MemoryUsage, PairingCodeResponse, QrCodeResponse, RequestPairingCodeRequest, SessionResponse, SessionStatsOverview
 
 ### Community 1009 - "OpenWA SDKs"
 Cohesion: 0.22
@@ -4316,17 +4337,17 @@ Nodes (9): Coverage, Development, Go, Java, JavaScript / TypeScript, OpenWA SDKs
 Cohesion: 0.33
 Nodes (5): ChatSummary, DeleteChatRequest, ListChatsQuery, MarkChatRequest, SendChatStateRequest
 
-### Community 1013 - "redis-throttler.storage.ts"
-Cohesion: 0.25
-Nodes (4): RedisThrottlerStorage, MockRedis, ThrottlerRecord, Injectable
+### Community 1013 - "verify.sh"
+Cohesion: 0.56
+Nodes (9): log_fail(), log_info(), log_pass(), log_warn(), verify.sh script, verify_go(), verify_python(), verify_rust() (+1 more)
 
 ### Community 1014 - "Design System: Mauze Tahfeez Atfal"
 Cohesion: 0.08
 Nodes (25): Buttons, Cards & Infographic Containers, Chips & Badges, Colors, Components, Design System: Mauze Tahfeez Atfal, Do:, Do's and Don'ts (+17 more)
 
-### Community 1015 - "integration.module.ts"
-Cohesion: 0.08
-Nodes (21): buildIngressDeadLetterRow(), EnqueueOutcome, IngressEnqueueService, resolveIngressJobOptions(), Injectable, InjectQueue, Optional, KeyedAsyncLock (+13 more)
+### Community 1015 - "infra.controller.spec.ts"
+Cohesion: 0.04
+Nodes (48): DateTransformer, dateColumnType(), isPostgres(), jsonColumnType(), WidenIngressDedupKey1782100000000, IngressEvent, Column, CreateDateColumn (+40 more)
 
 ### Community 1016 - "Cross-Platform Commands Reference"
 Cohesion: 0.20
@@ -4340,9 +4361,9 @@ Nodes (5): ConvenienceBuilderTest, Verifies allow_all() and deny_all() evaluate 
 Cohesion: 0.25
 Nodes (5): Verifies first-match-wins within a priority group., When two specific deny policies match, only the first is evaluated., When two specific allow policies match, only the first is evaluated., A policy whose predicate returns False is skipped; next one wins., ShortCircuitTest
 
-### Community 1021 - "VideoTest"
+### Community 1021 - "LabelsService"
 Cohesion: 0.33
-Nodes (4): Validates the Video content attachment primitive and its validators., Verifies that a Video can be successfully constructed with valid arguments., Verifies that an unsupported Video MIME type triggers ValidationError., VideoTest
+Nodes (4): LabelsService, AddLabelRequest, LabelRecord, SuccessResult
 
 ### Community 1022 - "Scenario: Building a Simple Todo API"
 Cohesion: 0.20
@@ -4357,8 +4378,8 @@ Cohesion: 0.67
 Nodes (3): [0.8.0] - 2026-07-02, Added, Fixed
 
 ### Community 1026 - "tool-registry.spec.ts"
-Cohesion: 0.08
-Nodes (19): DEFAULT_LIST_LIMIT, ListOptions, paginate(), resolveListWindow(), ToolDescriptor, invokeTool(), ToolRegistryService, Injectable (+11 more)
+Cohesion: 0.10
+Nodes (17): DEFAULT_LIST_LIMIT, ListOptions, paginate(), resolveListWindow(), ToolDescriptor, invokeTool(), readTool, ToolRegistryService (+9 more)
 
 ### Community 1027 - "admission-cms.js"
 Cohesion: 0.67
@@ -4368,17 +4389,13 @@ Nodes (3): FALLBACK_SA, getAdminDb(), handler()
 Cohesion: 0.25
 Nodes (8): 6.4.8 Webhooks (management), DELETE /api/sessions/:sessionId/webhooks/:id, GET /api/sessions/:sessionId/webhooks, GET /api/sessions/:sessionId/webhooks/:id, GET /api/webhooks, POST /api/sessions/:sessionId/webhooks, POST /api/sessions/:sessionId/webhooks/:id/test, PUT /api/sessions/:sessionId/webhooks/:id
 
-### Community 1029 - ".logInfo"
-Cohesion: 0.08
-Nodes (17): DockerModule, Module, ContainerInfo, DockerService, MANAGED_DOCKER_PROFILES, OrchestrationResult, Injectable, InfraController (+9 more)
+### Community 1030 - "DashboardCharts.tsx"
+Cohesion: 0.25
+Nodes (10): colorForType(), DashboardCharts(), FALLBACK_COLORS, formatTick(), PERIODS, shortChat(), TYPE_COLORS, useStatsMessagesQuery() (+2 more)
 
-### Community 1030 - "ApiKeyGuard"
-Cohesion: 0.43
-Nodes (3): setRequestActor(), ApiKeyGuard, Injectable
-
-### Community 1032 - "LocalConnectionHookAcceptanceTest"
-Cohesion: 0.29
-Nodes (4): LocalConnectionHookAcceptanceTest, Verifies that previously-unsupported hooks are now accepted., Subagent lifecycle is handled by tool hooks; no special subagent lists., Compaction hooks should be accepted now.
+### Community 1032 - "Gravitas -- Delegation Reference"
+Cohesion: 0.20
+Nodes (9): Budget Profiles and Delegation, Gravitas -- Delegation Reference, Impact Auditor, Investigator, Simple Task Rule, Spawn Decision Record, The Principle, Three Conditional Roles (+1 more)
 
 ### Community 1034 - "LocalConnectionUnexpectedCloseTest"
 Cohesion: 0.29
@@ -4628,9 +4645,9 @@ Nodes (24): clearStoredManualApplyState(), fetchPendingCount(), handleManualEdit
 Cohesion: 0.08
 Nodes (23): Component translation rules, Narrative mapping, Pitfalls, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Seed mode, Step 1: Find the design assets, Step 1: Route through new-work's workshop (+15 more)
 
-### Community 1128 - "OverviewCard.jsx"
-Cohesion: 0.40
-Nodes (5): ICON_MAP, OverviewCard(), RehalIcon(), renderIcon(), SegmentedGoldBar()
+### Community 1128 - "Gravitas -- Interruption Recovery Reference"
+Cohesion: 0.20
+Nodes (9): Circuit Breaker, Evidence Ledger: .gravitas/sessions/<task-id>/evidence.jsonl, Failure Log: .gravitas/sessions/<task-id>/failures.jsonl, Gravitas -- Interruption Recovery Reference, Recovery Protocol, State File: .gravitas/sessions/<task-id>/state.json, The Problem, The Solution (+1 more)
 
 ### Community 1129 - "handleManualEditActivity"
 Cohesion: 0.19
@@ -4660,17 +4677,17 @@ Nodes (22): Assess Onboarding Needs, Context Over Ceremony, Contextual Help, Des
 Cohesion: 0.09
 Nodes (22): Assess Onboarding Needs, Context Over Ceremony, Contextual Help, Design Onboarding Experiences, Documentation & Help, Empty State Design, Feature Discovery & Adoption, Guided Tours & Walkthroughs (+14 more)
 
-### Community 1143 - "WhatsAppBotAdminPage.jsx"
-Cohesion: 0.40
-Nodes (4): INITIAL_MENU_INTERACTION_LOGS, INITIAL_SCHEDULED_REMINDERS, WhatsAppBotAdminPage(), WhatsAppBotControlCard()
+### Community 1143 - "Gravitas -- Task Contract Reference"
+Cohesion: 0.20
+Nodes (9): Acceptance Criteria, Action Lock, Allowed Write Scope, Gravitas -- Task Contract Reference, Interruption Recovery, Modes, Policy Dimensions, Schema (+1 more)
 
 ### Community 1144 - ".gemini/skills/impeccable/reference/onboard.md"
 Cohesion: 0.09
 Nodes (22): Assess Onboarding Needs, Context Over Ceremony, Contextual Help, Design Onboarding Experiences, Documentation & Help, Empty State Design, Feature Discovery & Adoption, Guided Tours & Walkthroughs (+14 more)
 
-### Community 1146 - "SupportBot.jsx"
-Cohesion: 0.60
-Nodes (4): LazySupportBot, APP_KB, findBestMatch(), SupportBot()
+### Community 1146 - "vercel.json"
+Cohesion: 0.20
+Nodes (9): includeFiles, maxDuration, buildCommand, framework, functions, api/*.js, headers, outputDirectory (+1 more)
 
 ### Community 1147 - "Operate mode depth (and Read notes)"
 Cohesion: 0.10
@@ -4708,17 +4725,17 @@ Nodes (18): Craft floor, Refuse, Verify, Constraints, Failure modes, Flow, /impe
 Cohesion: 0.10
 Nodes (20): Animate complex properties, Assess What "Extraordinary" Means Here, For data-heavy interfaces, For functional UI, For performance-critical UI, For visual/marketing surfaces, Implement with Discipline, Interact with the device (+12 more)
 
-### Community 1158 - "actOnAgentTarget"
-Cohesion: 0.24
-Nodes (19): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+11 more)
-
-### Community 1159 - "onAnnotDown"
-Cohesion: 0.12
-Nodes (25): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), clampPlaceholderSize(), cursorForPlaceholderEdge() (+17 more)
-
-### Community 1160 - "claimAndActOnAgentTarget"
+### Community 1158 - "claimAndActOnAgentTarget"
 Cohesion: 0.31
 Nodes (14): agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable(), describeAgentTargetCandidate() (+6 more)
+
+### Community 1159 - "onAnnotDown"
+Cohesion: 0.13
+Nodes (23): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), cursorForPlaceholderEdge(), finalizeEditingPin() (+15 more)
+
+### Community 1160 - "actOnAgentTarget"
+Cohesion: 0.24
+Nodes (19): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+11 more)
 
 ### Community 1163 - "createLiveBrowserSessionState"
 Cohesion: 0.22
@@ -4804,9 +4821,9 @@ Nodes (14): 1. Decide what is already true, 2. Ask what will change the work, 3.
 Cohesion: 0.14
 Nodes (13): Animation Performance, Assess Performance Issues, Core Web Vitals Optimization, Cumulative Layout Shift (CLS < 0.1), Interaction to Next Paint (INP < 200ms), Largest Contentful Paint (LCP < 2.5s), Loading Performance, Network Optimization (+5 more)
 
-### Community 1184 - "actOnAgentTarget"
-Cohesion: 0.26
-Nodes (18): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+10 more)
+### Community 1184 - "claimAndActOnAgentTarget"
+Cohesion: 0.31
+Nodes (14): agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable(), describeAgentTargetCandidate() (+6 more)
 
 ### Community 1185 - "New visual work"
 Cohesion: 0.14
@@ -4932,9 +4949,9 @@ Nodes (10): 1. Establish the system, 2. Gather the evidence, 3. Triage, 4. Polis
 Cohesion: 0.18
 Nodes (10): Assess Current State, Color Refinement, Composition Refinement, Motion Reduction, Plan Refinement, Refine the Design, Simplification, Verify Quality (+2 more)
 
-### Community 1216 - "scheduleAcceptCleanup"
-Cohesion: 0.31
-Nodes (11): acceptedDomAlreadyClean(), clearHandledWrapperReloadStamp(), deferredRecoverySuperseded(), ensureAcceptedDomClean(), findAcceptedRuntimeWrappers(), handledWrapperReloadKey(), reloadAfterMissingAcceptedDom(), restoreAcceptedDomFromSnapshot() (+3 more)
+### Community 1216 - "mountSvelteComponentVariant"
+Cohesion: 0.10
+Nodes (31): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+23 more)
 
 ### Community 1218 - ".claude/skills/impeccable/reference/clarify.md"
 Cohesion: 0.18
@@ -4952,9 +4969,9 @@ Nodes (10): 1. Establish the system, 2. Gather the evidence, 3. Triage, 4. Polis
 Cohesion: 0.18
 Nodes (10): Assess Current State, Color Refinement, Composition Refinement, Motion Reduction, Plan Refinement, Refine the Design, Simplification, Verify Quality (+2 more)
 
-### Community 1222 - "mountSvelteComponentVariant"
-Cohesion: 0.10
-Nodes (31): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), deferredRecoverySuperseded(), describeMountFailure(), detectDevServerBase() (+23 more)
+### Community 1222 - "scheduleAcceptCleanup"
+Cohesion: 0.31
+Nodes (11): acceptedDomAlreadyClean(), clearHandledWrapperReloadStamp(), deferredRecoverySuperseded(), ensureAcceptedDomClean(), findAcceptedRuntimeWrappers(), handledWrapperReloadKey(), reloadAfterMissingAcceptedDom(), restoreAcceptedDomFromSnapshot() (+3 more)
 
 ### Community 1223 - ".gemini/skills/impeccable/reference/clarify.md"
 Cohesion: 0.18
@@ -4988,9 +5005,9 @@ Nodes (10): Completion gate, Init flow, Step 1: Load current state, Step 2: Expl
 Cohesion: 0.20
 Nodes (10): Completion gate, Init flow, Step 1: Load current state, Step 2: Explore the project, Step 3: Interview for product truth, Step 4: Write PRODUCT.md, Step 5: Record workflow defaults, Step 6: Wrap up or resume (+2 more)
 
-### Community 1231 - "useMobileBackNavigation"
-Cohesion: 0.60
-Nodes (3): getRootPageForRole(), isRootPageForRole(), useMobileBackNavigation()
+### Community 1231 - "Agent: Explore"
+Cohesion: 0.22
+Nodes (8): Agent: Explore, Exploration Depth by Tier, Explore Rules, MANDATORY: Full Codebase Map Phase, Phase 2 — Target Deep Dive (parallel batch), Phase 3 — Dependency and Impact Analysis (parallel batch), Phase 4 — Critical Analysis, What to Report
 
 ### Community 1232 - "Generate Combined Critique Report"
 Cohesion: 0.20
@@ -5116,9 +5133,9 @@ Nodes (8): Cadence, Confirm and stop, Phase 1: Discovery interview, Phase 2: Res
 Cohesion: 0.33
 Nodes (6): 4.13 Dependency Security, Allowed/Blocked Packages, GitHub Dependabot Configuration, npm Audit Workflow, Security Scanning in CI, Vulnerability Response Matrix
 
-### Community 1265 - "[0.10.2] - 2026-07-20"
-Cohesion: 0.67
-Nodes (3): [0.10.2] - 2026-07-20, Added, Fixed
+### Community 1265 - "LocalConnectionToolCallHooksTest"
+Cohesion: 0.22
+Nodes (5): LocalConnectionToolCallHooksTest, Tests for post-tool-call and on-tool-error hooks., Verifies PostToolCallHook fires after successful tool execution., Verifies OnToolErrorHook can provide recovery values on tool failure., Verifies OnToolErrorHook receives the original exception, not wrapped.…
 
 ### Community 1266 - "Generate Report"
 Cohesion: 0.29
@@ -5172,13 +5189,13 @@ Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnore
 Cohesion: 0.67
 Nodes (3): [0.10.8] - 2026-07-23, Added, Fixed
 
-### Community 1279 - "[0.1.6] - 2026-05-17"
-Cohesion: 0.67
-Nodes (3): [0.1.6] - 2026-05-17, Changed, Fixed
+### Community 1279 - "TestWebSocket"
+Cohesion: 0.22
+Nodes (3): TestCase, Mock WebSocket allowing async injection and inspection of messages., TestWebSocket
 
-### Community 1280 - "[0.4.8] - 2026-06-21"
-Cohesion: 0.67
-Nodes (3): [0.4.8] - 2026-06-21, Changed, Fixed
+### Community 1280 - ".setName"
+Cohesion: 0.50
+Nodes (6): ApiBody, ApiOperation, ApiParam, Body, Param, Put
 
 ### Community 1281 - "Impeccable Finish Reviewer"
 Cohesion: 0.29
@@ -5428,6 +5445,10 @@ Nodes (3): Comps, Directions, Persuade and Experience
 Cohesion: 0.50
 Nodes (3): Comps, Directions, Read
 
+### Community 1344 - "openTunePopover"
+Cohesion: 0.32
+Nodes (8): applyParamDefaults(), closedClipPath(), hideParamsPanel(), openTunePopover(), popoverDirection(), positionParamsPanel(), setClipPath(), showParamsPanel()
+
 ### Community 1346 - "4.4 Data Encryption"
 Cohesion: 0.67
 Nodes (3): 4.4 Data Encryption, At Rest, In Transit
@@ -5436,24 +5457,80 @@ Nodes (3): 4.4 Data Encryption, At Rest, In Transit
 Cohesion: 0.67
 Nodes (3): 4.9 Security Headers, Recommended Headers, Security Headers Checklist
 
+### Community 1351 - "Gravitas -- Model Routing Reference"
+Cohesion: 0.25
+Nodes (7): Available Models in Antigravity (example snapshot, September 2026 -- verify), Conceptual Routing Policy, Gravitas -- Model Routing Reference, GravitasBench Will Measure This, Quota-Aware Routing, The Principle, When Native Antigravity Features Are Better
+
+### Community 1352 - "Gravitas -- Adaptive Reasoning Reference"
+Cohesion: 0.25
+Nodes (7): Gravitas -- Adaptive Reasoning Reference, Reasoning by Scenario, Reasoning Depth Formula, Red Flags for Over-Reasoning, Red Flags for Under-Reasoning, Selective CoT, The Core Principle
+
+### Community 1353 - "Gravitas -- Reconnaissance Reference"
+Cohesion: 0.25
+Nodes (7): Dependency-Directed Recon, Extended Recon (unfamiliar codebase or high fan-out), Gravitas -- Reconnaissance Reference, Recon Completeness Check, Recon Principle, Standard Recon (Tier 1 tasks), What Not to Do
+
+### Community 1354 - "is_path_in_workspace"
+Cohesion: 0.32
+Nodes (8): _is_case_insensitive(), is_path_in_workspace(), Path, Symmetrically canonicalizes paths, resolving symlinks and junctions. Raises…, Dynamically checks if the filesystem at the given path is case-insensitive.…, Returns True if the canonicalized target_path lies strictly within…, _secure_normalize_path(), PathOrStr
+
+### Community 1355 - "Code of Conduct"
+Cohesion: 0.29
+Nodes (6): Adoption, Attribution, Code of Conduct, Enforcement, Our pledge, Our standards
+
+### Community 1357 - "ThinkingLevelTest"
+Cohesion: 0.33
+Nodes (4): Tests for the ThinkingLevel enum., Verifies each enum member has the expected string value., Verifies ThinkingLevel members compare equal to their string values., ThinkingLevelTest
+
+### Community 1358 - "23 — Plugin Sandboxing"
+Cohesion: 0.33
+Nodes (6): 23 — Plugin Sandboxing, Configuration, Trust tiers, What changes for plugin authors, What the sandbox does NOT guarantee, What the sandbox guarantees
+
+### Community 1359 - "Security Policy"
+Cohesion: 0.33
+Nodes (5): Hardening notes for operators, Reporting a vulnerability, Security Policy, Supported versions, What to expect
+
+### Community 1361 - "[0.10.1] - 2026-07-20"
+Cohesion: 0.67
+Nodes (3): [0.10.1] - 2026-07-20, Added, Fixed
+
+### Community 1362 - "[0.2.10] - 2026-06-17"
+Cohesion: 0.67
+Nodes (3): [0.2.10] - 2026-06-17, Fixed, Internal
+
+### Community 1363 - "[0.2.3] - 2026-06-15"
+Cohesion: 0.67
+Nodes (3): [0.2.3] - 2026-06-15, Changed, Fixed
+
+### Community 1364 - "[0.2.4] - 2026-06-16"
+Cohesion: 0.67
+Nodes (3): [0.2.4] - 2026-06-16, Added, Fixed
+
+### Community 1365 - "[0.4.1] - 2026-06-18"
+Cohesion: 0.67
+Nodes (3): [0.4.1] - 2026-06-18, Changed, Fixed
+
+### Community 1366 - "[0.7.18] - 2026-07-02"
+Cohesion: 0.67
+Nodes (3): [0.7.18] - 2026-07-02, Added, Fixed
+
 ## Knowledge Gaps
-- **6827 isolated node(s):** `deploy-codex.sh script`, `deploy.sh script`, `PackageDescription`, `Foundation`, `PathKit` (+6822 more)
+- **7114 isolated node(s):** `deploy-codex.sh script`, `deploy.sh script`, `run-checks.sh script`, `PackageDescription`, `Foundation` (+7109 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **282 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **289 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ApiResponse` connect `ApiResponse` to `.logInfo`, `PluginInstance`, `profile.service.ts`, `ShutdownService`, `RequireRole`, `ApiKey`, `StatsController`, `SendImageStatusDto`, `api.ts`, `message.entity.ts`, `ChannelService`, `ingress.service.ts`, `GroupService`, `ContactController`, `AuditService`, `webhook.service.ts`, `auth.service.ts`, `CallService`, `SessionController`, `filter-types.ts`, `Template`, `catalog.controller.ts`, `stats.service.ts`, `LabelService`, `integration.module.ts`?**
+- **Why does `ApiResponse` connect `ApiResponse` to `.setName`, `PluginInstance`, `ShutdownService`, `api.ts`, `message.entity.ts`, `ChannelService`, `ingress.service.ts`, `GroupService`, `ContactService`, `StatusController`, `AuditService`, `ApiKey`, `.reject`, `.logInfo`, `Template`, `CatalogController`, `stats.service.ts`, `LabelService`, `plugins.service.ts`, `WebhookResponseDto`, `infra.controller.spec.ts`?**
   _High betweenness centrality (0.056) - this node is a cross-community bridge._
-- **Why does `str` connect `_make_step` to `Plugins.tsx`?**
+- **Why does `str` connect `_make_step` to `antigravity/__init__.py`, `Plugins.tsx`?**
   _High betweenness centrality (0.048) - this node is a cross-community bridge._
-- **Why does `ChatSummary` connect `BaileysSessionStore` to `api-key.entity.ts`, `BaileysAdapter`, `WhatsAppWebJsAdapter`, `baileys.adapter.ts`, `SessionController`, `session.service.ts`, `SessionService`, `whatsapp-web-js.adapter.ts`?**
+- **Why does `RequireRole()` connect `ApiResponse` to `.setName`, `app.module.ts`, `PluginInstance`, `profile.service.ts`, `api-key.entity.ts`, `message.entity.ts`, `ChannelService`, `message.controller.ts`, `GroupService`, `ContactService`, `StatusController`, `AuditService`, `ApiKey`, `.reject`, `.logInfo`, `Template`, `CatalogController`, `infra.controller.ts`, `LabelService`, `plugins.service.ts`, `WebhookResponseDto`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
-- **What connects `deploy-codex.sh script`, `deploy.sh script`, `PackageDescription` to the rest of the system?**
-  _6827 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `deploy-codex.sh script`, `deploy.sh script`, `run-checks.sh script` to the rest of the system?**
+  _7114 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `App.jsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.02666904252791637 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.022445001392369813 - nodes in this community are weakly interconnected._
 - **Should `Builder` be split into smaller, more focused modules?**
   _Cohesion score 0.01766928218541122 - nodes in this community are weakly interconnected._
 - **Should `OpenWAClient` be split into smaller, more focused modules?**

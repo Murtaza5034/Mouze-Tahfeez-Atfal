@@ -39,6 +39,9 @@ Thumbs.db
 # Plutionium (separate Next.js project)
 plutonium-1.0.0/
 
+# Permanent admission-deletion tombstones (local runtime state)
+.admission-deleted-ids.json
+
 # Scratch/temp files
 scratch/
 base/

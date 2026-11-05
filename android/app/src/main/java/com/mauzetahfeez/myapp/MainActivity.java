@@ -45,6 +45,7 @@ public class MainActivity extends BridgeActivity {
     private static final int STORAGE_PERMISSION_REQUEST_CODE = 1001;
     private static final int MEDIA_PERMISSION_REQUEST_CODE = 2002;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 3003;
+    private static final int BG_LOCATION_PERMISSION_REQUEST_CODE = 3004;
 
     private WebView webView;
     private SharedPreferences prefs;
@@ -87,6 +88,25 @@ public class MainActivity extends BridgeActivity {
         saveNotificationTap(getIntent());
 
         setupDownloadListener();
+
+        // Zero-open attendance: re-arm the background service on every app
+        // launch (covers post-reboot on Android 12+, where the boot receiver
+        // is not allowed to start foreground services by itself).
+        try {
+            SharedPreferences att = getSharedPreferences(
+                    AttendanceAutoMarkService.PREFS_CTX, MODE_PRIVATE);
+            boolean enabled = att.getBoolean("enabled", false);
+            String savedTeacher = att.getString("teacher_id", "");
+            boolean hasFgLoc = ContextCompat.checkSelfPermission(this,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(this,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+            if (enabled && savedTeacher != null && !savedTeacher.isEmpty() && hasFgLoc) {
+                AttendanceAutoMarkService.start(this);
+            }
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -124,6 +144,17 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         saveNotificationTap(intent);
+        try {
+            WebView wv = webView != null ? webView : (getBridge() != null ? getBridge().getWebView() : null);
+            if (wv != null && prefs != null) {
+                String pending = prefs.getString("pending_notif_tap", null);
+                if (pending != null && !pending.isEmpty()) {
+                    wv.post(() -> {
+                        wv.evaluateJavascript("window.dispatchEvent(new CustomEvent('mauze:notification-tap', { detail: " + pending + " }));", null);
+                    });
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -136,6 +167,9 @@ public class MainActivity extends BridgeActivity {
         if (extras == null || extras.isEmpty()) return;
         boolean isNotifTap = extras.containsKey("google.message_id")
                 || extras.containsKey("redirectPage")
+                || extras.containsKey("redirect_page")
+                || extras.containsKey("type")
+                || extras.containsKey("notification_id")
                 || extras.containsKey("google.c.a.e");
         if (!isNotifTap) return;
         JSONObject obj = new JSONObject();
@@ -235,6 +269,21 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == BG_LOCATION_PERMISSION_REQUEST_CODE) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (webView != null) {
+                webView.post(() -> {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('mauze-bg-location-result', { detail: { granted: " + granted + " } }));",
+                        null
+                    );
+                });
+            }
+            if (granted) {
+                AttendanceAutoMarkService.start(this);
+            }
+            return;
+        }
         if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (webView != null) {
@@ -399,6 +448,141 @@ public class MainActivity extends BridgeActivity {
                         }, null);
                     } catch (SecurityException | IllegalArgumentException ignored) {}
                 });
+            } catch (Exception ignored) {}
+        }
+        // ---------------------------------------------------------------
+        // Zero-open attendance: teacher context + background permission
+        // ---------------------------------------------------------------
+
+        /**
+         * Saves teacher + venue snapshot for the zero-open background service.
+         * Expected JSON: { teacher_id, teacher_name, is_kibar,
+         *   venue_lat, venue_lng, radius, venue_name,
+         *   start_time, end_time, active_days: [...] }
+         * Starts the service immediately when foreground location is granted.
+         */
+        @JavascriptInterface
+        public void saveTeacherAttendanceContext(String json) {
+            try {
+                if (json == null || json.isEmpty()) return;
+                JSONObject o = new JSONObject(json);
+                String teacherId = o.optString("teacher_id", "").trim();
+                if (teacherId.isEmpty()) return;
+                SharedPreferences att = MainActivity.this.getSharedPreferences(
+                        AttendanceAutoMarkService.PREFS_CTX, MODE_PRIVATE);
+                SharedPreferences.Editor ed = att.edit();
+                ed.putString("teacher_id", teacherId);
+                ed.putString("teacher_name", o.optString("teacher_name", "Teacher"));
+                ed.putBoolean("is_kibar", o.optBoolean("is_kibar", false));
+                // Venue + window snapshot so the service works even offline
+                JSONObject snap = new JSONObject();
+                if (o.has("venue_lat")) snap.put("venue_lat", o.optDouble("venue_lat"));
+                if (o.has("venue_lng")) snap.put("venue_lng", o.optDouble("venue_lng"));
+                if (o.has("radius")) snap.put("radius", o.optDouble("radius"));
+                if (o.has("venue_name")) snap.put("venue_name", o.optString("venue_name"));
+                if (o.has("start_time")) snap.put("start_time", o.optString("start_time"));
+                if (o.has("end_time")) snap.put("end_time", o.optString("end_time"));
+                if (o.has("active_days")) snap.put("active_days", o.opt("active_days"));
+                ed.putString("settings_snapshot", snap.toString());
+                ed.putLong("settings_snapshot_time", System.currentTimeMillis());
+                ed.putBoolean("enabled", true);
+                ed.apply();
+
+                if (hasLocationPermission()) {
+                    AttendanceAutoMarkService.start(MainActivity.this);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void startAttendanceAutoMark() {
+            try {
+                SharedPreferences att = MainActivity.this.getSharedPreferences(
+                        AttendanceAutoMarkService.PREFS_CTX, MODE_PRIVATE);
+                if (!att.contains("teacher_id")) return;
+                att.edit().putBoolean("enabled", true).apply();
+                if (hasLocationPermission()) {
+                    AttendanceAutoMarkService.start(MainActivity.this);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void stopAttendanceAutoMark() {
+            try {
+                SharedPreferences att = MainActivity.this.getSharedPreferences(
+                        AttendanceAutoMarkService.PREFS_CTX, MODE_PRIVATE);
+                att.edit().putBoolean("enabled", false).apply();
+                AttendanceAutoMarkService.stop(MainActivity.this);
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public boolean isAttendanceAutoMarkRunning() {
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager)
+                        MainActivity.this.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    for (android.app.ActivityManager.RunningServiceInfo s
+                            : am.getRunningServices(Integer.MAX_VALUE)) {
+                        if (AttendanceAutoMarkService.class.getName()
+                                .equals(s.service.getClassName())) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean hasBackgroundLocationPermission() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return hasLocationPermission();
+            return ContextCompat.checkSelfPermission(MainActivity.this,
+                    android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+
+        /**
+         * Android 10: system dialog. Android 11+: must go through Settings —
+         * opens app settings so the teacher can pick "Allow all the time".
+         */
+        @JavascriptInterface
+        public void requestBackgroundLocationPermission() {
+            runOnUiThread(() -> {
+                try {
+                    if (!hasLocationPermission()) {
+                        MainActivity.this.requestLocationPermissions();
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                        ActivityCompat.requestPermissions(MainActivity.this,
+                                new String[]{
+                                        android.Manifest.permission.ACCESS_BACKGROUND_LOCATION},
+                                BG_LOCATION_PERMISSION_REQUEST_CODE);
+                    } else if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                "Select Location → 'Allow all the time' for zero-open auto-mark",
+                                Toast.LENGTH_LONG).show());
+                        openAppSettings();
+                    } else {
+                        if (webView != null) {
+                            webView.post(() -> webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('mauze-bg-location-result', { detail: { granted: true } }));",
+                                null));
+                        }
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void onAttendanceMarked(String dateKey) {
+            try {
+                if (dateKey == null || dateKey.isEmpty()) return;
+                SharedPreferences att = MainActivity.this.getSharedPreferences(
+                        AttendanceAutoMarkService.PREFS_CTX, MODE_PRIVATE);
+                att.edit().putString("last_marked_date", dateKey).apply();
             } catch (Exception ignored) {}
         }
     }  // end MauzeLocationBridge

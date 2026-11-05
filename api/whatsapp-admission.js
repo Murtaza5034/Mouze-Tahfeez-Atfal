@@ -160,27 +160,38 @@ export default async function handler(req, res) {
     }
 
     // ------------------------------------------------------------------------
-    // PROVIDER 3: Local Baileys Bot Service (Development / Server)
+    // PROVIDER 3: Baileys bot service (public Railway/tunnel URL, then localhost)
     // ------------------------------------------------------------------------
-    try {
-      const botRes = await fetch("http://localhost:2785/api/send-message", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          message: messageText
-        })
-      }).catch(() => null);
+    const botBase = String(
+      process.env.WHATSAPP_BOT_URL || process.env.WHATSAPP_BOT_PUBLIC_URL || ""
+    ).replace(/\/+$/, "");
+    const botEndpoints = [
+      ...(botBase ? [`${botBase}/api/send-message`] : []),
+      "http://localhost:2785/api/send-message"
+    ];
 
-      if (botRes && botRes.ok) {
-        return res.status(200).json({
-          success: true,
-          provider: "baileys_local_bot",
-          recipient: cleanPhone,
-          message: messageText
-        });
-      }
-    } catch (_) {}
+    for (const endpoint of botEndpoints) {
+      try {
+        const botRes = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phone: cleanPhone,
+            message: messageText
+          }),
+          signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+        }).catch(() => null);
+
+        if (botRes && botRes.ok) {
+          return res.status(200).json({
+            success: true,
+            provider: "baileys_bot",
+            recipient: cleanPhone,
+            message: messageText
+          });
+        }
+      } catch (_) {}
+    }
 
     // Fallback: Success logging in mock / ready state (so API always returns cleanly)
     return res.status(200).json({

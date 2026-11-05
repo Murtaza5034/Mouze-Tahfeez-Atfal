@@ -231,9 +231,7 @@ export default function PrivacyPolicy({ onBack }) {
 
         {/* 10. Third-Party Links */}
         <Section icon={<Smartphone size={20} />} title="10. Third-Party Links & Services">
-          <p>Our portal provides access to:</p>
           <ul style={{ paddingLeft: '20px', margin: '8px 0' }}>
-            <li><strong>E-Learning Quran Portal</strong> (elearningquran.com) – An external platform for daily Quran entry tracking. Its use is subject to their separate privacy policy and terms.</li>
             <li><strong>WhatsApp Integration</strong> – Optional messaging features that may link to WhatsApp.</li>
           </ul>
           <p>We are not responsible for the privacy practices of these third-party services. We encourage you to review their privacy policies before use.</p>

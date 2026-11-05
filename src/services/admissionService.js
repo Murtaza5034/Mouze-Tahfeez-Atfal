@@ -230,6 +230,33 @@ function checkSubmissionRateLimit() {
 
 const LOCAL_STORAGE_KEY = "admission_applications_local_cache";
 
+// Permanent-deletion tombstones.
+// A permanently deleted admission must NEVER come back, but the dashboard is
+// built by merging several cached copies of the same list (serverless API,
+// public/admissions_data.json seed, Firestore rows, local cache). Without a
+// tombstone, whichever copy still holds the record resurrects it on reload.
+const DELETED_IDS_KEY = "admission_applications_deleted_ids";
+
+function getDeletedAdmissionIds() {
+  try {
+    const raw = localStorage.getItem(DELETED_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string" && v) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function markAdmissionsDeleted(ids = []) {
+  try {
+    const set = new Set(getDeletedAdmissionIds());
+    ids.forEach((id) => {
+      if (id) set.add(String(id));
+    });
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(set).slice(-5000)));
+  } catch (_) {}
+}
+
 function getLocalSubmissions() {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -395,18 +422,22 @@ export async function fetchAdmissionApplications({ role = "all", program = "all"
     let rawList = [];
 
     // 1. Try serverless admin API first (merges Admin SDK, REST API and server cache)
+    let apiOk = false;
     try {
       const res = await fetch("/api/admission-admin");
       if (res.ok) {
         const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+        if (json.success && Array.isArray(json.data)) {
           rawList = json.data;
+          // An empty but successful response is authoritative (the admin may have
+          // deleted everything) — never fall back to the static seed in that case.
+          apiOk = true;
         }
       }
     } catch (_) {}
 
-    // 1b. Fallback to public admissions_data.json if needed
-    if (rawList.length === 0) {
+    // 1b. Fallback to public admissions_data.json only when the API failed
+    if (!apiOk && rawList.length === 0) {
       try {
         const staticRes = await fetch("/admissions_data.json");
         if (staticRes.ok) {
@@ -445,7 +476,13 @@ export async function fetchAdmissionApplications({ role = "all", program = "all"
       if (key && !finalMap.has(key)) finalMap.set(key, item);
     });
 
-    let results = Array.from(finalMap.values());
+    // Permanently deleted responses stay deleted — drop their tombstones from
+    // whatever cached copy just re-introduced them.
+    const deletedIds = new Set(getDeletedAdmissionIds());
+
+    let results = Array.from(finalMap.values()).filter(
+      (item) => !deletedIds.has(String(item.application_id || item.id || ""))
+    );
     
     // Auto-purge any trashed applications older than 15 days
     results = autoPurgeOldTrashedApplications(results);
@@ -912,30 +949,40 @@ export async function restoreFromTrash({ applicationId, adminUser = "Admin" }) {
 
 export async function permanentlyDeleteAdmission({ applicationId }) {
   try {
+    if (!applicationId) return { success: false, error: "Missing applicationId" };
+
+    // 0. Tombstone FIRST — even if every network write below fails, the
+    //    response can never be merged back from a cached copy of the list.
+    markAdmissionsDeleted([applicationId]);
+
     // 1. Wipe from LocalStorage
     try {
       const list = getLocalSubmissions().filter(r => r.application_id !== applicationId && r.id !== applicationId);
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
     } catch (_) {}
 
-    // 2. Wipe from Supabase
-    try {
-      await supabase
-        .from("admission_applications")
-        .delete()
-        .or(`application_id.eq.${applicationId},id.eq.${applicationId}`);
-    } catch (err) {
-      console.warn("Supabase delete note:", err?.message);
-    }
-
-    // 3. Wipe from Serverless API / Backend store
+    // 2. Wipe from Serverless API / Backend store (authoritative delete)
     try {
       await fetch("/api/admission-admin", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applicationId })
+        body: JSON.stringify({ action: "permanent_delete", applicationId })
       });
     } catch (_) {}
+
+    // 3. Wipe from Firestore (best-effort, bounded: a stalled SDK must never
+    //    prevent the authoritative delete above from completing).
+    try {
+      await Promise.race([
+        supabase
+          .from("admission_applications")
+          .delete()
+          .or(`application_id.eq.${applicationId},id.eq.${applicationId}`),
+        new Promise((resolve) => setTimeout(resolve, 4000))
+      ]);
+    } catch (err) {
+      console.warn("Supabase delete note:", err?.message);
+    }
 
     return { success: true, applicationId };
   } catch (err) {
@@ -946,26 +993,39 @@ export async function permanentlyDeleteAdmission({ applicationId }) {
 
 export async function emptyTrash() {
   try {
+    // Trashed responses can live in any of the merged data sources, so collect
+    // them from the live list instead of only from the local cache.
+    const ids = new Set();
+    try {
+      const res = await fetchAdmissionApplications();
+      (res.data || []).forEach((r) => {
+        if (r.status === "trash" || r.is_trash) {
+          const id = r.application_id || r.id;
+          if (id) ids.add(String(id));
+        }
+      });
+    } catch (_) {}
+
     const list = getLocalSubmissions();
-    const trashed = list.filter(r => r.status === "trash" || r.is_trash);
+    list.forEach((r) => {
+      if ((r.status === "trash" || r.is_trash) && (r.application_id || r.id)) {
+        ids.add(String(r.application_id || r.id));
+      }
+    });
+
+    // Drop trashed rows from the local cache
     const nonTrashed = list.filter(r => r.status !== "trash" && !r.is_trash);
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nonTrashed));
 
-    for (const item of trashed) {
-      const id = item.application_id || item.id;
-      if (id) {
-        try {
-          await supabase.from("admission_applications").delete().or(`application_id.eq.${id},id.eq.${id}`);
-          await fetch("/api/admission-admin", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ applicationId: id })
-          });
-        } catch (_) {}
-      }
+    if (ids.size === 0) return { success: true, count: 0 };
+
+    markAdmissionsDeleted(Array.from(ids));
+
+    for (const id of ids) {
+      await permanentlyDeleteAdmission({ applicationId: id }).catch(() => null);
     }
 
-    return { success: true, count: trashed.length };
+    return { success: true, count: ids.size };
   } catch (err) {
     return { success: false, error: err.message };
   }

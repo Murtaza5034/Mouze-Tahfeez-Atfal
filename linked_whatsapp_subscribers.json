@@ -25,37 +25,6 @@
     "verifiedAt": 1790578884426,
     "expiresAt": null
   },
-  "177167619117114": {
-    "phone": "177167619117114",
-    "student": {
-      "student_id": "9dda1944-b1ca-4e37-a20d-0906edc48e79",
-      "name": "Demo Student",
-      "arabic_name": "مرتضي حامد",
-      "its": "515253",
-      "phone": "+919930852533",
-      "email": "murtazahamid66@gmail.com",
-      "teacher": "Janab Mulla Murtaza bhai Hamid",
-      "group": "02",
-      "juz": "30",
-      "surat": "سورة النازعات",
-      "weeklyScore": 38.5,
-      "marhalaRank": 1,
-      "overallRank": 3,
-      "totalJadeed": "3 صفه",
-      "fromDate": "10",
-      "tillDate": "15",
-      "status": "Yes",
-      "latestAttendance": {
-        "status": "Absent",
-        "statusEmoji": "❌",
-        "date": "27/09/2026"
-      }
-    },
-    "verificationType": "same_number",
-    "isPermanent": true,
-    "verifiedAt": 1790579372205,
-    "expiresAt": null
-  },
   "251448961036441": {
     "phone": "251448961036441",
     "student": {
@@ -81,37 +50,6 @@
     "isPermanent": false,
     "verifiedAt": 1790582454410,
     "expiresAt": 1793174454410
-  },
-  "919930852533": {
-    "phone": "919930852533",
-    "student": {
-      "student_id": "9dda1944-b1ca-4e37-a20d-0906edc48e79",
-      "name": "Demo Student",
-      "arabic_name": "مرتضي حامد",
-      "its": "515253",
-      "phone": "+919930852533",
-      "email": "murtazahamid66@gmail.com",
-      "teacher": "Janab Mulla Murtaza bhai Hamid",
-      "group": "02",
-      "juz": "30",
-      "surat": "سورة النازعات",
-      "weeklyScore": 38.5,
-      "marhalaRank": 1,
-      "overallRank": 3,
-      "totalJadeed": "3 صفه",
-      "fromDate": "10",
-      "tillDate": "15",
-      "status": "Yes",
-      "latestAttendance": {
-        "status": "Absent",
-        "statusEmoji": "❌",
-        "date": "27/09/2026"
-      }
-    },
-    "verificationType": "same_number",
-    "isPermanent": true,
-    "verifiedAt": 1790579372205,
-    "expiresAt": null
   },
   "917424915253": {
     "phone": "917424915253",

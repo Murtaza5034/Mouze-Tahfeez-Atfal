@@ -25,10 +25,18 @@ import {
   checkAttendanceWindow,
   calculateHaversineDistanceMeters,
   getExactUserLocation,
+  getInstantUserLocation,
   requestDeviceLocationPermission,
   openDeviceLocationSettings,
 } from "../utils/attendanceSettingsHelper";
 import "./TeacherSelfAttendanceCard.css";
+import {
+  isZeroOpenBridgeAvailable,
+  hasZeroOpenBackgroundPermission,
+  syncZeroOpenAttendance,
+  requestZeroOpenBackgroundPermission,
+  notifyNativeAttendanceMarked,
+} from "../utils/attendanceBackgroundSync";
 
 /**
  * Format a Date object or timestamp into 12-hour display string (e.g. "@ 4:26 PM")
@@ -108,17 +116,7 @@ export default function TeacherSelfAttendanceCard({
   const [locationStatus, setLocationStatus] = useState("locating"); // 'locating' | 'granted' | 'denied' | 'error'
   const [locationError, setLocationError] = useState(null);
 
-  // Today's attendance record and submission state
-  const [todayRecord, setTodayRecord] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [modalDetails, setModalDetails] = useState(null);
-
-  // Smart Auto-Mark state
-  const [autoMarkCountdown, setAutoMarkCountdown] = useState(null); // 3, 2, 1, 0, or null
-  const autoMarkTriggeredRef = useRef(false);
-
-  // Teacher Identity
+  // Teacher Identity (resolved first so state can hydrate synchronously)
   const teacherId = useMemo(() => {
     const raw =
       user?.id ||
@@ -155,13 +153,69 @@ export default function TeacherSelfAttendanceCard({
     return `${y}-${m}-${d}`;
   }, [now]);
 
+  // Synchronous read of locked record from localStorage — prevents race conditions on remount
+  const getStoredTodayRecord = useCallback(() => {
+    if (typeof window === "undefined" || !window.localStorage || !teacherId || !todayKey) return null;
+    try {
+      // 1. Permanent immutable lock key
+      const locked = localStorage.getItem(`mauze_att_locked_${teacherId}_${todayKey}`);
+      if (locked) {
+        const p = JSON.parse(locked);
+        if (p && (p.status || p.attendance_time)) return p;
+      }
+      // 2. Cached self-attendance payload
+      const cached = localStorage.getItem(`mauze_teacher_self_att_${teacherId}_${todayKey}`);
+      if (cached) {
+        const p = JSON.parse(cached);
+        if (p && (p.status || p.attendance_time)) return p;
+      }
+    } catch (_) {}
+    return null;
+  }, [teacherId, todayKey]);
+
+  // Today's attendance record and submission state — SYNCHRONOUS HYDRATION ON FRAME 0
+  const [todayRecord, setTodayRecord] = useState(() => {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    try {
+      const tid = String(
+        user?.id ||
+        portalAccess?.user_id ||
+        portalAccess?.id ||
+        teacherIdentity ||
+        ""
+      ).trim();
+      const d = new Date();
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (!tid) return null;
+      const locked = localStorage.getItem(`mauze_att_locked_${tid}_${k}`);
+      if (locked) {
+        const p = JSON.parse(locked);
+        if (p && (p.status || p.attendance_time)) return p;
+      }
+      const cached = localStorage.getItem(`mauze_teacher_self_att_${tid}_${k}`);
+      if (cached) {
+        const p = JSON.parse(cached);
+        if (p && (p.status || p.attendance_time)) return p;
+      }
+    } catch (_) {}
+    return null;
+  });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [modalDetails, setModalDetails] = useState(null);
+
+  // Smart Auto-Mark state
+  const [autoMarkCountdown, setAutoMarkCountdown] = useState(null); // 3, 2, 1, 0, or null
+  const autoMarkTriggeredRef = useRef(false);
+
   // -------------------------------------------------------------------------
-  // 1. Clock interval
+  // 1. Clock interval — 5s tick so window entry + auto-mark feels instant
   // -------------------------------------------------------------------------
   useEffect(() => {
     const timer = setInterval(() => {
       setNow(new Date());
-    }, 10000);
+    }, 5000);
     return () => clearInterval(timer);
   }, []);
 
@@ -211,10 +265,16 @@ export default function TeacherSelfAttendanceCard({
   }, [settings, now]);
 
   // -------------------------------------------------------------------------
-  // 4. Fetch User GPS Location (Condition 2)
+  // 4. Fetch User GPS Location (Condition 2) — PREMIUM FAST PATH
+  // Instant native-cache first, parallel Capacitor+Browser race (no slow waits).
   // -------------------------------------------------------------------------
   const fetchLocation = useCallback(async (opts = {}) => {
-    setLocationStatus("locating");
+    // Skip if a fetch is already in-flight (prevents overlap during 3s polling)
+    if (fetchLocation._inflight) {
+      return null;
+    }
+    fetchLocation._inflight = true;
+    setLocationStatus((prev) => (prev === "granted" ? prev : "locating"));
     setLocationError(null);
     try {
       if (opts?.requestPerm) {
@@ -242,15 +302,32 @@ export default function TeacherSelfAttendanceCard({
           await requestDeviceLocationPermission();
         }
       }
-      const pos = await getExactUserLocation();
+      // FAST PATH: instant race (default). Falls back to thorough fix only when asked.
+      let pos = null;
+      if (opts?.thorough) {
+        pos = await getExactUserLocation();
+      } else {
+        try {
+          pos = await getInstantUserLocation(4500);
+        } catch (fastErr) {
+          const msg = String(fastErr?.message || "");
+          if (msg === "LOCATION_PERMISSION_DENIED" || msg === "LOCATION_SERVICES_DISABLED") {
+            throw fastErr;
+          }
+          // Fast path timed out — one thorough retry before giving up
+          pos = await getExactUserLocation();
+        }
+      }
       if (pos && pos.lat != null && pos.lng != null) {
         setUserCoords(pos);
         setLocationStatus("granted");
+        fetchLocation._inflight = false;
         return pos;
       } else {
         throw new Error("LOCATION_EMPTY");
       }
     } catch (err) {
+      fetchLocation._inflight = false;
       console.warn("[TeacherSelfAttendance] GPS error:", err);
       const msg = String(err?.message || "");
       if (msg === "LOCATION_PERMISSION_DENIED" || msg.includes("denied")) {
@@ -327,23 +404,36 @@ export default function TeacherSelfAttendanceCard({
 
       if (!error && data) {
         setTodayRecord(data);
-      } else {
-        // Fallback: local storage
-        if (typeof window !== "undefined" && window.localStorage) {
-          const cached = localStorage.getItem(
-            `mauze_teacher_self_att_${teacherId}_${todayKey}`
-          );
-          if (cached) {
+        const st = String(data.status || "").toLowerCase();
+        if (st === "present" || st === "late" || data.attendance_time) {
+          autoMarkTriggeredRef.current = true;
+          if (typeof window !== "undefined" && window.localStorage) {
             try {
-              setTodayRecord(JSON.parse(cached));
+              localStorage.setItem(`mauze_att_locked_${teacherId}_${todayKey}`, JSON.stringify(data));
+              localStorage.setItem(`mauze_teacher_self_att_${teacherId}_${todayKey}`, JSON.stringify(data));
+              if (data.attendance_time) {
+                localStorage.setItem(`mauze_att_time_${teacherId}_${todayKey}`, data.attendance_time);
+              }
             } catch (_) {}
           }
+        }
+      } else {
+        // Fallback: local storage
+        const stored = getStoredTodayRecord();
+        if (stored) {
+          setTodayRecord(stored);
+          autoMarkTriggeredRef.current = true;
         }
       }
     } catch (err) {
       console.warn("Error fetching today's attendance record:", err);
+      const stored = getStoredTodayRecord();
+      if (stored) {
+        setTodayRecord(stored);
+        autoMarkTriggeredRef.current = true;
+      }
     }
-  }, [teacherId, attendanceTable, todayKey]);
+  }, [teacherId, attendanceTable, todayKey, getStoredTodayRecord]);
 
   useEffect(() => {
     fetchTodayAttendance();
@@ -365,6 +455,19 @@ export default function TeacherSelfAttendanceCard({
             row.attendance_date === todayKey
           ) {
             setTodayRecord(row);
+            const st = String(row.status || "").toLowerCase();
+            if (st === "present" || st === "late" || row.attendance_time) {
+              autoMarkTriggeredRef.current = true;
+              if (typeof window !== "undefined" && window.localStorage) {
+                try {
+                  localStorage.setItem(`mauze_att_locked_${teacherId}_${todayKey}`, JSON.stringify(row));
+                  localStorage.setItem(`mauze_teacher_self_att_${teacherId}_${todayKey}`, JSON.stringify(row));
+                  if (row.attendance_time) {
+                    localStorage.setItem(`mauze_att_time_${teacherId}_${todayKey}`, row.attendance_time);
+                  }
+                } catch (_) {}
+              }
+            }
           }
         }
       )
@@ -375,40 +478,171 @@ export default function TeacherSelfAttendanceCard({
     };
   }, [teacherId, todayKey, attendanceTable]);
 
-  const isAlreadyMarked = Boolean(
-    todayRecord &&
-      (String(todayRecord.status).toLowerCase() === "present" ||
-        String(todayRecord.status).toLowerCase() === "late")
-  );
+  // Comprehensive, un-bypassable locked status: checks in-memory state & persistent local locks
+  const isAlreadyMarked = useMemo(() => {
+    // 1. In-memory record
+    if (todayRecord) {
+      const st = String(todayRecord.status || "").toLowerCase();
+      if (st === "present" || st === "late" || todayRecord.attendance_time) {
+        return true;
+      }
+    }
+    // 2. Synchronous permanent localStorage locks
+    if (typeof window !== "undefined" && window.localStorage && teacherId && todayKey) {
+      try {
+        const locked = localStorage.getItem(`mauze_att_locked_${teacherId}_${todayKey}`);
+        if (locked) return true;
+        const cached = localStorage.getItem(`mauze_teacher_self_att_${teacherId}_${todayKey}`);
+        if (cached) {
+          const p = JSON.parse(cached);
+          const st = String(p?.status || "").toLowerCase();
+          if (st === "present" || st === "late" || p?.attendance_time) return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }, [todayRecord, teacherId, todayKey]);
 
   const isLocationTurnedOffToday = useMemo(() => {
     if (typeof window === "undefined" || !window.localStorage) return false;
     return localStorage.getItem(`mauze_loc_disabled_${todayKey}`) === "true";
   }, [todayKey]);
 
+  // -------------------------------------------------------------------------
+  // Zero-open background service sync (Android app only — no-op on web).
+  // Pushes teacher + venue context to native so attendance marks even
+  // with the app fully closed. Re-syncs on every mount/settings change.
+  // -------------------------------------------------------------------------
+  const [zeroOpenBridge, setZeroOpenBridge] = useState(false);
+  const [zeroOpenBgPerm, setZeroOpenBgPerm] = useState(null);
+
+  useEffect(() => {
+    if (!teacherId || !settingsLoaded) return;
+    try {
+      if (isZeroOpenBridgeAvailable()) {
+        setZeroOpenBridge(true);
+        syncZeroOpenAttendance({
+          teacherId,
+          teacherName,
+          isKibar: isKibarTeacher,
+          settings,
+        });
+        setZeroOpenBgPerm(hasZeroOpenBackgroundPermission());
+      }
+    } catch (_) {}
+  }, [teacherId, teacherName, isKibarTeacher, settings, settingsLoaded]);
+
+  useEffect(() => {
+    const onBgResult = (e) => {
+      try {
+        setZeroOpenBgPerm(Boolean(e?.detail?.granted));
+      } catch (_) {}
+    };
+    const recheck = () => {
+      try {
+        if (isZeroOpenBridgeAvailable()) {
+          setZeroOpenBgPerm(hasZeroOpenBackgroundPermission());
+        }
+      } catch (_) {}
+    };
+    window.addEventListener("mauze-bg-location-result", onBgResult);
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    return () => {
+      window.removeEventListener("mauze-bg-location-result", onBgResult);
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("focus", recheck);
+    };
+  }, []);
+
+  // Reset auto-mark guard each new day, or lock it permanently when already marked
+  useEffect(() => {
+    if (isAlreadyMarked || getStoredTodayRecord()) {
+      autoMarkTriggeredRef.current = true;
+      setAutoMarkCountdown(null);
+    } else {
+      autoMarkTriggeredRef.current = false;
+      setAutoMarkCountdown(null);
+    }
+  }, [todayKey, isAlreadyMarked, getStoredTodayRecord]);
+
   // Request location ONLY if:
-  // 1. In the active time window
+  // 1. In the active time window (or starting within 5 min — pre-warm GPS so entry is instant)
   // 2. Teacher has NOT already marked attendance today (saves battery & prevents unwanted tracking)
   // 3. Teacher has NOT manually turned off location for today
   // Directly prompt location permission when attendance window is live on Home page
-  useEffect(() => {
-    if (windowStatus.isInWindow && !isAlreadyMarked && !isLocationTurnedOffToday) {
-      fetchLocation({ requestPerm: true });
+  const isPreWarmWindow = useMemo(() => {
+    if (windowStatus.isInWindow || !settingsLoaded) return false;
+    try {
+      const [sh, sm] = String(settings.start_time || "16:25").split(":").map(Number);
+      const start = new Date(now);
+      start.setHours(sh || 0, sm || 0, 0, 0);
+      const diffMs = start.getTime() - now.getTime();
+      return diffMs > 0 && diffMs <= 5 * 60 * 1000;
+    } catch (_) {
+      return false;
     }
+  }, [windowStatus.isInWindow, settingsLoaded, settings.start_time, now]);
+
+  useEffect(() => {
+    if ((windowStatus.isInWindow || isPreWarmWindow) && !isAlreadyMarked && !isLocationTurnedOffToday) {
+      fetchLocation({ requestPerm: windowStatus.isInWindow });
+    }
+  }, [windowStatus.isInWindow, isPreWarmWindow, isAlreadyMarked, isLocationTurnedOffToday, fetchLocation]);
+
+  // CONTINUOUS FAST TRACKING: while window is live + not marked, refresh GPS
+  // every 4s + live watchPosition so walking into geofence fires in ~1s —
+  // even if app was closed/minimised and just reopened.
+  useEffect(() => {
+    if (!windowStatus.isInWindow || isAlreadyMarked || isLocationTurnedOffToday) return;
+    const poll = setInterval(() => {
+      if (!autoMarkTriggeredRef.current) {
+        fetchLocation({ requestPerm: false });
+      }
+    }, 4000);
+    let watchId = null;
+    try {
+      if (navigator?.geolocation?.watchPosition) {
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (!pos?.coords) return;
+            const next = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+              source: "watch",
+            };
+            setUserCoords(next);
+            setLocationStatus("granted");
+          },
+          () => {},
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 2000 }
+        );
+      }
+    } catch (_) {}
+    return () => {
+      clearInterval(poll);
+      try {
+        if (watchId != null && navigator?.geolocation?.clearWatch) {
+          navigator.geolocation.clearWatch(watchId);
+        }
+      } catch (_) {}
+    };
   }, [windowStatus.isInWindow, isAlreadyMarked, isLocationTurnedOffToday, fetchLocation]);
 
   // Re-fetch location after app resume / returning from Settings
+  // (covers: location ON + app closed → reopen = instant auto-mark)
   useEffect(() => {
     const handleResume = () => {
       if (windowStatus.isInWindow && !isAlreadyMarked) {
         // Small delay so Android has time to propagate location permission state
-        setTimeout(() => fetchLocation({ requestPerm: false }), 800);
+        setTimeout(() => fetchLocation({ requestPerm: false }), 400);
       }
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible" && windowStatus.isInWindow && !isAlreadyMarked) {
-        setTimeout(() => fetchLocation({ requestPerm: false }), 800);
+        setTimeout(() => fetchLocation({ requestPerm: false }), 400);
       }
     };
 
@@ -482,6 +716,25 @@ export default function TeacherSelfAttendanceCard({
   // 7. Handle Mark Attendance Action
   // -------------------------------------------------------------------------
   const handleMarkAttendance = async (opts = {}) => {
+    // 1. IMMUTABLE LOCK GUARD: Attendance once marked for today CANNOT be re-marked or updated
+    if (isAlreadyMarked) {
+      console.log("[TeacherSelfAttendance] Attendance is already permanently locked for today. No overwrite allowed.");
+      autoMarkTriggeredRef.current = true;
+      return;
+    }
+
+    // 2. Synchronous storage check
+    if (typeof window !== "undefined" && window.localStorage && teacherId && todayKey) {
+      const lockKey = `mauze_att_locked_${teacherId}_${todayKey}`;
+      if (localStorage.getItem(lockKey)) {
+        console.log("[TeacherSelfAttendance] Permanent lock found in localStorage. Re-marking blocked.");
+        autoMarkTriggeredRef.current = true;
+        return;
+      }
+    }
+
+    if (isSubmitting) return;
+
     let activeCoords = opts?.coords || userCoords;
     let activeDist = opts?.dist != null ? opts.dist : distanceMeters;
 
@@ -523,7 +776,36 @@ export default function TeacherSelfAttendanceCard({
     }
 
     setIsSubmitting(true);
-    setAutoMarkCountdown(null);
+
+    // 3. Database pre-check: verify whether an existing record is already in DB for today
+    try {
+      const { data: existingRow, error: checkErr } = await supabase
+        .from(attendanceTable)
+        .select("id, attendance_time, status, minutes_present, note, updated_at")
+        .eq("teacher_id", teacherId)
+        .eq("attendance_date", todayKey)
+        .maybeSingle();
+
+      if (!checkErr && existingRow) {
+        const st = String(existingRow.status || "").toLowerCase();
+        if (st === "present" || st === "late" || existingRow.attendance_time) {
+          console.log("[TeacherSelfAttendance] Existing attendance confirmed on server. Preserving original time:", existingRow.attendance_time);
+          setTodayRecord(existingRow);
+          autoMarkTriggeredRef.current = true;
+          if (typeof window !== "undefined" && window.localStorage) {
+            try {
+              localStorage.setItem(`mauze_att_locked_${teacherId}_${todayKey}`, JSON.stringify(existingRow));
+              localStorage.setItem(`mauze_teacher_self_att_${teacherId}_${todayKey}`, JSON.stringify(existingRow));
+              if (existingRow.attendance_time) {
+                localStorage.setItem(`mauze_att_time_${teacherId}_${todayKey}`, existingRow.attendance_time);
+              }
+            } catch (_) {}
+          }
+          setIsSubmitting(false);
+          return; // STOP! NEVER OVERWRITE THE ORIGINAL ATTENDANCE!
+        }
+      }
+    } catch (_) {}
 
     const markTime = new Date();
     const formattedTime = formatTimeDisplay(markTime);
@@ -566,11 +848,16 @@ export default function TeacherSelfAttendanceCard({
         console.warn("Attendance upsert warning:", error);
       }
 
-      // Update local state immediately
+      // Update local state and lock immediately
       setTodayRecord(payload);
+      autoMarkTriggeredRef.current = true;
 
       if (typeof window !== "undefined" && window.localStorage) {
         try {
+          localStorage.setItem(
+            `mauze_att_locked_${teacherId}_${todayKey}`,
+            JSON.stringify(payload)
+          );
           localStorage.setItem(
             `mauze_teacher_self_att_${teacherId}_${todayKey}`,
             JSON.stringify(payload)
@@ -581,6 +868,11 @@ export default function TeacherSelfAttendanceCard({
           );
         } catch (_) {}
       }
+
+      // Notify native Android bridge if available
+      try {
+        notifyNativeAttendanceMarked(todayKey);
+      } catch (_) {}
 
       // Play audio chime and haptics
       playCelebrationChime();
@@ -608,6 +900,11 @@ export default function TeacherSelfAttendanceCard({
       }
     } catch (err) {
       console.error("Attendance submission error:", err);
+      // Allow retry only if not marked
+      if (!isAlreadyMarked && !getStoredTodayRecord()) {
+        autoMarkTriggeredRef.current = false;
+        setAutoMarkCountdown(null);
+      }
       if (onShowAction) {
         onShowAction("error", "Failed to mark attendance: " + (err.message || "Network error"));
       }
@@ -617,21 +914,27 @@ export default function TeacherSelfAttendanceCard({
   };
 
   // -------------------------------------------------------------------------
-  // 8. Smart Auto-Mark Trigger Effect
+  // 8. INSTANT Auto-Mark Trigger — zero waiting, locked once marked.
+  // Fires the moment: window live + inside geofence + auto enabled + not marked.
+  // Shows a short premium pulse (~0.8s) while the record saves in background.
+  // Works on every app open / resume / GPS refresh — no tap needed.
   // -------------------------------------------------------------------------
   useEffect(() => {
-    // Only trigger if window is active, inside geofence, auto_mark_enabled is true, not already marked, not currently submitting
     if (
       windowStatus.isInWindow &&
       isInsideGeofence &&
       Boolean(settings.auto_mark_enabled) &&
       !isAlreadyMarked &&
       !isSubmitting &&
-      !autoMarkTriggeredRef.current &&
-      autoMarkCountdown === null
+      !autoMarkTriggeredRef.current
     ) {
-      // Start 3-second animated countdown
-      setAutoMarkCountdown(3);
+      if (getStoredTodayRecord()) {
+        autoMarkTriggeredRef.current = true;
+        return;
+      }
+      autoMarkTriggeredRef.current = true;
+      setAutoMarkCountdown(1); // premium pulse only — submit starts immediately
+      handleMarkAttendance({ isAuto: true });
     }
   }, [
     windowStatus.isInWindow,
@@ -639,26 +942,15 @@ export default function TeacherSelfAttendanceCard({
     settings.auto_mark_enabled,
     isAlreadyMarked,
     isSubmitting,
-    autoMarkCountdown,
+    getStoredTodayRecord,
   ]);
 
+  // Auto-clear the pulse banner shortly after marking starts/completes
   useEffect(() => {
     if (autoMarkCountdown === null) return;
-    if (autoMarkCountdown > 0) {
-      const timer = setTimeout(() => {
-        setAutoMarkCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-      return () => clearTimeout(timer);
-    } else if (
-      autoMarkCountdown === 0 &&
-      !autoMarkTriggeredRef.current &&
-      !isSubmitting &&
-      !isAlreadyMarked
-    ) {
-      autoMarkTriggeredRef.current = true;
-      handleMarkAttendance({ isAuto: true });
-    }
-  }, [autoMarkCountdown, isSubmitting, isAlreadyMarked]);
+    const timer = setTimeout(() => setAutoMarkCountdown(null), 2500);
+    return () => clearTimeout(timer);
+  }, [autoMarkCountdown]);
 
   // -------------------------------------------------------------------------
   // 9. CONDITIONAL RENDERING: TIME WINDOW CHECK
@@ -915,19 +1207,61 @@ export default function TeacherSelfAttendanceCard({
             </div>
           </div>
 
-          {/* Smart Auto-Mark Countdown Indicator (when inside venue) */}
+          {/* Zero-open status (Android app only) */}
+          {zeroOpenBridge && zeroOpenBgPerm === false && !isAlreadyMarked ? (
+            <button
+              type="button"
+              onClick={() => requestZeroOpenBackgroundPermission()}
+              title="Allow background location for zero-open auto-mark"
+              style={{
+                marginTop: 8,
+                width: "100%",
+                border: "1px solid rgba(99,102,241,0.45)",
+                background: "linear-gradient(135deg,#eef2ff,#f5f3ff)",
+                color: "#3730a3",
+                borderRadius: 12,
+                padding: "8px 10px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              🌙 Zero-open ready — tap to Allow all the time, then attendance
+              marks even with the app closed
+            </button>
+          ) : null}
+          {zeroOpenBridge && zeroOpenBgPerm === true && !isAlreadyMarked ? (
+            <div
+              style={{
+                marginTop: 8,
+                width: "100%",
+                border: "1px solid rgba(39,174,96,0.4)",
+                background: "linear-gradient(135deg,#ecfdf5,#f0fdf4)",
+                color: "#166534",
+                borderRadius: 12,
+                padding: "7px 10px",
+                fontSize: 12,
+                fontWeight: 700,
+                textAlign: "center",
+              }}
+            >
+              🌙 Zero-open active — attendance will mark even with the app closed
+            </div>
+          ) : null}
+
+          {/* Instant Auto-Mark pulse (when inside venue) */}
           {isInsideGeofence && !isAlreadyMarked && autoMarkCountdown !== null && (
             <div className="teacher-automark-countdown-card card-appear">
               <div className="teacher-automark-countdown-header">
                 <div className="teacher-automark-pulse-dot" />
                 <span className="teacher-automark-label">
-                  ⚡ Auto-marking your attendance in <strong>{autoMarkCountdown}s</strong>...
+                  ⚡ Auto-marking your attendance instantly...
                 </span>
               </div>
               <div className="teacher-automark-progress-bar">
                 <div
                   className="teacher-automark-progress-fill"
-                  style={{ width: `${((3 - autoMarkCountdown) / 3) * 100}%` }}
+                  style={{ width: "100%", transition: "width 0.6s ease" }}
                 />
               </div>
             </div>
@@ -1143,7 +1477,7 @@ export default function TeacherSelfAttendanceCard({
           aria-modal="true"
         >
           <div
-            className="teacher-att-modal-card"
+            className={"teacher-att-modal-card" + (modalDetails.isLate ? "" : " ontime-card")}
             onClick={(e) => e.stopPropagation()}
           >
             {modalDetails.isLate ? (
@@ -1233,7 +1567,7 @@ export default function TeacherSelfAttendanceCard({
                  ON-TIME APPRECIATION POPUP (Before 4:33 PM)
                  ======================================================= */
               <>
-                <div className="teacher-att-modal-header ontime">
+                <div className="teacher-att-modal-header ontime compact">
                   <button
                     type="button"
                     className="teacher-att-modal-close-btn"
@@ -1247,44 +1581,21 @@ export default function TeacherSelfAttendanceCard({
                     <CheckCircle2 size={36} />
                   </div>
                   <h3 className="teacher-att-modal-title ontime">
-                    Mubarakaat! Attendance Recorded On Time!
+                    Thank You for Your Support
                   </h3>
                   <p className="teacher-att-modal-subtitle">
-                    {modalDetails.isAuto ? "⚡ Auto-Marked via GPS • " : ""}Prompt &amp; Punctual • Verified at {modalDetails.venue}
+                    {modalDetails.isAuto ? "⚡ Auto-Marked • " : ""}Your today's attendance is marked
                   </p>
                 </div>
 
-                <div className="teacher-att-modal-body">
-                  <div className="teacher-att-message-box ontime">
-                    <div className="teacher-att-message-icon ontime">
-                      <Sparkles size={20} />
-                    </div>
-                    <p className="teacher-att-message-text">
-                      Mumtaz! Shukran for your exemplary punctuality and steadfast commitment to Rawdat Tahfeez. Your timely presence sets an inspiring standard for all your students!
-                    </p>
-                  </div>
-
+                <div className="teacher-att-modal-body compact">
                   <div className="teacher-att-modal-detail-row">
-                    <span className="teacher-att-modal-detail-label">Teacher</span>
-                    <span className="teacher-att-modal-detail-val">{teacherName}</span>
-                  </div>
-                  <div className="teacher-att-modal-detail-row">
-                    <span className="teacher-att-modal-detail-label">Recorded Status</span>
-                    <span className="teacher-att-modal-detail-val" style={{ color: "#27ae60" }}>
-                      <CheckCircle2 size={14} /> Present (On Time)
-                    </span>
-                  </div>
-                  <div className="teacher-att-modal-detail-row">
-                    <span className="teacher-att-modal-detail-label">Time Marked</span>
+                    <span className="teacher-att-modal-detail-label">Time</span>
                     <span className="teacher-att-modal-detail-val">{modalDetails.time}</span>
                   </div>
                   <div className="teacher-att-modal-detail-row">
                     <span className="teacher-att-modal-detail-label">Venue</span>
                     <span className="teacher-att-modal-detail-val">{modalDetails.venue}</span>
-                  </div>
-                  <div className="teacher-att-modal-detail-row">
-                    <span className="teacher-att-modal-detail-label">Verified Distance</span>
-                    <span className="teacher-att-modal-detail-val">{modalDetails.distance}m</span>
                   </div>
 
                   <div className="teacher-att-modal-actions-col">

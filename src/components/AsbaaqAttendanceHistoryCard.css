@@ -499,3 +499,76 @@ body.dark-mode .asbaaq-time-text {
   border-color: rgba(255, 255, 255, 0.18) !important;
   color: #f1f5f9 !important;
 }
+
+/* ==========================================================================
+   PARENTS PORTAL FIX — WEEKLY ATTENDANCE HISTORY (Desktop)
+   --------------------------------------------------------------------------
+   Inside the parents-portal dashboard (.home-dashboard — an auto-fit grid)
+   this card was being squeezed into a single narrow column (~310px), while
+   the stylesheet switched to the 8-column week layout via a VIEWPORT media
+   query (>=900px). The result: the 7 days + WEEK summary collided, the
+   summary box was taller than the day boxes, and nothing lined up.
+
+   Fixes (scoped to the parents-portal dashboard only):
+     1. Give the calendar the FULL dashboard width (same pattern as the
+        Gem League card) so the week lays out cleanly on desktop.
+     2. Make every top box (day date + WEEK summary) share the same height,
+        so all bottom status boxes sit on one perfectly straight row.
+     3. Convert the tall WEEK/TOTAL block into a compact gold-on-navy header
+        chip that matches the day date boxes.
+
+   The teacher "Attendance History" card is NOT affected — it renders
+   outside .home-dashboard.
+   ========================================================================== */
+.home-dashboard .asbaaq-history-card-container {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Equal-height top boxes => straight, aligned row of bottom status boxes */
+.home-dashboard .asbaaq-day-col > .asbaaq-date-box {
+  flex: 1 1 auto;
+}
+
+/* Let the title wrap instead of clipping to "Weekly Atten…" on narrow screens */
+.home-dashboard .asbaaq-header-title-single {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Uniform bottom status boxes (so 2-line "Not Marked" boxes match the
+   3-line PRESENT / ABSENT / HOLIDAY boxes exactly) */
+.home-dashboard .asbaaq-status-box {
+  min-height: clamp(64px, 8vw, 78px);
+}
+
+/* Compact WEEK / TOTAL / % header block (replaces the tall navy panel) */
+.home-dashboard .asbaaq-date-box.asbaaq-summary-box {
+  height: auto;
+  min-height: 0;
+  padding: 6px 4px;
+  gap: 2px;
+}
+
+.home-dashboard .asbaaq-date-box.asbaaq-summary-box .asbaaq-day-indicator {
+  color: #f5c042;
+  margin-bottom: 0;
+}
+
+.home-dashboard .asbaaq-date-box.asbaaq-summary-box .asbaaq-summary-title {
+  font-size: clamp(0.6rem, 1.5vw, 0.72rem);
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  line-height: 1.1;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.home-dashboard .asbaaq-date-box.asbaaq-summary-box .asbaaq-summary-sub {
+  font-size: clamp(0.58rem, 1.4vw, 0.7rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #f5c042;
+}

@@ -30,6 +30,89 @@ export default defineConfig(({ mode }) => ({
         });
       }
     },
+    // Dev API middleware for /api/parent-logs — provides instant, fail-safe logging in local dev
+    {
+      name: 'dev-parent-logs-api',
+      configureServer(server) {
+        server.middlewares.use('/api/parent-logs', async (req, res) => {
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+          if (req.method === 'OPTIONS') {
+            res.statusCode = 204;
+            res.end();
+            return;
+          }
+
+          const logsFile = 'parent_portal_logs.json';
+
+          const readLogs = () => {
+            try {
+              if (fs.existsSync(logsFile)) {
+                return JSON.parse(fs.readFileSync(logsFile, 'utf8')) || [];
+              }
+            } catch (_) {}
+            return [];
+          };
+
+          const writeLogs = (arr) => {
+            try {
+              fs.writeFileSync(logsFile, JSON.stringify(arr.slice(0, 2000), null, 2), 'utf8');
+            } catch (_) {}
+          };
+
+          if (req.method === 'GET') {
+            const list = readLogs();
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ success: true, count: list.length, logs: list }));
+            return;
+          }
+
+          if (req.method === 'POST') {
+            let bodyStr = '';
+            req.on('data', chunk => bodyStr += chunk);
+            req.on('end', () => {
+              try {
+                const parsed = JSON.parse(bodyStr || '{}');
+                const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.logs) ? parsed.logs : [parsed]);
+                const existing = readLogs();
+                const map = new Map();
+                for (const item of incoming) {
+                  if (item && item.id) map.set(item.id, item);
+                }
+                for (const item of existing) {
+                  if (item && item.id && !map.has(item.id)) map.set(item.id, item);
+                }
+                const merged = Array.from(map.values()).sort((a, b) => {
+                  const tA = new Date(a.timestamp || a.created_at || 0).getTime();
+                  const tB = new Date(b.timestamp || b.created_at || 0).getTime();
+                  return tB - tA;
+                });
+                writeLogs(merged);
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: true, count: merged.length }));
+              } catch (err) {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ success: false, error: err.message }));
+              }
+            });
+            return;
+          }
+
+          if (req.method === 'DELETE') {
+            writeLogs([]);
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ success: true, message: 'Cleared' }));
+            return;
+          }
+
+          res.statusCode = 405;
+          res.end('Method Not Allowed');
+        });
+      }
+    },
     // Patch: Add missing getRefreshReg to @vitejs/plugin-react v6's
     // bundled refresh-runtime.js (needed by React 18 Fast Refresh).
     // The plugin v6 ships a simplified runtime that omits this function.
@@ -101,10 +184,11 @@ export function getRefreshReg() {
               const { spawn } = await import('child_process');
               const { resolve } = await import('path');
               const scriptPath = resolve('scripts', 'mauze-whatsapp-bot.js');
-              const botProc = spawn('node', [scriptPath], {
+              const nodeBin = process.execPath || 'node';
+              const botProc = spawn(nodeBin, [scriptPath], {
                 detached: true,
                 stdio: 'ignore',
-                shell: true,
+                shell: false,
                 cwd: process.cwd()
               });
               botProc.unref();
@@ -141,10 +225,11 @@ export function getRefreshReg() {
               const { spawn } = await import('child_process');
               const { resolve } = await import('path');
               const scriptPath = resolve('scripts', 'mauze-whatsapp-bot.js');
-              const botProc = spawn('node', [scriptPath], {
+              const nodeBin = process.execPath || 'node';
+              const botProc = spawn(nodeBin, [scriptPath], {
                 detached: true,
                 stdio: 'ignore',
-                shell: true,
+                shell: false,
                 cwd: process.cwd()
               });
               botProc.unref();
@@ -221,7 +306,7 @@ export function getRefreshReg() {
         // 2. Dev server handler for /api/admission-admin
         server.middlewares.use('/api/admission-admin', async (req, res) => {
           res.setHeader('Access-Control-Allow-Origin', '*');
-          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
           res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
           if (req.method === 'OPTIONS') {
@@ -249,8 +334,35 @@ export function getRefreshReg() {
             } catch (_) {}
           };
 
+          // Tombstones: IDs the admin permanently deleted. Shared with the
+          // WhatsApp bot's cloud auto-sync so it can never re-import them.
+          const deletedIdsFile = path.resolve('.admission-deleted-ids.json');
+
+          const readDeletedIds = () => {
+            try {
+              if (fs.existsSync(deletedIdsFile)) {
+                const list = JSON.parse(fs.readFileSync(deletedIdsFile, 'utf8')) || [];
+                return Array.isArray(list) ? list.filter(v => typeof v === 'string' && v) : [];
+              }
+            } catch (_) {}
+            return [];
+          };
+
+          const addDeletedIds = (ids = []) => {
+            try {
+              const set = new Set(readDeletedIds());
+              ids.forEach(id => { if (id) set.add(String(id)); });
+              fs.writeFileSync(deletedIdsFile, JSON.stringify(Array.from(set), null, 2), 'utf8');
+            } catch (_) {}
+          };
+
           if (req.method === 'GET') {
-            const list = readData();
+            const deleted = new Set(readDeletedIds());
+            const sinceParam = new URL(req.url, 'http://localhost').searchParams.get('since');
+            let list = readData().filter(r => !deleted.has(String(r.application_id || r.id || '')));
+            if (sinceParam) {
+              list = list.filter(r => String(r.created_at || r.submitted_at || '') > sinceParam);
+            }
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ success: true, data: list }));
@@ -266,6 +378,10 @@ export function getRefreshReg() {
             const timestamp = new Date().toISOString();
 
             if (body.action === 'empty_trash') {
+              const trashedIds = list
+                .filter(r => r.status === 'trash' || r.is_trash)
+                .map(r => r.application_id || r.id);
+              addDeletedIds(trashedIds);
               list = list.filter(r => r.status !== 'trash' && !r.is_trash);
               writeData(list);
               res.statusCode = 200;
@@ -275,6 +391,7 @@ export function getRefreshReg() {
             }
 
             if (body.action === 'permanent_delete' || req.method === 'DELETE') {
+              addDeletedIds([appId]);
               list = list.filter(r => r.application_id !== appId && r.id !== appId);
               writeData(list);
               res.statusCode = 200;

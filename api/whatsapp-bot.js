@@ -31,6 +31,7 @@ export default async function handler(req, res) {
       else if (action === "test-message" || pathname.endsWith("/test-message")) targetPath = "/api/test-message";
       else if (action === "dispatches" || pathname.endsWith("/dispatches")) targetPath = "/api/dispatches";
       else if (action === "qr" || pathname.endsWith("/qr")) targetPath = "/qr";
+      else if (action === "send-message" || pathname.endsWith("/send-message") || action === "send-text" || pathname.endsWith("/send-text")) targetPath = "/api/send-message";
 
       const upstream = await fetch(`http://127.0.0.1:${port}${targetPath}`, {
         method: req.method,

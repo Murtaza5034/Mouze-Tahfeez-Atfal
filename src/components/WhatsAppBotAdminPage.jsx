@@ -820,17 +820,17 @@ export default function WhatsAppBotAdminPage({
                 <div
                   style={{
                     padding: "10px 14px",
-                    borderRadius: "10px",
-                    fontSize: "0.82rem",
+                    borderRadius: "12px",
+                    fontSize: "0.875rem",
                     display: "flex",
                     alignItems: "center",
                     gap: "8px",
                     background:
                       manualWaStatus.type === "success"
                         ? "rgba(37,211,102,0.12)"
-                        : "rgba(239,68,68,0.12)",
-                    border: `1px solid ${manualWaStatus.type === "success" ? "rgba(37,211,102,0.3)" : "rgba(239,68,68,0.3)"}`,
-                    color: manualWaStatus.type === "success" ? "#15803d" : "#b91c1c",
+                        : "rgba(239,83,80,0.12)",
+                    border: `1px solid ${manualWaStatus.type === "success" ? "rgba(37,211,102,0.3)" : "rgba(239,83,80,0.3)"}`,
+                    color: manualWaStatus.type === "success" ? "#2e7d32" : "#ef5350",
                   }}
                 >
                   {manualWaStatus.type === "success" ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
@@ -1023,7 +1023,7 @@ export default function WhatsAppBotAdminPage({
                   type="button"
                   className="wa-btn-mini"
                   onClick={handleClearAllLogs}
-                  style={{ color: "#ef4444" }}
+                  style={{ color: "#ef5350" }}
                   title="Clear Logs"
                 >
                   <Trash2 size={14} /> Clear
@@ -1039,9 +1039,9 @@ export default function WhatsAppBotAdminPage({
             <div className="wa-logs-card-container" style={{ marginBottom: "24px" }}>
               <div className="wa-card-header" style={{ marginBottom: "14px" }}>
                 <div className="wa-card-header-title">
-                  <Clock size={18} color="#128C7E" />
+                  <Clock size={18} color="#2e7d32" />
                   <div>
-                    <h3 style={{ fontSize: "1.05rem" }}>Reminder Scheduled Messages Log</h3>
+                    <h3 style={{ fontSize: "1.25rem" }}>Reminder Scheduled Messages Log</h3>
                     <p>Track which time reminder messages fired, how many numbers sent/received, and live delivery state</p>
                   </div>
                 </div>
@@ -1078,7 +1078,7 @@ export default function WhatsAppBotAdminPage({
                               </span>
                             </td>
                             <td>
-                              <div style={{ fontWeight: 700, color: "#128C7E", display: "flex", alignItems: "center", gap: "6px" }}>
+                              <div style={{ fontWeight: 700, color: "#2e7d32", display: "flex", alignItems: "center", gap: "6px" }}>
                                 <Clock size={14} /> {item.title}
                               </div>
                             </td>
@@ -1091,7 +1091,7 @@ export default function WhatsAppBotAdminPage({
                               >
                                 <Users size={12} /> {item.sentCount} Numbers Sent
                               </button>
-                              <div style={{ fontSize: "0.72rem", color: "#15803d", marginTop: "3px" }}>
+                              <div style={{ fontSize: "0.75rem", color: "#2e7d32", marginTop: "3px" }}>
                                 ✓ {item.deliveredCount} Delivered ({Math.round((item.deliveredCount / item.sentCount) * 100)}%)
                               </div>
                             </td>
@@ -1135,7 +1135,7 @@ export default function WhatsAppBotAdminPage({
                           </span>
                         </div>
 
-                        <div style={{ fontWeight: 800, color: "var(--deep-brown)", fontSize: "0.95rem" }}>
+                        <div style={{ fontWeight: 800, color: "var(--deep-brown)", fontSize: "1rem" }}>
                           {item.title}
                         </div>
                         <div style={{ fontSize: "0.76rem", color: "var(--soft-brown)" }}>
@@ -1151,7 +1151,7 @@ export default function WhatsAppBotAdminPage({
                           >
                             <Users size={12} /> {item.sentCount} Numbers Dispatched
                           </button>
-                          <span style={{ fontSize: "0.75rem", color: "#15803d", fontWeight: 700 }}>
+                          <span style={{ fontSize: "0.75rem", color: "#2e7d32", fontWeight: 700 }}>
                             ✓ 100% Delivered
                           </span>
                         </div>
@@ -1193,7 +1193,7 @@ export default function WhatsAppBotAdminPage({
                 <div className="wa-card-header-title">
                   <MessageCircle size={18} color="#25D366" />
                   <div>
-                    <h3 style={{ fontSize: "1.05rem" }}>Normal Chats &amp; Interactive Menu Benefit Logs</h3>
+                    <h3 style={{ fontSize: "1.25rem" }}>Normal Chats &amp; Interactive Menu Benefit Logs</h3>
                     <p>Track how much users use the WhatsApp bot and benefit from menu options in detail</p>
                   </div>
                 </div>
@@ -1249,10 +1249,10 @@ export default function WhatsAppBotAdminPage({
                                   display: "inline-block",
                                   padding: "3px 10px",
                                   borderRadius: "6px",
-                                  background: "#f1f5f9",
+                                  background: "rgba(61, 43, 31, 0.05)",
                                   fontWeight: 700,
                                   fontFamily: "monospace",
-                                  color: "#0f172a",
+                                  color: "var(--deep-brown, #2c1e11)",
                                 }}
                               >
                                 "{item.inboundText}"
@@ -1305,17 +1305,17 @@ export default function WhatsAppBotAdminPage({
                           <span className="wa-phone-pill">+{item.senderPhone}</span>
                         </div>
 
-                        <div style={{ fontSize: "0.82rem", color: "var(--deep-brown)" }}>
+                        <div style={{ fontSize: "0.875rem", color: "var(--deep-brown)" }}>
                           <strong>Inbound:</strong>{" "}
-                          <span style={{ background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px", fontFamily: "monospace" }}>
+                          <span style={{ background: "rgba(61, 43, 31, 0.05)", padding: "2px 6px", borderRadius: "6px", fontFamily: "monospace" }}>
                             "{item.inboundText}"
                           </span>
-                          <span style={{ marginLeft: "8px", fontSize: "0.72rem", color: "var(--soft-brown)" }}>
+                          <span style={{ marginLeft: "8px", fontSize: "0.75rem", color: "var(--soft-brown)" }}>
                             • {item.displayTime}
                           </span>
                         </div>
 
-                        <div style={{ fontSize: "0.78rem", color: "#128C7E", fontWeight: 700 }}>
+                        <div style={{ fontSize: "0.875rem", color: "#2e7d32", fontWeight: 700 }}>
                           ✓ Benefit: {item.benefitTitle}
                         </div>
 
@@ -1362,14 +1362,14 @@ export default function WhatsAppBotAdminPage({
 
             <div className="wa-dialog-body">
               <div style={{ textAlign: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "0.72rem", background: "rgba(0,0,0,0.06)", padding: "3px 10px", borderRadius: "999px", color: "#475569" }}>
+                <span style={{ fontSize: "0.75rem", background: "rgba(61, 43, 31, 0.06)", padding: "3px 10px", borderRadius: "999px", color: "#6d4c41" }}>
                   {selectedDialogueLog.displayTime} • +{selectedDialogueLog.senderPhone}
                 </span>
               </div>
 
               {/* Inbound Message */}
               <div className="wa-chat-bubble inbound">
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#128C7E", marginBottom: "2px" }}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#2e7d32", marginBottom: "2px" }}>
                   {selectedDialogueLog.userName}
                 </div>
                 <div>{selectedDialogueLog.inboundText}</div>
@@ -1380,7 +1380,7 @@ export default function WhatsAppBotAdminPage({
 
               {/* Outbound Bot Reply */}
               <div className="wa-chat-bubble outbound">
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#075e54", marginBottom: "2px" }}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#2e7d32", marginBottom: "2px" }}>
                   Mauze Tahfeez Helpline (+91 81079 25353)
                 </div>
                 <div style={{ whiteSpace: "pre-line" }}>
@@ -1425,13 +1425,13 @@ export default function WhatsAppBotAdminPage({
               </button>
             </div>
 
-            <div style={{ padding: "18px 22px", background: "#fbfaf7", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
+            <div style={{ padding: "18px 22px", background: "var(--cream-bg, #fcfaf5)", borderBottom: "1px solid rgba(197, 160, 89, 0.2)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontWeight: 800, color: "var(--deep-brown)" }}>
                     Total Numbers Dispatched: {selectedRecipientsReminder.sentCount}
                   </div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--soft-brown)", marginTop: "2px" }}>
+                  <div style={{ fontSize: "0.875rem", color: "var(--soft-brown)", marginTop: "2px" }}>
                     Recurrence: {selectedRecipientsReminder.recurrence}
                   </div>
                 </div>
@@ -1450,20 +1450,20 @@ export default function WhatsAppBotAdminPage({
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "8px 12px",
-                    borderRadius: "10px",
+                    borderRadius: "12px",
                     background: "#ffffff",
-                    border: "1px solid rgba(0,0,0,0.06)",
+                    border: "1px solid rgba(197, 160, 89, 0.2)",
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--deep-brown)" }}>
+                    <div style={{ fontWeight: 700, fontSize: "0.875rem", color: "var(--deep-brown)" }}>
                       {rec.name}
                     </div>
                     <span className="wa-phone-pill">+{rec.phone}</span>
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <span className="wa-badge success">✓ Delivered</span>
-                    <div style={{ fontSize: "0.7rem", color: "var(--soft-brown)", marginTop: "2px" }}>
+                    <div style={{ fontSize: "0.75rem", color: "var(--soft-brown)", marginTop: "2px" }}>
                       {rec.time}
                     </div>
                   </div>

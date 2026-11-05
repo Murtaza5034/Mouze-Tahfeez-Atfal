@@ -29,6 +29,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  Camera,
   Clock,
   GraduationCap,
   Hash,
@@ -38,6 +39,7 @@ import {
   Power,
   Menu,
   ShieldCheck,
+  Activity,
   Eye,
   EyeOff,
   Sparkles,
@@ -164,6 +166,18 @@ import IkhtebarMushaf from "./components/IkhtebarMushaf";
 import QuranDirectAccessCard from "./components/QuranDirectAccessCard";
 import WhatsAppBotControlCard from "./components/WhatsAppBotControlCard";
 import WhatsAppBotAdminPage from "./components/WhatsAppBotAdminPage";
+import ParentPortalLogsPage from "./components/ParentPortalLogsPage";
+import KibarPortalRoot from "./portals/kibar/KibarPortalRoot";
+import AtfalPortalRoot from "./portals/atfal/AtfalPortalRoot";
+import {
+  logParentLogin,
+  logParentPageView,
+  logParentResultCard,
+  logParentChildSwitch,
+  logParentDataHealth,
+  logParentError,
+  attachParentPortalGlobalErrorCatchers,
+} from "./services/parentPortalLogger";
 import AmazonBottomNav from "./components/AmazonBottomNav";
 import {
   calculateMarhalaRanks,
@@ -238,9 +252,6 @@ const PremiumLockClosed = ({ size = 18 }) => (
     <path d="M12 16v-1" strokeWidth="2" />
   </svg>
 );
-
-const ELEARNING_URL = "https://www.elearningquran.com/Login.aspx";
-const ELEARNING_ORIGIN = new URL(ELEARNING_URL).origin;
 
 const getLocalDateKey = (date = new Date()) => {
   const year = date.getFullYear();
@@ -414,7 +425,7 @@ const setStudentCleared = (studentId, cleared) => {
   else set.delete(String(studentId));
   try {
     localStorage.setItem(CLEARED_PROGRESS_KEY, JSON.stringify(Array.from(set)));
-  } catch (_) {}
+  } catch (_) { }
 };
 
 const calculateEffectiveScore = (r) => {
@@ -944,7 +955,7 @@ const loadCustomFontsForCanvas = async () => {
             const ffBold = new FontFace(family, absoluteSources.join(", "), { weight: "bold" });
             await ffBold.load();
             document.fonts.add(ffBold);
-          } catch (_) {}
+          } catch (_) { }
         }
       }
     }
@@ -999,7 +1010,7 @@ async function captureElementToPdf(
               doc.fonts ? doc.fonts.ready : Promise.resolve(),
               new Promise((r) => setTimeout(r, 4000)),
             ]);
-          } catch (e) {}
+          } catch (e) { }
         },
       }),
     3,
@@ -1195,7 +1206,7 @@ const NotificationStatus = ({ role }) => {
                 let currentFcmToken = null;
                 try {
                   currentFcmToken = await fcmService.getToken();
-                } catch (_) {}
+                } catch (_) { }
                 if (!currentFcmToken && typeof localStorage !== 'undefined') {
                   currentFcmToken = localStorage.getItem('mauze_previous_fcm_token');
                 }
@@ -1220,7 +1231,7 @@ const NotificationStatus = ({ role }) => {
                     const body = await error.context?.json();
                     if (body?.details) msg += "\n\nDetails: " + body.details;
                     else if (body?.error) msg += "\n\nError: " + body.error;
-                  } catch (e) {}
+                  } catch (e) { }
                   alert("Test failed: " + msg);
                 } else {
                   if (data?.message === "NO_TOKENS_FOUND") {
@@ -1455,7 +1466,7 @@ const writeSavedPage = (role, page) => {
     const pages = readSavedPages();
     pages[role] = page;
     localStorage.setItem(PAGE_PERSIST_KEY, JSON.stringify(pages));
-  } catch (_) {}
+  } catch (_) { }
 };
 
 const NAV_ICONS = {
@@ -1476,6 +1487,7 @@ const NAV_ICONS = {
   Support: LifeBuoy,
   About: Info,
   "User Issues": LifeBuoy,
+  "Parents Portal Logs": Activity,
   "Leave Management": CalendarX,
   "Report Settings": Palette,
   "Teacher Attendance Settings": MapPin,
@@ -1567,13 +1579,47 @@ function cleanPhotoUrl(url) {
       return trimmed;
     }
 
+    // 1. Supabase storage paths -> map to working Firebase Storage bucket
+    if (trimmed.includes("/storage/v1/object/public/")) {
+      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
+      if (match && match[1]) {
+        try {
+          const decodedPath = decodeURIComponent(match[1]);
+          const encodedPath = encodeURIComponent(decodedPath);
+          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
+        } catch (_) {
+          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodeURIComponent(match[1])}?alt=media`;
+        }
+      }
+    }
+
+    // 2. Immediately discard any other defunct Supabase hosts (with or without protocol)
+    if (
+      trimmed.includes("medypnbcsjytbxiwenob.supabase.co") ||
+      trimmed.includes("xmlmfijikkptvwbkkoil.supabase.co")
+    ) {
+      return "";
+    }
+
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
       try {
         const host = new URL(trimmed).hostname;
         if (DEAD_PHOTO_HOSTS.includes(host)) {
           return "";
         }
-      } catch (_) {}
+      } catch (_) {
+        return "";
+      }
+      return trimmed;
+    }
+
+    if (
+      trimmed.startsWith("/assets/") ||
+      trimmed.startsWith("/images/") ||
+      trimmed.startsWith("/icons/") ||
+      trimmed.startsWith("./assets/")
+    ) {
+      return trimmed;
     }
 
     const storagePatterns = [
@@ -1592,22 +1638,23 @@ function cleanPhotoUrl(url) {
       return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
     }
 
-    if (trimmed.startsWith("/") || trimmed.startsWith("./")) {
+    // 3. Bare image filenames (e.g. "IMG_8571.png", "ceg2wvyp2l-1785308180093.jpg", "JABIR DAWOODJI.jpg")
+    // Map directly to student-photos in Firebase Storage
+    if (!trimmed.includes("/") && !trimmed.includes("\\") && /\.(jpe?g|png|webp|gif|svg)$/i.test(trimmed)) {
+      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/student-photos%2F${encodeURIComponent(trimmed)}?alt=media`;
+    }
+
+    if (!trimmed.includes("/") && !trimmed.includes("\\")) {
+      return "";
+    }
+
+    if (trimmed.startsWith("/")) {
       return trimmed;
     }
 
-    if (trimmed.includes("/storage/v1/object/public/")) {
-      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
-      if (match && match[1]) {
-        const decodedPath = decodeURIComponent(match[1]);
-        const encodedPath = encodeURIComponent(decodedPath);
-        return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-      }
-    }
-
-    return trimmed;
+    return "";
   } catch (_) {
-    return url;
+    return "";
   }
 }
 
@@ -1739,31 +1786,53 @@ const broadcastNotification = async (
       },
     };
 
-    const { data, error } = await supabase.functions.invoke(
-      "fcm-notification",
-      { body: fcmPayload },
-    );
-
-    if (error) {
-      fcmError = error;
-      console.warn("FCM functions invoke note, attempting direct API route:", error);
-      // Resilient fallback direct fetch
-      try {
-        const directRes = await fetch("/api/send-fcm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(fcmPayload),
-        });
-        if (directRes.ok) {
-          fcmData = await directRes.json();
-          fcmError = null;
-        }
-      } catch (directErr) {
-        console.warn("Direct send-fcm route note:", directErr);
+    let invokeSuccess = false;
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "fcm-notification",
+        { body: fcmPayload },
+      );
+      if (!error && data) {
+        fcmData = data;
+        invokeSuccess = true;
+      } else if (error) {
+        fcmError = error;
       }
-    } else {
-      fcmData = data;
-      console.log("FCM notification sent successfully:", data);
+    } catch (invErr) {
+      fcmError = invErr;
+    }
+
+    if (!invokeSuccess) {
+      const endpoints = [
+        "https://mouze-tahfeez-atfal.vercel.app/api/send-fcm",
+      ];
+      if (
+        typeof window !== "undefined" &&
+        window.location &&
+        window.location.origin &&
+        !window.location.origin.includes("localhost") &&
+        !window.location.origin.startsWith("capacitor://") &&
+        !window.location.origin.startsWith("ionic://") &&
+        !window.location.origin.startsWith("file://")
+      ) {
+        endpoints.unshift(`${window.location.origin}/api/send-fcm`);
+      }
+      for (const ep of endpoints) {
+        try {
+          const directRes = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(fcmPayload),
+          });
+          if (directRes.ok) {
+            fcmData = await directRes.json();
+            fcmError = null;
+            break;
+          }
+        } catch (directErr) {
+          console.warn(`Direct send-fcm route note (${ep}):`, directErr?.message);
+        }
+      }
     }
   } catch (err) {
     fcmError = err;
@@ -1938,7 +2007,7 @@ const broadcastNotification = async (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(notifPayload)
     }).catch((waErr) => console.warn('[WhatsApp Dispatch Notice]:', waErr.message));
-  } catch (_) {}
+  } catch (_) { }
 
   return { inboxError, fcmError, fcmData };
 };
@@ -1995,268 +2064,6 @@ function AnnouncementDetailsModal({ announcement, onClose }) {
             {new Date(announcement.created_at).toLocaleTimeString()}
           </p>
           <div className="details-content">{announcement.body}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ELearningModal({ isOpen, onClose }) {
-  const [iframeLoaded, setIframeLoaded] = useState(false);
-  const [iframeKey, setIframeKey] = useState(0);
-
-  // Reset iframe when modal opens
-  useEffect(() => {
-    if (!isOpen) return;
-    setIframeLoaded(false);
-    setIframeKey((prev) => prev + 1);
-  }, [isOpen]);
-
-  const handleIframeLoad = () => {
-    setIframeLoaded(true);
-    console.log("eLearning iframe loaded successfully");
-
-    // Try to auto-login with stored credentials
-    const credentials = {
-      email: localStorage.getItem("elearning-email") || "",
-      password: localStorage.getItem("elearning-password") || "",
-      rememberMe: localStorage.getItem("elearning-remember-me") === "true",
-    };
-
-    console.log(
-      "Stored credentials found:",
-      !!credentials.email && !!credentials.password && credentials.rememberMe,
-    );
-
-    // Send credentials to iframe for auto-login if remember me is enabled
-    if (credentials.rememberMe && credentials.email && credentials.password) {
-      setTimeout(() => {
-        const iframe = document.querySelector(".elearning-iframe");
-        if (iframe && iframe.contentWindow) {
-          console.log("Sending auto-login credentials to iframe");
-          iframe.contentWindow.postMessage(
-            {
-              type: "AUTO_LOGIN",
-              credentials: credentials,
-            },
-            ELEARNING_ORIGIN,
-          );
-        }
-      }, 3000); // Increased delay to ensure site is fully loaded
-    }
-  };
-
-  // Listen for credential storage from the eLearning site
-  useEffect(() => {
-    const handleMessage = (event) => {
-      if (
-        event.origin === ELEARNING_ORIGIN &&
-        event.data.type === "STORE_CREDENTIALS"
-      ) {
-        const { email, password, rememberMe } = event.data.credentials;
-        console.log("Storing credentials from eLearning site");
-        localStorage.setItem("elearning-email", email);
-        localStorage.setItem("elearning-password", password);
-        localStorage.setItem("elearning-remember-me", rememberMe.toString());
-      }
-    };
-
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, []);
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="notifications-panel-overlay" onClick={onClose}>
-      <div
-        className="notifications-panel elearning-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="panel-header"
-          style={{
-            padding: "16px 20px",
-            borderBottom: "1px solid var(--glass-border)",
-          }}
-        >
-          <h3 style={{ margin: 0, color: "var(--deep-brown)" }}>
-            E-Learning Quran Portal
-          </h3>
-          <button className="panel-close-btn" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-        <div className="elearning-iframe-container">
-          {!iframeLoaded && (
-            <div className="iframe-loading">
-              <div className="loading-spinner"></div>
-              <p>Loading E-Learning Portal...</p>
-              <small
-                style={{
-                  color: "var(--text-muted)",
-                  marginTop: "8px",
-                  display: "block",
-                }}
-              >
-                Please wait while we connect to the portal
-              </small>
-            </div>
-          )}
-          <iframe
-            key={iframeKey}
-            src={ELEARNING_URL}
-            title="E-Learning Quran"
-            className="elearning-iframe"
-            allow="clipboard-write; camera; microphone; autoplay; fullscreen; geolocation; microphone"
-            onLoad={handleIframeLoad}
-            style={{ display: iframeLoaded ? "block" : "none" }}
-            sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-top-navigation-by-user-activation"
-          />
-        </div>
-        <div className="elearning-footer">
-          <p>
-            This portal stays connected to your app sessions. Your login
-            credentials are remembered for quick access.
-          </p>
-          <a href={ELEARNING_URL} target="_blank" rel="noreferrer">
-            Open in browser{" "}
-            <ArrowRight size={14} style={{ marginLeft: "4px" }} />
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PremiumHifzCard({ user }) {
-  const initialLocalDays = useMemo(
-    () => (user ? loadTrackedDays(user.id) : []),
-    [user],
-  );
-  const [trackCount, setTrackCount] = useState(() => initialLocalDays.length);
-  const [trackedDays, setTrackedDays] = useState(() => initialLocalDays);
-  const [loading, setLoading] = useState(false);
-
-  const fetchTrackingData = async () => {
-    if (!user) return;
-    try {
-      if (trackedDays.length === 0) setLoading(true);
-      const { data, error } = await supabase
-        .from("elearning_tracking")
-        .select("tracked_date")
-        .eq("user_id", user.id);
-
-      if (error) {
-        if (
-          error.code === "PGRST116" ||
-          error.message?.includes("does not exist")
-        ) {
-          console.warn("Tracking table missing, falling back to local storage");
-          throw new Error("Table missing");
-        }
-        throw error;
-      }
-
-      if (data) {
-        const dbDays = data.map((row) => row.tracked_date);
-        const localDays = loadTrackedDays(user.id);
-        // Merge unique days
-        const mergedDays = Array.from(new Set([...dbDays, ...localDays]));
-        setTrackedDays(mergedDays);
-        setTrackCount(mergedDays.length);
-        // Sync local storage with DB state
-        localStorage.setItem(
-          `mauze-hifz-tracked-days-${user.id}`,
-          JSON.stringify(mergedDays),
-        );
-      }
-    } catch (err) {
-      console.error("Error fetching tracking data:", err);
-      const localDays = loadTrackedDays(user.id);
-      setTrackedDays(localDays);
-      setTrackCount(localDays.length);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTrackingData();
-  }, [user]);
-
-  const handleTrackClick = async () => {
-    if (!user) return;
-    const today = getLocalDateKey();
-
-    // Only increment and sync if not already tracked today
-    if (!trackedDays.includes(today)) {
-      const nextDays = [...trackedDays, today];
-
-      // Optimistic update
-      setTrackedDays(nextDays);
-      setTrackCount(nextDays.length);
-      localStorage.setItem(
-        `mauze-hifz-tracked-days-${user.id}`,
-        JSON.stringify(nextDays),
-      );
-
-      try {
-        const { error } = await supabase
-          .from("elearning_tracking")
-          .insert([{ user_id: user.id, tracked_date: today }]);
-
-        if (error && error.code !== "23505") {
-          console.error("Supabase sync failed:", error);
-        }
-      } catch (err) {
-        console.error("Backend tracking failed:", err);
-      }
-    }
-
-    // The button link will still open the site regardless of tracking status
-  };
-
-  const isMarkedToday = trackedDays.includes(getLocalDateKey());
-
-  return (
-    <div className="premium-hifz-card card-appear">
-      <div className="card-content">
-        <div className="card-header-flex">
-          <div className="header-text">
-            <h2>
-              <Sparkles size={24} className="sparkle-icon" />
-              Daily Hifz Entry of the Day
-            </h2>
-            <p>
-              Maintaining a consistent daily record is the cornerstone of your
-              students' Hifz journey. Your dedication ensures their progress is
-              tracked.
-            </p>
-          </div>
-          <div className="track-status-box">
-            <span className="track-number">{loading ? "..." : trackCount}</span>
-            <span className="track-label">Total Days</span>
-          </div>
-        </div>
-
-        <div className="card-actions">
-          <a
-            className={`golden-gradient-btn ${isMarkedToday ? "marked" : ""}`}
-            href={ELEARNING_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleTrackClick}
-          >
-            <BookOpen size={24} />
-            Elearning quran
-            <ArrowRight size={20} />
-          </a>
-          {isMarkedToday && (
-            <span className="status-note success">
-              <CheckCircle size={16} /> Today's entry locked & saved
-            </span>
-          )}
         </div>
       </div>
     </div>
@@ -2810,7 +2617,7 @@ function QuranIkhtebar({ studentProfile, hifzDetails }) {
         if (audioData.audio_files?.length > 0) {
           const url = audioData.audio_files[0].url;
           setAudioGuidanceUrl(url);
-          new Audio(url).play().catch(() => {});
+          new Audio(url).play().catch(() => { });
         }
       }
 
@@ -3458,6 +3265,13 @@ function normalizeText(value) {
     .toLowerCase();
 }
 
+function stripHonorifics(str) {
+  return normalizeText(str)
+    .replace(/\b(janab|mulla|bhai|ben|bai|shaikh|m)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function toNumber(value) {
   return Number(value || 0);
 }
@@ -3784,8 +3598,21 @@ function isTeacherOrStaffProfile(p, currentTeacherProfiles = []) {
   }
   if (p.is_teacher === true) return true;
 
-  const rawSid = String(p.student_id || p.id || p.user_id || "").toLowerCase().trim();
-  const rawEmail = String(p.email || p.parent_email || "").toLowerCase().trim();
+  // Explicit student profiles with student_id are NOT teachers or staff
+  if (
+    p.student_id &&
+    role !== "teacher" &&
+    role !== "kibar-teacher" &&
+    role !== "admin" &&
+    role !== "kibar-admin" &&
+    !p.is_teacher
+  ) {
+    return false;
+  }
+
+  const rawSid = String(p.id || p.user_id || "").toLowerCase().trim();
+  // Don't treat parent_email as a teacher email
+  const rawEmail = String(p.email || "").toLowerCase().trim();
   const rawName = normalizeText(p.full_name || p.name || "");
 
   if (
@@ -3854,11 +3681,7 @@ function isTeacherOrStaffProfile(p, currentTeacherProfiles = []) {
       if (
         strippedRaw &&
         strippedTarget &&
-        strippedRaw.length > 3 &&
-        strippedTarget.length > 3 &&
-        (strippedRaw === strippedTarget ||
-          strippedRaw.includes(strippedTarget) ||
-          strippedTarget.includes(strippedRaw))
+        strippedRaw === strippedTarget
       ) {
         return true;
       }
@@ -3942,7 +3765,7 @@ async function findPortalAccess(userId, email = null) {
         if (byKibarEmail) data = byKibarEmail;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 3. Check teacher_profiles and kibar_teacher_profiles in Firestore
   if (!data && (normEmail || normId)) {
@@ -3977,7 +3800,7 @@ async function findPortalAccess(userId, email = null) {
           show_salary_card: tpMatch.show_salary_card ?? true,
         };
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   // 4. Fallback to verified TEACHER_DIRECTORY
@@ -4120,7 +3943,7 @@ async function findParentProfilesFallback(userId, email = null) {
       p_email: email || null,
     });
     if (!error && Array.isArray(data)) return data;
-  } catch (_e) {}
+  } catch (_e) { }
 
   console.warn(
     "get_my_child_profiles RPC unavailable; using legacy fallback. Apply the performance migration to remove this fallback.",
@@ -4287,7 +4110,7 @@ async function findKibarParentProfilesFallback(userId, email = null) {
       p_email: email || null,
     });
     if (!error && Array.isArray(data)) return data;
-  } catch (_e) {}
+  } catch (_e) { }
 
   console.warn(
     "get_my_kibar_child_profiles RPC unavailable; using legacy fallback.",
@@ -4374,7 +4197,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Admin Portal",
       isKibar: false,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (normEmail === "tmjiger@gmail.com") {
@@ -4384,7 +4207,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Teacher Portal",
       isKibar: true,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (normEmail === "mh.developer53@gmail.com") {
@@ -4394,7 +4217,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Admin Portal",
       isKibar: false,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
 
@@ -4409,7 +4232,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 1.5. Master Teacher Directory check (Instant, 0 network calls)
   const knownTeacher = TEACHER_DIRECTORY.find(
@@ -4433,7 +4256,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
         : "Teacher Portal",
       isKibar,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
 
@@ -4446,7 +4269,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Teacher Portal",
       isKibar: true,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (assigned.includes("teacher")) {
@@ -4456,7 +4279,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Teacher Portal",
       isKibar: false,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (assigned.includes("kibar-admin")) {
@@ -4466,7 +4289,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Admin Portal",
       isKibar: true,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (assigned.includes("admin")) {
@@ -4476,7 +4299,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Admin Portal",
       isKibar: false,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (assigned.includes("kibar-student")) {
@@ -4486,7 +4309,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Kibar Student Portal",
       isKibar: true,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
   if (assigned.includes("parents") && preferredTab !== "teacher" && preferredTab !== "admin") {
@@ -4496,7 +4319,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
       portalLabel: "Atfal Student Portal",
       isKibar: false,
     };
-    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+    try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
     return res;
   }
 
@@ -4515,11 +4338,11 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
           portalLabel: isAdmin ? (preferredTab === "teacher" ? "Teacher Portal" : "Admin Portal") : "Teacher Portal",
           isKibar,
         };
-        try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) {}
+        try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(res)); } catch (_) { }
         return res;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 3. Fast Parallel Database Checks (runs all checks concurrently)
   try {
@@ -4557,7 +4380,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
             };
           }
         }
-      } catch (_) {}
+      } catch (_) { }
       return null;
     };
 
@@ -4595,7 +4418,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
             };
           }
         }
-      } catch (_) {}
+      } catch (_) { }
       return null;
     };
 
@@ -4615,7 +4438,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
           if (r === "kibar-student") return { allowedTab: "kibar-student", portalRole: "kibar-student", portalLabel: "Kibar Student Portal", isKibar: true };
           if (r === "parents") return { allowedTab: "parents", portalRole: "parents", portalLabel: "Atfal Student Portal", isKibar: false };
         }
-      } catch (_) {}
+      } catch (_) { }
       return null;
     };
 
@@ -4643,7 +4466,7 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
             isKibar: false,
           };
         }
-      } catch (_) {}
+      } catch (_) { }
       return null;
     };
 
@@ -4656,10 +4479,10 @@ async function detectUserAllowedPortal(user, preferredTab = null) {
 
     const found = results.find(Boolean);
     if (found) {
-      try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(found)); } catch (_) {}
+      try { localStorage.setItem(`mauze_allowed_portal_${user.id}`, JSON.stringify(found)); } catch (_) { }
       return found;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return null;
 }
@@ -4734,7 +4557,7 @@ async function authorizePortalAccess(user, requestedRole) {
           finalRole = "kibar-admin";
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   setSectionScope(SECTION_FOR_ROLE(finalRole));
@@ -4754,7 +4577,7 @@ async function authorizePortalAccess(user, requestedRole) {
         .eq("id", user.id)
         .maybeSingle();
       if (kibarDirect) tableAccess = kibarDirect;
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const assignedRoles = getAssignedRoles(user);
@@ -4819,7 +4642,7 @@ async function authorizePortalAccess(user, requestedRole) {
           },
           { onConflict: "id" },
         );
-      } catch (_) {}
+      } catch (_) { }
     })();
 
     return {
@@ -4847,7 +4670,7 @@ async function authorizePortalAccess(user, requestedRole) {
         full_name: tableAccess.full_name || guessTeacherIdentity(user, tableAccess),
         portal_role: activeRole,
         is_active: true,
-      }, { onConflict: "id" }).catch(() => {});
+      }, { onConflict: "id" }).catch(() => { });
     }
     return {
       ok: true,
@@ -4886,7 +4709,7 @@ async function authorizePortalAccess(user, requestedRole) {
         full_name: knownTeacherMatch.name,
         portal_role: matchedRole,
         is_active: true,
-      }, { onConflict: "id" }).catch(() => {});
+      }, { onConflict: "id" }).catch(() => { });
       supabase.from("user_portal_access").upsert({
         id: user.id,
         user_id: user.id,
@@ -4894,7 +4717,7 @@ async function authorizePortalAccess(user, requestedRole) {
         full_name: knownTeacherMatch.name,
         portal_role: matchedRole,
         is_active: true,
-      }, { onConflict: "id" }).catch(() => {});
+      }, { onConflict: "id" }).catch(() => { });
     }
     return {
       ok: true,
@@ -4955,7 +4778,7 @@ async function authorizePortalAccess(user, requestedRole) {
             typeof settingsData.teacher_admin_access === "string"
               ? JSON.parse(settingsData.teacher_admin_access)
               : settingsData.teacher_admin_access;
-        } catch (_) {}
+        } catch (_) { }
       }
 
       if (
@@ -4974,7 +4797,7 @@ async function authorizePortalAccess(user, requestedRole) {
           accessRow: tableAccess || null,
         };
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   if (
@@ -4984,9 +4807,8 @@ async function authorizePortalAccess(user, requestedRole) {
   ) {
     return {
       ok: false,
-      message: `This account is assigned to the ${
-        ROLE_LABELS[tableAccess.portal_role] || tableAccess.portal_role
-      } portal in Supabase. It cannot open the ${requestedLabel} portal.`,
+      message: `This account is assigned to the ${ROLE_LABELS[tableAccess.portal_role] || tableAccess.portal_role
+        } portal in Supabase. It cannot open the ${requestedLabel} portal.`,
     };
   }
 
@@ -5000,7 +4822,7 @@ async function authorizePortalAccess(user, requestedRole) {
       } else {
         try {
           parentProfiles = await findKibarParentProfiles(user.id, user.email);
-        } catch (_) {}
+        } catch (_) { }
         if (!parentProfiles || parentProfiles.length === 0) {
           parentProfiles = await findKibarParentProfilesFallback(
             user.id,
@@ -5048,7 +4870,7 @@ async function authorizePortalAccess(user, requestedRole) {
     } else {
       try {
         parentProfiles = await findParentProfiles(user.id, user.email);
-      } catch (_) {}
+      } catch (_) { }
       if (!parentProfiles || parentProfiles.length === 0) {
         parentProfiles = await findParentProfilesFallback(user.id, user.email);
       }
@@ -5071,7 +4893,7 @@ async function authorizePortalAccess(user, requestedRole) {
               setSectionScope("kibar");
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       } else if (
         parentProfiles.some((p) => p.is_kibar || p.section === "kibar")
       ) {
@@ -5124,7 +4946,7 @@ async function resolveInitialPortal(user, preferredRole) {
     storedRole =
       localStorage.getItem(STORAGE_KEYS.role) ||
       localStorage.getItem("mauze-portal-role");
-  } catch (_) {}
+  } catch (_) { }
 
   const normEmail = (user?.email || "").trim().toLowerCase();
   const normId = user?.id ? String(user.id).trim().toLowerCase() : "";
@@ -5223,7 +5045,7 @@ async function resolveInitialPortal(user, preferredRole) {
       const access = await authorizePortalAccess(user, kibarAccess.portal_role);
       if (access.ok) return access;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 3. Try explicitly assigned roles in metadata
   for (const role of assigned) {
@@ -5250,7 +5072,7 @@ async function resolveInitialPortal(user, preferredRole) {
       const kibarAccess = await authorizePortalAccess(user, "kibar-student");
       if (kibarAccess.ok) return kibarAccess;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return {
     ok: false,
@@ -5644,11 +5466,11 @@ function buildStudents(
           (Number(
             String(prev.total_jadeed_pages ?? "").replace(/[^0-9.]/g, ""),
           ) || 0) ===
-            (Number(
-              String(result.total_jadeed_pages ?? "").replace(/[^0-9.]/g, ""),
-            ) || 0) &&
+          (Number(
+            String(result.total_jadeed_pages ?? "").replace(/[^0-9.]/g, ""),
+          ) || 0) &&
           (Number(prev.attendance_count) || 0) ===
-            (Number(result.attendance_count) || 0)
+          (Number(result.attendance_count) || 0)
         ) {
           currentRank = prevRank;
         }
@@ -5711,6 +5533,7 @@ function buildStudents(
     if (!profile) return;
     const sId = String(profile.student_id || profile.its || profile.id || "").trim().toLowerCase();
     const sName = normalizeText(profile.full_name || profile.name || "");
+    const strippedSName = stripHonorifics(sName);
     if (!sName && !sId) return;
 
     const matchedIdx = dedupedProfiles.findIndex((p) => {
@@ -5718,6 +5541,8 @@ function buildStudents(
       const pName = normalizeText(p.full_name || p.name || "");
       if (sName && pName === sName) return true;
       if (sId && pId && sId === pId) return true;
+      if (strippedSName && stripHonorifics(pName) === strippedSName) return true;
+      if (profile.its && p.its && String(profile.its).trim() === String(p.its).trim()) return true;
       return false;
     });
 
@@ -5842,11 +5667,11 @@ function buildStudents(
 
     const prevWeekRank = latestResult
       ? (() => {
-          const lrId = String(latestResult.student_id || "")
-            .trim()
-            .toLowerCase();
-          return previousRankMap.get(lrId) || null;
-        })()
+        const lrId = String(latestResult.student_id || "")
+          .trim()
+          .toLowerCase();
+        return previousRankMap.get(lrId) || null;
+      })()
       : null;
 
     return {
@@ -5862,7 +5687,7 @@ function buildStudents(
       ]
         .filter(Boolean)
         .map(String),
-      name: profile.full_name,
+      name: profile.full_name || profile.name || profile.student_name || "Student",
       arabic_name: fixArabicScript(profile.arabic_name),
       its: profile.its || "...",
       latestResult,
@@ -5892,8 +5717,8 @@ function buildStudents(
         profile.image ||
         (typeof localStorage !== "undefined" && (numericId || profile.student_id || profile.id || profile.its)
           ? localStorage.getItem(`mauze_student_photo_${numericId || profile.student_id || profile.id || profile.its}`) ||
-            localStorage.getItem(`mauze_photo_${numericId || profile.student_id || profile.id || profile.its}`) ||
-            (profile.its ? localStorage.getItem(`mauze_photo_${profile.its}`) : "")
+          localStorage.getItem(`mauze_photo_${numericId || profile.student_id || profile.id || profile.its}`) ||
+          (profile.its ? localStorage.getItem(`mauze_photo_${profile.its}`) : "")
           : "") ||
         ""
       ),
@@ -5905,12 +5730,14 @@ function buildStudents(
         ""
       ),
       whatsapp_number: profile.whatsapp_number || "",
+      juz: latestResult?.wusool_juz || profile.juz,
+      surat: latestResult?.wusool_surah || profile.surat,
       hifz: {
-        juz: profile.juz || "N-A",
-        surat: profile.surat || "Pending",
+        juz: latestResult?.wusool_juz || profile.juz || "N-A",
+        surat: latestResult?.wusool_surah || profile.surat || "Pending",
       },
-      hifzStatus: profile.surat
-        ? `Memorizing ${profile.surat}`
+      hifzStatus: (latestResult?.wusool_surah || profile.surat)
+        ? `Memorizing ${latestResult?.wusool_surah || profile.surat}`
         : "Status pending",
     };
   });
@@ -5949,21 +5776,21 @@ function buildStudents(
       if (
         scorePrev === scoreCurr &&
         (Number(prev.latestResult.jadeed) || 0) ===
-          (Number(s.latestResult.jadeed) || 0) &&
+        (Number(s.latestResult.jadeed) || 0) &&
         (Number(
           String(prev.latestResult.total_jadeed_pages ?? "").replace(
             /[^0-9.]/g,
             "",
           ),
         ) || 0) ===
-          (Number(
-            String(s.latestResult.total_jadeed_pages ?? "").replace(
-              /[^0-9.]/g,
-              "",
-            ),
-          ) || 0) &&
+        (Number(
+          String(s.latestResult.total_jadeed_pages ?? "").replace(
+            /[^0-9.]/g,
+            "",
+          ),
+        ) || 0) &&
         (Number(prev.latestResult.attendance_count) || 0) ===
-          (Number(s.latestResult.attendance_count) || 0)
+        (Number(s.latestResult.attendance_count) || 0)
       ) {
         currentRank = globalPrevRank;
       }
@@ -6048,6 +5875,14 @@ class PortalErrorBoundary extends React.Component {
   }
   componentDidCatch(error, info) {
     console.error("PortalErrorBoundary caught:", error, info);
+    try {
+      logParentError({
+        page: "PortalErrorBoundary",
+        action: "Portal Render Crash",
+        error,
+        componentStack: info?.componentStack || "",
+      });
+    } catch (_) { }
   }
   render() {
     if (this.state.hasError) {
@@ -6092,7 +5927,7 @@ class PortalErrorBoundary extends React.Component {
                 try {
                   localStorage.removeItem("mauze_portal_cache");
                   sessionStorage.clear();
-                } catch (_) {}
+                } catch (_) { }
                 this.setState({ hasError: false, error: null });
                 window.location.reload();
               }}
@@ -6116,7 +5951,7 @@ class PortalErrorBoundary extends React.Component {
                   localStorage.removeItem("mauze_session_role");
                   sessionStorage.clear();
                   await supabase.auth.signOut();
-                } catch (_) {}
+                } catch (_) { }
                 window.location.href = "/";
               }}
               style={{
@@ -6261,9 +6096,9 @@ function StudentAvatar({ student, size = "regular" }) {
   const cachedPhoto =
     typeof localStorage !== "undefined"
       ? (sId ? localStorage.getItem(`mauze_student_photo_${sId}`) || localStorage.getItem(`mauze_photo_${sId}`) || localStorage.getItem(`student_photo_${sId}`) : "") ||
-        (sIts ? localStorage.getItem(`mauze_student_photo_${sIts}`) || localStorage.getItem(`mauze_photo_${sIts}`) : "") ||
-        (sName ? localStorage.getItem(`mauze_photo_${sName.toLowerCase()}`) : "") ||
-        ""
+      (sIts ? localStorage.getItem(`mauze_student_photo_${sIts}`) || localStorage.getItem(`mauze_photo_${sIts}`) : "") ||
+      (sName ? localStorage.getItem(`mauze_photo_${sName.toLowerCase()}`) : "") ||
+      ""
       : "";
 
   const rawPhoto =
@@ -6484,10 +6319,13 @@ function JadeedPagesCard({
   heading = "Jadeed Safahat",
   unit = "صفه",
   trend = null,
+  isParentPortal = false,
 }) {
   const unitLabel = String(unit || "").startsWith("سطر")
     ? "جملة سطر"
-    : "جملة صفحة";
+    : isParentPortal
+      ? "جملة صــ"
+      : "جملة صفحة";
   return (
     <div className="jadeed-pages-card card-appear">
       <div className="attendance-lighting" />
@@ -6602,15 +6440,15 @@ function TahfeezReportCard({
   );
   const progressCardStyle = progressCardBackground
     ? {
-        position: "relative",
-        overflow: "hidden",
-        backgroundColor: "#fffaf0",
-        backgroundImage: `linear-gradient(rgba(255, 250, 240, ${progressCardOverlayOpacity}), rgba(255, 250, 240, ${progressCardOverlayOpacity})), url(${progressCardBackground})`,
-        backgroundSize: "cover",
-        backgroundPosition:
-          report.progress_card_background_position || "center",
-        backgroundRepeat: "no-repeat",
-      }
+      position: "relative",
+      overflow: "hidden",
+      backgroundColor: "#fffaf0",
+      backgroundImage: `linear-gradient(rgba(255, 250, 240, ${progressCardOverlayOpacity}), rgba(255, 250, 240, ${progressCardOverlayOpacity})), url(${progressCardBackground})`,
+      backgroundSize: "cover",
+      backgroundPosition:
+        report.progress_card_background_position || "center",
+      backgroundRepeat: "no-repeat",
+    }
     : { position: "relative" };
 
   /* ── Report-Card rank source: the Marhala-wise table rank (exact same value
@@ -6621,9 +6459,9 @@ function TahfeezReportCard({
   const displayRank = showMarhalaRank
     ? marhalaRank
     : weeklyResult?.computedRank ||
-      weeklyResult?.weeklyRank ||
-      weeklyResult?.rank ||
-      "-";
+    weeklyResult?.weeklyRank ||
+    weeklyResult?.rank ||
+    "-";
   const displayRankChange = showMarhalaRank
     ? marhalaChange || null
     : rankChange;
@@ -6770,19 +6608,19 @@ function TahfeezReportCard({
                 {(() => {
                   const sPhoto = cleanPhotoUrl(
                     student?.photoUrl ||
-                      student?.photo_url ||
-                      student?.avatar_url ||
-                      student?.photo ||
-                      (typeof localStorage !== "undefined" &&
+                    student?.photo_url ||
+                    student?.avatar_url ||
+                    student?.photo ||
+                    (typeof localStorage !== "undefined" &&
                       (student?.student_id || student?.id || student?.its)
-                        ? localStorage.getItem(
-                            `mauze_student_photo_${student.student_id || student.id || student.its}`,
-                          ) ||
-                          localStorage.getItem(
-                            `mauze_photo_${student.student_id || student.id || student.its}`,
-                          )
-                        : "") ||
-                      "",
+                      ? localStorage.getItem(
+                        `mauze_student_photo_${student.student_id || student.id || student.its}`,
+                      ) ||
+                      localStorage.getItem(
+                        `mauze_photo_${student.student_id || student.id || student.its}`,
+                      )
+                      : "") ||
+                    "",
                   );
                   return sPhoto ? (
                     <img
@@ -6805,10 +6643,10 @@ function TahfeezReportCard({
                   style={{
                     display: cleanPhotoUrl(
                       student?.photoUrl ||
-                        student?.photo_url ||
-                        student?.avatar_url ||
-                        student?.photo ||
-                        "",
+                      student?.photo_url ||
+                      student?.avatar_url ||
+                      student?.photo ||
+                      "",
                     )
                       ? "none"
                       : "flex",
@@ -6842,15 +6680,15 @@ function TahfeezReportCard({
                 </span>
                 {(rankImproved ||
                   (showMarhalaRank && marhalaChange === "up")) && (
-                  <lottie-player
-                    src="/11eb8d74-1187-11ee-95e9-a721cfe73700.json"
-                    background="transparent"
-                    speed="1"
-                    style={{ width: "40px", height: "40px", flexShrink: 0 }}
-                    loop
-                    autoplay
-                  ></lottie-player>
-                )}
+                    <lottie-player
+                      src="/11eb8d74-1187-11ee-95e9-a721cfe73700.json"
+                      background="transparent"
+                      speed="1"
+                      style={{ width: "40px", height: "40px", flexShrink: 0 }}
+                      loop
+                      autoplay
+                    ></lottie-player>
+                  )}
               </div>
             </div>
           </div>
@@ -6894,10 +6732,10 @@ function TahfeezReportCard({
                 {toArabicDigits(
                   (weeklyResult?.total_score ??
                     toNumber(weeklyResult?.murajazah) +
-                      toNumber(weeklyResult?.juz_hali) +
-                      toNumber(weeklyResult?.takhteet) +
-                      toNumber(weeklyResult?.jadeed)) ||
-                    "0",
+                    toNumber(weeklyResult?.juz_hali) +
+                    toNumber(weeklyResult?.takhteet) +
+                    toNumber(weeklyResult?.jadeed)) ||
+                  "0",
                 )}
               </span>
             </div>
@@ -7230,6 +7068,7 @@ function TahfeezReportCard({
             heading={report.jadeed_safahat_heading}
             unit={weeklyResult?.total_jadeed_unit}
             trend={jadeedTrend}
+            isParentPortal={isParentPortal}
           />
         </div>
 
@@ -7288,11 +7127,11 @@ function RankPreview({ students }) {
         jadeedPages: cleared
           ? 0
           : Number(
-              String(s.latestResult?.total_jadeed_pages ?? "").replace(
-                /[^0-9.]/g,
-                "",
-              ),
-            ) || 0,
+            String(s.latestResult?.total_jadeed_pages ?? "").replace(
+              /[^0-9.]/g,
+              "",
+            ),
+          ) || 0,
         attendance: cleared ? 0 : Number(s.latestResult?.attendance_count) || 0,
       };
     });
@@ -7371,7 +7210,7 @@ function RankPreview({ students }) {
                   doc.fonts ? doc.fonts.ready : Promise.resolve(),
                   new Promise((r) => setTimeout(r, 4000)),
                 ]);
-              } catch (e) {}
+              } catch (e) { }
             },
           }),
         3,
@@ -8810,7 +8649,7 @@ function useChatPresence(leaveId, role) {
       clearInterval(pollInterval);
       try {
         channel.untrack();
-      } catch (_) {}
+      } catch (_) { }
       supabase.removeChannel(channel);
     };
   }, [leaveId, role]);
@@ -8906,9 +8745,9 @@ function useParentLeaveData(studentProfileOrId, isKibarProp = null) {
     isKibarProp !== null
       ? Boolean(isKibarProp)
       : (isProfileObj &&
-          (studentProfileOrId.is_kibar ||
-            studentProfileOrId.section === "kibar")) ||
-        getSectionScope() === "kibar";
+        (studentProfileOrId.is_kibar ||
+          studentProfileOrId.section === "kibar")) ||
+      getSectionScope() === "kibar";
 
   const fetchData = useCallback(async () => {
     const { data: authData } = await supabase.auth.getUser();
@@ -8916,14 +8755,14 @@ function useParentLeaveData(studentProfileOrId, isKibarProp = null) {
     const candidateIds = (
       isProfileObj
         ? [
-            studentProfileOrId.student_id,
-            studentProfileOrId.id,
-            studentProfileOrId.user_id,
-            studentProfileOrId.ITS,
-            studentProfileOrId.its,
-            studentProfileOrId.its_number,
-            ...(studentProfileOrId.allIds || []),
-          ]
+          studentProfileOrId.student_id,
+          studentProfileOrId.id,
+          studentProfileOrId.user_id,
+          studentProfileOrId.ITS,
+          studentProfileOrId.its,
+          studentProfileOrId.its_number,
+          ...(studentProfileOrId.allIds || []),
+        ]
         : [studentProfileOrId]
     )
       .filter(Boolean)
@@ -9690,9 +9529,9 @@ function ChildLeaveApply({
     isKibar !== null
       ? Boolean(isKibar)
       : portalRole === "kibar-student" ||
-        studentProfile?.is_kibar ||
-        studentProfile?.section === "kibar" ||
-        getSectionScope() === "kibar";
+      studentProfile?.is_kibar ||
+      studentProfile?.section === "kibar" ||
+      getSectionScope() === "kibar";
   const LEAVES_TABLE = sectionKibar ? "kibar_student_leaves" : "student_leaves";
   const EVENT_LEAVES_TABLE = sectionKibar
     ? "kibar_event_leaves"
@@ -10402,81 +10241,20 @@ function ChildLeaveApply({
       const targetSection = sectionKibar ? "kibar" : "atfal";
       const targetAdminRole = sectionKibar ? "kibar-admin" : "admin";
 
-      const { error: dbErr } = await supabase.from(LEAVES_TABLE).insert({
-        student_id: String(sId),
-        parent_id: user?.id,
-        user_id: user?.id,
-        student_name: sName,
-        leave_type: leaveType,
-        reason: reason,
-        attachment_url: attachment,
-        leave_date: fromGreg,
-        from_date: fromGreg,
-        to_date: tillGreg,
-        status: "Pending",
-        created_at: new Date().toISOString(),
-        section: targetSection,
-        is_kibar: sectionKibar,
-      });
-      if (dbErr) throw dbErr;
+      // Resolve the student's assigned teacher before saving so teacher_id is persisted on the leave
+      const sidRef =
+        studentProfile?.student_id || studentProfile?.allIds?.[0] || sId;
+      const childTable = sectionKibar
+        ? "kibar_child_profiles"
+        : "child_profiles";
+      const teacherTable = sectionKibar
+        ? "kibar_teacher_profiles"
+        : "teacher_profiles";
 
-      const miqaatName =
-        leaveType === "EVENT" && miqaatEvent
-          ? miqaats.find((q) => String(q.id) === String(miqaatEvent))?.name
-          : null;
-      const leaveWindowLabel = `${fatemiDateLabel(fromM, fromD)}${fromGreg !== tillGreg ? ` to ${fatemiDateLabel(tillM, tillD)}` : ""}`;
-
-      await broadcastNotification(
-        `Leave Application 📋`,
-        `${sName} has applied for leave (${leaveType})${miqaatName ? `: ${miqaatName}` : ""}. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}`,
-        targetAdminRole,
-        null,
-        "Leave Management",
-        {
-          redirectPage: "Leave Management",
-          section: targetSection,
-          studentId: String(sId),
-        },
-        targetSection,
-      );
-
-      // Instant WhatsApp update to parent confirming their leave submission
-      try {
-        await broadcastNotification(
-          `Leave Application Submitted: ${sName}`,
-          `Your leave application for ${sName} has been submitted. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}. Status: Pending Admin Approval.`,
-          "user",
-          user?.id || sId,
-          "Apply Leave",
-          {
-            type: "leave_applied",
-            redirectPage: "Apply Leave",
-            section: targetSection,
-            studentId: String(sId),
-            student_name: sName,
-            phone: studentProfile?.phone || studentProfile?.whatsapp_number || "",
-            its: studentProfile?.its || sId,
-            from_date: fromGreg,
-            to_date: tillGreg,
-            reason: reason || "Not provided",
-            status: "Pending Admin Approval",
-          },
-          targetSection,
-        );
-      } catch (_) {}
-
-      // Also notify the student's teacher (resolve reliably from the DB so the
-      // teacher always gets the leave notification for their group child).
-      try {
-        const sidRef =
-          studentProfile?.student_id || studentProfile?.allIds?.[0] || sId;
-        const childTable = sectionKibar
-          ? "kibar_child_profiles"
-          : "child_profiles";
-        const teacherTable = sectionKibar
-          ? "kibar_teacher_profiles"
-          : "teacher_profiles";
-        if (sidRef) {
+      let resolvedTeacherId = null;
+      let teacherTarget = null;
+      if (sidRef) {
+        try {
           const { data: childRow } = await supabase
             .from(childTable)
             .select("teacher_id, original_teacher_id, badal_teacher_id")
@@ -10492,7 +10270,7 @@ function ChildLeaveApply({
             studentProfile?.original_teacher_id;
 
           if (teacherIdField) {
-            let teacherTarget = null;
+            resolvedTeacherId = String(teacherIdField);
             const { data: teacherRow } = await supabase
               .from(teacherTable)
               .select("id, user_id")
@@ -10500,7 +10278,7 @@ function ChildLeaveApply({
               .maybeSingle();
             if (teacherRow) teacherTarget = teacherRow.user_id || teacherRow.id;
 
-            if (!teacherTarget && normalizeText) {
+            if (!teacherTarget && typeof normalizeText === "function") {
               const nameMatch = (studentProfile?.teacherName || "").trim();
               const { data: byName } = await supabase
                 .from(teacherTable)
@@ -10511,27 +10289,103 @@ function ChildLeaveApply({
               );
               if (found) teacherTarget = found.user_id || found.id;
             }
-
-            if (teacherTarget) {
-              await broadcastNotification(
-                `Leave Application 📋`,
-                `${sName} (${leaveType})${miqaatName ? `: ${miqaatName}` : ""} has applied for leave. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}`,
-                sectionKibar ? "kibar-teacher" : "teacher",
-                teacherTarget,
-                "Leave Management",
-                {
-                  redirectPage: "Leave Management",
-                  section: targetSection,
-                  studentId: String(sId),
-                },
-                targetSection,
-              );
-            }
           }
-        }
-      } catch (tErr) {
-        console.warn("Could not notify teacher about leave:", tErr);
+        } catch (_) { }
       }
+
+      const { data: newLeave, error: dbErr } = await supabase
+        .from(LEAVES_TABLE)
+        .insert({
+          student_id: String(sId),
+          parent_id: user?.id,
+          user_id: user?.id,
+          student_name: sName,
+          teacher_id: teacherTarget || resolvedTeacherId || null,
+          leave_type: leaveType,
+          reason: reason,
+          attachment_url: attachment,
+          leave_date: fromGreg,
+          from_date: fromGreg,
+          to_date: tillGreg,
+          status: "Pending",
+          created_at: new Date().toISOString(),
+          section: targetSection,
+          is_kibar: sectionKibar,
+        })
+        .select()
+        .single();
+      if (dbErr) throw dbErr;
+
+      const createdLeaveId = String(newLeave?.id || "");
+      const miqaatName =
+        leaveType === "EVENT" && miqaatEvent
+          ? miqaats.find((q) => String(q.id) === String(miqaatEvent))?.name
+          : null;
+      const leaveWindowLabel = `${fatemiDateLabel(fromM, fromD)}${fromGreg !== tillGreg ? ` to ${fatemiDateLabel(tillM, tillD)}` : ""}`;
+
+      // 1. Notify Admin about the new leave application
+      await broadcastNotification(
+        `Leave Application 📋`,
+        `${sName} has applied for leave (${leaveType})${miqaatName ? `: ${miqaatName}` : ""}. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}`,
+        targetAdminRole,
+        null,
+        "Leave Management",
+        {
+          redirectPage: "Leave Management",
+          section: targetSection,
+          studentId: String(sId),
+          leaveId: createdLeaveId,
+        },
+        targetSection,
+      );
+
+      // 2. Notify that student's specific assigned teacher ONLY
+      if (teacherTarget || resolvedTeacherId) {
+        try {
+          await broadcastNotification(
+            `Leave Application 📋`,
+            `${sName} (${leaveType})${miqaatName ? `: ${miqaatName}` : ""} has applied for leave. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}`,
+            sectionKibar ? "kibar-teacher" : "teacher",
+            teacherTarget || resolvedTeacherId,
+            "Leave Management",
+            {
+              redirectPage: "Leave Management",
+              section: targetSection,
+              studentId: String(sId),
+              leaveId: createdLeaveId,
+            },
+            targetSection,
+          );
+        } catch (tErr) {
+          console.warn("Could not notify teacher about leave:", tErr);
+        }
+      }
+
+      // 3. Confirm submission to parent
+      try {
+        await broadcastNotification(
+          `Leave Application Submitted: ${sName}`,
+          `Your leave application for ${sName} has been submitted. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}. Status: Pending Admin Approval.`,
+          "user",
+          user?.id || sId,
+          "Apply Leave",
+          {
+            type: "leave_applied",
+            redirectPage: "Apply Leave",
+            leaveId: createdLeaveId,
+            section: targetSection,
+            studentId: String(sId),
+            student_name: sName,
+            phone: studentProfile?.phone || studentProfile?.whatsapp_number || "",
+            its: studentProfile?.its || sId,
+            from_date: fromGreg,
+            to_date: tillGreg,
+            reason: reason || "Not provided",
+            status: "Pending Admin Approval",
+          },
+          targetSection,
+        );
+      } catch (_) { }
 
       showAction("success", "Leave applied successfully!");
       setLeaveType("");
@@ -10660,11 +10514,27 @@ function ChildLeaveApply({
           targetSection,
         ).catch((e) => console.warn("Parent chat notif error:", e));
 
-        const teacherTarget =
+        let teacherTarget =
           chatLeave.teacher_id ||
           chatLeave.teacher_user_id ||
           studentProfile?.muhaffiz_id ||
           studentProfile?.teacher_id;
+        if (!teacherTarget && studentIdStr) {
+          try {
+            const childTable = sectionKibar
+              ? "kibar_child_profiles"
+              : "child_profiles";
+            const { data: cRow } = await supabase
+              .from(childTable)
+              .select("teacher_id, original_teacher_id, badal_teacher_id")
+              .eq("student_id", studentIdStr)
+              .maybeSingle();
+            teacherTarget =
+              cRow?.teacher_id ||
+              cRow?.original_teacher_id ||
+              cRow?.badal_teacher_id;
+          } catch (_) { }
+        }
         if (teacherTarget) {
           broadcastNotification(
             `💬 Leave Message: ${sName}`,
@@ -10962,7 +10832,7 @@ function ChildLeaveApply({
                           );
                         const mqList =
                           miqaatsByDate[
-                            `${String(calMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+                          `${String(calMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`
                           ] || [];
                         const isFrom = isSameDate(calMonth, d, fromM, fromD);
                         const isTill = isSameDate(calMonth, d, tillM, tillD);
@@ -11331,7 +11201,7 @@ function ChildLeaveApply({
                     <h4 style={{ margin: "4px 0", fontSize: "1rem" }}>
                       {item.from_date || item.leave_date}
                       {item.to_date &&
-                      item.to_date !== (item.from_date || item.leave_date)
+                        item.to_date !== (item.from_date || item.leave_date)
                         ? ` → ${item.to_date}`
                         : ""}
                     </h4>
@@ -11493,7 +11363,7 @@ function ChildLeaveApply({
                   <strong>{chatLeave.leave_type || "Leave"} Request</strong>{" "}
                   &middot; {chatLeave.leave_date || chatLeave.from_date}
                   {chatLeave.to_date &&
-                  chatLeave.to_date !== chatLeave.leave_date
+                    chatLeave.to_date !== chatLeave.leave_date
                     ? ` to ${chatLeave.to_date}`
                     : ""}
                 </div>
@@ -11769,13 +11639,22 @@ const resolveRedirectPage = (page, role) => {
       target = decodeURIComponent(
         target.split("redirectPage=")[1].split("&")[0],
       );
-    } catch (_) {}
+    } catch (_) { }
   }
   target = target.replace(/^\/+/, "").replace(/\/+$/, "").trim();
   if (!target || target === "/" || target.toLowerCase() === "home")
     return "Home";
 
   const lower = target.toLowerCase();
+
+  // Attendance routing
+  if (lower.includes("attendance")) {
+    if (role === "admin" || role === "kibar-admin") return "Attendance Records";
+    if (role === "teacher" || role === "kibar-teacher") return "Attendance History";
+    return "Home"; // For parents, Home renders the child's daily attendance card
+  }
+
+  // Online Tahfeez
   if (
     lower.includes("online-tahfeez") ||
     lower.includes("online tahfeez") ||
@@ -11786,6 +11665,8 @@ const resolveRedirectPage = (page, role) => {
       ? "Online Tahfeez Tracking"
       : "Online Tahfeez";
   }
+
+  // Jadwal Tracking vs Jadwal vs Self Jadwal
   if (lower.includes("jadwal-tracking") || lower.includes("jadwal tracking")) {
     return role === "admin" || role === "kibar-admin"
       ? "Jadwal Tracking"
@@ -11795,8 +11676,10 @@ const resolveRedirectPage = (page, role) => {
     return "Self Jadwal";
   }
   if (lower.includes("jadwal")) {
-    return "Jadwal";
+    return role === "admin" || role === "kibar-admin" ? "Jadwal Tracking" : "Jadwal";
   }
+
+  // Inbox & Notifications
   if (
     lower.includes("inbox") ||
     lower.includes("notification") ||
@@ -11806,11 +11689,15 @@ const resolveRedirectPage = (page, role) => {
       ? "Notifications"
       : "Inbox";
   }
+
+  // Leaves
   if (lower.includes("leave")) {
     return role === "admin" || role === "kibar-admin"
       ? "Leave Management"
       : "Apply Leave";
   }
+
+  // My Group / Students
   if (
     lower.includes("my group") ||
     lower.includes("my-group") ||
@@ -11818,14 +11705,18 @@ const resolveRedirectPage = (page, role) => {
   ) {
     return role === "teacher" || role === "kibar-teacher" ? "My Group" : "Home";
   }
+
+  // Results / Reports / Progress
   if (
     lower.includes("fill result") ||
     lower.includes("result") ||
-    lower.includes("report")
+    lower.includes("report") ||
+    lower.includes("progress") ||
+    lower.includes("summary")
   ) {
-    return role === "teacher" || role === "kibar-teacher"
-      ? "Fill Result"
-      : "Home";
+    if (role === "admin" || role === "kibar-admin") return "Monthly Results";
+    if (role === "teacher" || role === "kibar-teacher") return "Fill Result";
+    return "Child Summary";
   }
 
   if (role === "parents" || role === "kibar-student") {
@@ -11835,12 +11726,14 @@ const resolveRedirectPage = (page, role) => {
       Inbox: "Inbox",
       Progress: "Child Summary",
       "Child Summary": "Child Summary",
+      "Report Card": "Child Summary",
       Schedule: "Schedule",
       Teachers: "Teachers",
       Profile: "Profile",
       "Hub Raqam": "Hub Raqam",
       "Apply Leave": "Apply Leave",
       "Leave History": "Leave History",
+      "Leave Management": "Apply Leave",
       Settings: "Settings",
       Jadwal: "Jadwal",
       "Self Jadwal": "Self Jadwal",
@@ -11848,6 +11741,8 @@ const resolveRedirectPage = (page, role) => {
       "Online Tahfeez": "Online Tahfeez",
       "Quran Ikhtebar": "Quran Ikhtebar",
       Quran: "Quran Ikhtebar",
+      Attendance: "Home",
+      "Attendance History": "Home",
       Home: "Home",
     };
     return parentMap[target] || "Home";
@@ -11868,8 +11763,10 @@ const resolveRedirectPage = (page, role) => {
       "Quran Ikhtebar": "Quran Ikhtebar",
       Quran: "Quran Ikhtebar",
       Settings: "Settings",
+      Attendance: "Attendance History",
       "Attendance History": "Attendance History",
       "Apply Leave": "Apply Leave",
+      "Leave Management": "Leave Management",
       BadalEntry: "BadalEntry",
       Badal: "Badal",
       "Online Tahfeez": "Online Tahfeez",
@@ -11880,6 +11777,7 @@ const resolveRedirectPage = (page, role) => {
 
   if (role === "admin" || role === "kibar-admin") {
     if (target === "Inbox") return "Notifications";
+    if (target === "Attendance") return "Attendance Records";
     return target;
   }
 
@@ -12233,9 +12131,9 @@ function ParentPortal({
       const signalRef = doc(db, "tahfeez_signals", roomId);
       await setDoc(signalRef, { status: "ended" }, { merge: true });
       setTimeout(() => {
-        deleteDoc(signalRef).catch(() => {});
+        deleteDoc(signalRef).catch(() => { });
       }, 2000);
-    } catch (_) {}
+    } catch (_) { }
   };
 
   useEffect(() => {
@@ -12278,7 +12176,7 @@ function ParentPortal({
         const parsed = JSON.parse(saved);
         if (parsed.date === getLocalDateKey()) return parsed.statuses;
       }
-    } catch {}
+    } catch { }
     return {};
   });
   useEffect(() => {
@@ -12314,7 +12212,7 @@ function ParentPortal({
           setDaysTracked(parsed.days.length);
         }
       }
-    } catch {}
+    } catch { }
     if (activePage === "Jadwal") {
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const today = getLocalDateKey();
@@ -12361,7 +12259,7 @@ function ParentPortal({
   }, []);
 
   useEffect(() => {
-    fetchPageVisibility().catch(() => {});
+    fetchPageVisibility().catch(() => { });
     // Live updates: when the admin toggles the leave portal or page
     // visibility, the parent portal reflects it immediately.
     const channel = supabase
@@ -12374,17 +12272,17 @@ function ParentPortal({
           table: "jadwal_settings",
           filter: "id=eq.1",
         },
-        () => fetchPageVisibility().catch(() => {}),
+        () => fetchPageVisibility().catch(() => { }),
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "page_visibility" },
-        () => fetchPageVisibility().catch(() => {}),
+        () => fetchPageVisibility().catch(() => { }),
       )
       .subscribe();
     // Fallback poll in case realtime is unavailable or delayed.
     const poll = setInterval(
-      () => fetchPageVisibility().catch(() => {}),
+      () => fetchPageVisibility().catch(() => { }),
       30000,
     );
     return () => {
@@ -12556,6 +12454,72 @@ function ParentPortal({
     reportSettings,
   } = parentData || {};
 
+  // ── Parents Portal Live Telemetry & Error Logging (Safe & Non-blocking) ──
+  useEffect(() => {
+    const detach = attachParentPortalGlobalErrorCatchers(() => ({
+      user,
+      student: studentProfile,
+      activePage,
+    }));
+    return () => detach();
+  }, [user, studentProfile, activePage]);
+
+  // Ensure session entry is logged for cached or direct logins
+  useEffect(() => {
+    if (studentProfile && user) {
+      logParentLogin({
+        user,
+        portalRole,
+        activeChild: studentProfile,
+        children: allProfiles || [studentProfile],
+      });
+    }
+  }, [studentProfile, user, portalRole, allProfiles]);
+
+  // Track page navigation & duration spent
+  const parentPageTimerRef = useRef({ page: activePage, time: Date.now() });
+  useEffect(() => {
+    if (!studentProfile) return;
+    const prev = parentPageTimerRef.current;
+    const duration = prev.page !== activePage ? Math.max(1, Math.round((Date.now() - prev.time) / 1000)) : null;
+    parentPageTimerRef.current = { page: activePage, time: Date.now() };
+
+    logParentPageView({
+      user,
+      activeChild: studentProfile,
+      pageName: activePage,
+      durationSeconds: duration,
+    });
+  }, [activePage, studentProfile, user]);
+
+  // Track Result Card health & view status
+  useEffect(() => {
+    if ((activePage === "Child Summary" || activePage === "Home") && studentProfile) {
+      logParentResultCard({
+        user,
+        student: studentProfile,
+        weeklyResult,
+        reportSettings: reportSettingsObject,
+        isLive: isReportVisibleNow(reportSettingsObject, new Date()),
+      });
+    }
+  }, [activePage, studentProfile, weeklyResult, reportSettingsObject]);
+
+  // Track Child switch
+  const prevStudentTrackIdRef = useRef(studentProfile?.student_id || studentProfile?.id);
+  useEffect(() => {
+    const currId = studentProfile?.student_id || studentProfile?.id;
+    if (prevStudentTrackIdRef.current && currId && prevStudentTrackIdRef.current !== currId) {
+      const prevChild = (allProfiles || []).find((p) => (p.student_id || p.id) === prevStudentTrackIdRef.current);
+      logParentChildSwitch({
+        user,
+        fromChild: prevChild || {},
+        toChild: studentProfile,
+      });
+    }
+    prevStudentTrackIdRef.current = currId;
+  }, [studentProfile, allProfiles, user]);
+
   /* ── Marhala rank lookup for the student Report Card (APPEND-ONLY, Task 4).
      Read-only: ranks within Marhala from school students + weekly results
      (Firebase Firestore via adapter). Falls back to the child's own list. ── */
@@ -12726,7 +12690,7 @@ function ParentPortal({
         if (storedRole && storedRole.includes("kibar")) return true;
         const portalCache = localStorage.getItem("mauze_portal_cache");
         if (portalCache && portalCache.includes("kibar-student")) return true;
-      } catch (_) {}
+      } catch (_) { }
       return (
         typeof window !== "undefined" &&
         window.location?.href?.includes("kibar")
@@ -12997,6 +12961,13 @@ function ParentPortal({
         teacherNote: hifzDetails?.teacher_note || null,
         monthlyAttendance: hifzDetails?.monthly_attendance ?? 0,
         monthlyJadeed: hifzDetails?.monthly_jadeed ?? "",
+        weeklyScore:
+          weeklyResult?.total_score != null
+            ? weeklyResult.total_score
+            : studentProfile?.latestResult?.total_score != null
+            ? studentProfile.latestResult.total_score
+            : null,
+        latestResult: weeklyResult || studentProfile?.latestResult || null,
       },
       highlights: [
         `${hifzDetails?.teacher_note || "No teacher feedback yet."}`,
@@ -13027,23 +12998,23 @@ function ParentPortal({
         announcements.length > 0
           ? announcements
           : [
-              {
-                id: 1,
-                title: "Waiting for updates...",
-                event_date: "",
-                type: "Update",
-              },
-            ],
+            {
+              id: 1,
+              title: "Waiting for updates...",
+              event_date: "",
+              type: "Update",
+            },
+          ],
       schedule:
         schedule.length > 0
           ? schedule
           : [
-              {
-                task_time: "--:--",
-                task_name: "No tasks scheduled for today",
-                is_done: false,
-              },
-            ],
+            {
+              task_time: "--:--",
+              task_name: "No tasks scheduled for today",
+              is_done: false,
+            },
+          ],
     },
     "Child Summary": {
       eyebrow: "Progress Overview",
@@ -13127,15 +13098,15 @@ function ParentPortal({
       const tId = hasOnlineSub
         ? onlineAssignment.teacher_id || tProfile?.id || tProfile?.user_id
         : child.teacher_id ||
-          child.teacherId ||
-          tProfile?.id ||
-          tProfile?.user_id;
+        child.teacherId ||
+        tProfile?.id ||
+        tProfile?.user_id;
       const tPhoto = hasOnlineSub
         ? onlineAssignment.teacher_photo || tProfile?.photo_url || null
         : tProfile?.photo_url ||
-          tProfile?.photoUrl ||
-          tProfile?.avatar_url ||
-          null;
+        tProfile?.photoUrl ||
+        tProfile?.avatar_url ||
+        null;
 
       // Add individual chat
       studentsList.push({
@@ -13233,7 +13204,7 @@ function ParentPortal({
               studentProfile?.avatar_url ||
               (typeof localStorage !== "undefined" && (studentProfile?.student_id || studentProfile?.id || studentProfile?.its)
                 ? localStorage.getItem(`mauze_student_photo_${studentProfile.student_id || studentProfile.id || studentProfile.its}`) ||
-                  localStorage.getItem(`mauze_photo_${studentProfile.student_id || studentProfile.id || studentProfile.its}`)
+                localStorage.getItem(`mauze_photo_${studentProfile.student_id || studentProfile.id || studentProfile.its}`)
                 : "") ||
               ""
             )
@@ -13467,11 +13438,11 @@ function ParentPortal({
                 : "";
               const photo = cleanPhotoUrl(
                 studentProfile?.photoUrl ||
-                  studentProfile?.photo_url ||
-                  studentProfile?.avatar_url ||
-                  studentProfile?.photo ||
-                  localPhoto ||
-                  "",
+                studentProfile?.photo_url ||
+                studentProfile?.avatar_url ||
+                studentProfile?.photo ||
+                localPhoto ||
+                "",
               );
               if (photo) {
                 return (
@@ -13702,8 +13673,8 @@ function ParentPortal({
                 const mTeacher = allAvailableTeachers.find((t) => {
                   const mName = normalizeText(
                     studentProfile?.teacherName ||
-                      studentProfile?.teacher_name ||
-                      "",
+                    studentProfile?.teacher_name ||
+                    "",
                   );
                   return (
                     (mName && normalizeText(t.full_name) === mName) ||
@@ -13712,28 +13683,28 @@ function ParentPortal({
                     String(t.id) === String(studentProfile?.teacher_id) ||
                     String(t.user_id) === String(studentProfile?.teacher_id) ||
                     String(t.id) ===
-                      String(studentProfile?.original_teacher_id) ||
+                    String(studentProfile?.original_teacher_id) ||
                     String(t.user_id) ===
-                      String(studentProfile?.original_teacher_id)
+                    String(studentProfile?.original_teacher_id)
                   );
                 });
 
                 const bTeacherId = studentProfile?.badal_teacher_id;
                 const bTeacher = bTeacherId
                   ? allAvailableTeachers.find(
-                      (t) =>
-                        String(t.id) === String(bTeacherId) ||
-                        String(t.user_id) === String(bTeacherId),
-                    )
+                    (t) =>
+                      String(t.id) === String(bTeacherId) ||
+                      String(t.user_id) === String(bTeacherId),
+                  )
                   : null;
 
                 const effectiveTeacher = bTeacher ||
                   mTeacher || {
-                    full_name:
-                      studentProfile?.teacherName ||
-                      studentProfile?.teacher_name ||
-                      hifzDetails?.muhaffiz_name,
-                  };
+                  full_name:
+                    studentProfile?.teacherName ||
+                    studentProfile?.teacher_name ||
+                    hifzDetails?.muhaffiz_name,
+                };
                 const isFem = isFemaleTeacher(effectiveTeacher);
 
                 const muhaffizLabel = isFem ? "My Muhaffezah" : "My Muhaffiz";
@@ -13930,7 +13901,7 @@ function ParentPortal({
                             !dismissedNotifs.includes(n.id) &&
                             !dismissedHomeNotifs.includes(n.id) &&
                             new Date(n.created_at).toDateString() ===
-                              new Date().toDateString(),
+                            new Date().toDateString(),
                         ).length
                       }{" "}
                       unread
@@ -13975,7 +13946,7 @@ function ParentPortal({
                       !dismissedNotifs.includes(n.id) &&
                       !dismissedHomeNotifs.includes(n.id) &&
                       new Date(n.created_at).toDateString() ===
-                        new Date().toDateString(),
+                      new Date().toDateString(),
                   )
                   .slice(0, 1);
                 if (activeNotifs.length === 0) {
@@ -14176,12 +14147,12 @@ function ParentPortal({
                                       transition: "transform 0.15s",
                                     }}
                                     onMouseEnter={(e) =>
-                                      (e.currentTarget.style.transform =
-                                        "scale(1.04)")
+                                    (e.currentTarget.style.transform =
+                                      "scale(1.04)")
                                     }
                                     onMouseLeave={(e) =>
-                                      (e.currentTarget.style.transform =
-                                        "scale(1)")
+                                    (e.currentTarget.style.transform =
+                                      "scale(1)")
                                     }
                                   >
                                     <svg
@@ -14204,10 +14175,10 @@ function ParentPortal({
                                         notif.title
                                           .toLowerCase()
                                           .includes("tahfeez")) ||
-                                      (notif.body &&
-                                        notif.body
-                                          .toLowerCase()
-                                          .includes("joined"))
+                                        (notif.body &&
+                                          notif.body
+                                            .toLowerCase()
+                                            .includes("joined"))
                                         ? "Online Tahfeez"
                                         : "");
                                     if (!rawRedirect) return null;
@@ -14225,7 +14196,7 @@ function ParentPortal({
                                                   .split("redirectPage=")[1]
                                                   .split("&")[0],
                                               );
-                                            } catch (_) {}
+                                            } catch (_) { }
                                           }
                                           targetPage = targetPage
                                             .replace(/^\/+/, "")
@@ -14246,8 +14217,8 @@ function ParentPortal({
                                             onSelectChild &&
                                               onSelectChild(
                                                 notif.student_id ||
-                                                  notif.studentId ||
-                                                  notif.data?.student_id,
+                                                notif.studentId ||
+                                                notif.data?.student_id,
                                               );
                                           }
                                           const resolved = resolveRedirectPage(
@@ -14272,12 +14243,12 @@ function ParentPortal({
                                           transition: "background 0.15s",
                                         }}
                                         onMouseEnter={(e) =>
-                                          (e.currentTarget.style.background =
-                                            "rgba(212,175,55,0.12)")
+                                        (e.currentTarget.style.background =
+                                          "rgba(212,175,55,0.12)")
                                         }
                                         onMouseLeave={(e) =>
-                                          (e.currentTarget.style.background =
-                                            "rgba(0,0,0,0.04)")
+                                        (e.currentTarget.style.background =
+                                          "rgba(0,0,0,0.04)")
                                         }
                                         title="Go to page"
                                       >
@@ -14342,9 +14313,9 @@ function ParentPortal({
                 const currentChild = studentProfile || allProfiles[0] || {};
                 const currentStudentId = String(
                   currentChild.student_id ||
-                    currentChild.studentId ||
-                    currentChild.id ||
-                    "",
+                  currentChild.studentId ||
+                  currentChild.id ||
+                  "",
                 );
                 const tName =
                   currentChild.teacherName ||
@@ -14843,7 +14814,7 @@ function ParentPortal({
                           className={`q-status ${parentActionStatuses["archive"].type}`}
                         >
                           {parentActionStatuses["archive"].type ===
-                          "success" ? (
+                            "success" ? (
                             <CheckCircle size={16} />
                           ) : parentActionStatuses["archive"].type ===
                             "error" ? (
@@ -14893,7 +14864,7 @@ function ParentPortal({
                           className={`q-status ${parentActionStatuses["takhteet"].type}`}
                         >
                           {parentActionStatuses["takhteet"].type ===
-                          "success" ? (
+                            "success" ? (
                             <CheckCircle size={16} />
                           ) : parentActionStatuses["takhteet"].type ===
                             "error" ? (
@@ -15279,7 +15250,7 @@ function ParentPortal({
                         } catch {
                           try {
                             window.open(fp, "_blank");
-                          } catch {}
+                          } catch { }
                         }
                       }
                       setDownloadPopup(null);
@@ -15487,14 +15458,14 @@ function ParentPortal({
 
                 const assignedName = normalizeText(
                   studentProfile?.teacherName ||
-                    studentProfile?.teacher_name ||
-                    hifzDetails?.muhaffiz_name ||
-                    "",
+                  studentProfile?.teacher_name ||
+                  hifzDetails?.muhaffiz_name ||
+                  "",
                 );
                 const studentMuhaffizId = String(
                   studentProfile?.muhaffiz_id ||
-                    studentProfile?.teacher_id ||
-                    "",
+                  studentProfile?.teacher_id ||
+                  "",
                 ).trim();
                 const studentOrigId = String(
                   studentProfile?.original_teacher_id || "",
@@ -15562,7 +15533,7 @@ function ParentPortal({
                       ((t.id && t.id === assignedTeacher.id) ||
                         (t.user_id && t.user_id === assignedTeacher.user_id) ||
                         normalizeText(t.full_name) ===
-                          normalizeText(assignedTeacher.full_name))
+                        normalizeText(assignedTeacher.full_name))
                     ) {
                       return false;
                     }
@@ -15736,7 +15707,7 @@ function ParentPortal({
                             (t.id && p.id === t.id) ||
                             (t.full_name &&
                               normalizeText(p.full_name) ===
-                                normalizeText(t.full_name)),
+                              normalizeText(t.full_name)),
                         );
                         const rawWa =
                           t.whatsapp_number ||
@@ -15756,24 +15727,24 @@ function ParentPortal({
                           "";
                         const photo = cleanPhotoUrl(
                           t.photo_url ||
-                            t.photoUrl ||
-                            t.avatar_url ||
-                            matchedProfile?.photo_url ||
-                            matchedProfile?.photoUrl ||
-                            matchedProfile?.avatar_url ||
-                            (typeof localStorage !== "undefined" &&
+                          t.photoUrl ||
+                          t.avatar_url ||
+                          matchedProfile?.photo_url ||
+                          matchedProfile?.photoUrl ||
+                          matchedProfile?.avatar_url ||
+                          (typeof localStorage !== "undefined" &&
                             (t.user_id ||
                               t.id ||
                               matchedProfile?.id ||
                               matchedProfile?.user_id)
-                              ? localStorage.getItem(
-                                  `mauze_teacher_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
-                                ) ||
-                                localStorage.getItem(
-                                  `mauze_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
-                                )
-                              : "") ||
-                            "",
+                            ? localStorage.getItem(
+                              `mauze_teacher_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
+                            ) ||
+                            localStorage.getItem(
+                              `mauze_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
+                            )
+                            : "") ||
+                          "",
                         );
                         const tagText = getTeacherTag(t);
                         const female = isFemaleTeacher(t);
@@ -15889,7 +15860,7 @@ function ParentPortal({
                               (t.id && p.id === t.id) ||
                               (t.full_name &&
                                 normalizeText(p.full_name) ===
-                                  normalizeText(t.full_name)),
+                                normalizeText(t.full_name)),
                           );
                           const rawWa =
                             t.whatsapp_number ||
@@ -15909,25 +15880,25 @@ function ParentPortal({
                             "";
                           const photo = cleanPhotoUrl(
                             t.photo_url ||
-                              t.photoUrl ||
-                              t.avatar_url ||
-                              t.photo ||
-                              matchedProfile?.photo_url ||
-                              matchedProfile?.photoUrl ||
-                              matchedProfile?.avatar_url ||
-                              (typeof localStorage !== "undefined" &&
+                            t.photoUrl ||
+                            t.avatar_url ||
+                            t.photo ||
+                            matchedProfile?.photo_url ||
+                            matchedProfile?.photoUrl ||
+                            matchedProfile?.avatar_url ||
+                            (typeof localStorage !== "undefined" &&
                               (t.user_id ||
                                 t.id ||
                                 matchedProfile?.id ||
                                 matchedProfile?.user_id)
-                                ? localStorage.getItem(
-                                    `mauze_teacher_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
-                                  ) ||
-                                  localStorage.getItem(
-                                    `mauze_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
-                                  )
-                                : "") ||
-                              "",
+                              ? localStorage.getItem(
+                                `mauze_teacher_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
+                              ) ||
+                              localStorage.getItem(
+                                `mauze_photo_${t.user_id || t.id || matchedProfile?.id || matchedProfile?.user_id}`,
+                              )
+                              : "") ||
+                            "",
                           );
                           return (
                             <article
@@ -16143,19 +16114,19 @@ function ParentPortal({
               </div>
               {notifications.filter((n) => !dismissedNotifs.includes(n.id))
                 .length > 0 && (
-                <button
-                  className="clear-history-btn"
-                  onClick={() =>
-                    onClearAllNotifs(
-                      notifications
-                        .filter((n) => !dismissedNotifs.includes(n.id))
-                        .map((n) => n.id),
-                    )
-                  }
-                >
-                  <Trash2 size={16} /> Clear All
-                </button>
-              )}
+                  <button
+                    className="clear-history-btn"
+                    onClick={() =>
+                      onClearAllNotifs(
+                        notifications
+                          .filter((n) => !dismissedNotifs.includes(n.id))
+                          .map((n) => n.id),
+                      )
+                    }
+                  >
+                    <Trash2 size={16} /> Clear All
+                  </button>
+                )}
             </div>
 
             {notifications.filter((n) => !dismissedNotifs.includes(n.id))
@@ -16229,8 +16200,8 @@ function ParentPortal({
                               n.url ||
                               ((n.title &&
                                 n.title.toLowerCase().includes("tahfeez")) ||
-                              (n.body &&
-                                n.body.toLowerCase().includes("joined"))
+                                (n.body &&
+                                  n.body.toLowerCase().includes("joined"))
                                 ? "Online Tahfeez"
                                 : "");
                             if (!rawRedirect) return null;
@@ -16251,7 +16222,7 @@ function ParentPortal({
                                           .split("redirectPage=")[1]
                                           .split("&")[0],
                                       );
-                                    } catch (_) {}
+                                    } catch (_) { }
                                   }
                                   targetPage = targetPage
                                     .replace(/^\/+/, "")
@@ -16271,8 +16242,8 @@ function ParentPortal({
                                     onSelectChild &&
                                       onSelectChild(
                                         n.student_id ||
-                                          n.studentId ||
-                                          n.data?.student_id,
+                                        n.studentId ||
+                                        n.data?.student_id,
                                       );
                                   }
                                   setActivePage(
@@ -16486,10 +16457,10 @@ function ParentPortal({
                       selectedNotification.title
                         .toLowerCase()
                         .includes("tahfeez")) ||
-                    (selectedNotification.body &&
-                      selectedNotification.body
-                        .toLowerCase()
-                        .includes("joined"))
+                      (selectedNotification.body &&
+                        selectedNotification.body
+                          .toLowerCase()
+                          .includes("joined"))
                       ? "Online Tahfeez"
                       : "");
                   if (!rawRedirect) return null;
@@ -16505,7 +16476,7 @@ function ParentPortal({
                                 .split("redirectPage=")[1]
                                 .split("&")[0],
                             );
-                          } catch (_) {}
+                          } catch (_) { }
                         }
                         targetPage = targetPage.replace(/^\/+/, "").trim();
                         if (targetPage.startsWith("Jadwal")) {
@@ -16523,8 +16494,8 @@ function ParentPortal({
                           onSelectChild &&
                             onSelectChild(
                               selectedNotification.student_id ||
-                                selectedNotification.studentId ||
-                                selectedNotification.data?.student_id,
+                              selectedNotification.studentId ||
+                              selectedNotification.data?.student_id,
                             );
                         }
                         setActivePage(
@@ -16839,9 +16810,9 @@ function ParentPortal({
                               const scoreTotal =
                                 wr.total_score ??
                                 Number(wr.murajazah || 0) +
-                                  Number(wr.juz_hali || 0) +
-                                  Number(wr.takhteet || 0) +
-                                  Number(wr.jadeed || 0);
+                                Number(wr.juz_hali || 0) +
+                                Number(wr.takhteet || 0) +
+                                Number(wr.jadeed || 0);
                               return (
                                 <div
                                   key={
@@ -17019,130 +16990,130 @@ function ParentPortal({
                                     wr.daeefah ||
                                     wr.attendance_count != null ||
                                     wr.total_jadeed_pages) && (
-                                    <div
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns:
-                                          "repeat(auto-fit, minmax(140px, 1fr))",
-                                        gap: "10px",
-                                        marginBottom: "12px",
-                                        padding: "12px",
-                                        background: "#f5f0e8",
-                                        borderRadius: "8px",
-                                      }}
-                                    >
-                                      {wr.matrookah != null && (
-                                        <InfoField
-                                          label="Matrookah"
-                                          value={wr.matrookah}
-                                        />
-                                      )}
-                                      {wr.daeefah != null && (
-                                        <InfoField
-                                          label="Daeefah"
-                                          value={wr.daeefah}
-                                        />
-                                      )}
-                                      {wr.attendance_count != null && (
-                                        <InfoField
-                                          label="Attendance"
-                                          value={`${wr.attendance_count}/6`}
-                                        />
-                                      )}
-                                      {wr.total_jadeed_pages && (
-                                        <InfoField
-                                          label="Jadeed Pages"
-                                          value={wr.total_jadeed_pages}
-                                        />
-                                      )}
-                                    </div>
-                                  )}
+                                      <div
+                                        style={{
+                                          display: "grid",
+                                          gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(140px, 1fr))",
+                                          gap: "10px",
+                                          marginBottom: "12px",
+                                          padding: "12px",
+                                          background: "#f5f0e8",
+                                          borderRadius: "8px",
+                                        }}
+                                      >
+                                        {wr.matrookah != null && (
+                                          <InfoField
+                                            label="Matrookah"
+                                            value={wr.matrookah}
+                                          />
+                                        )}
+                                        {wr.daeefah != null && (
+                                          <InfoField
+                                            label="Daeefah"
+                                            value={wr.daeefah}
+                                          />
+                                        )}
+                                        {wr.attendance_count != null && (
+                                          <InfoField
+                                            label="Attendance"
+                                            value={`${wr.attendance_count}/6`}
+                                          />
+                                        )}
+                                        {wr.total_jadeed_pages && (
+                                          <InfoField
+                                            label="Jadeed Pages"
+                                            value={wr.total_jadeed_pages}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
 
                                   {/* Wusool Info */}
                                   {(wr.wusool_juz ||
                                     wr.wusool_surah ||
                                     wr.wusool_page) && (
-                                    <div
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns:
-                                          "repeat(auto-fit, minmax(160px, 1fr))",
-                                        gap: "10px",
-                                        marginBottom: "12px",
-                                      }}
-                                    >
-                                      <InfoField
-                                        label="Wusool Juz"
-                                        value={wr.wusool_juz || "-"}
-                                      />
-                                      <InfoField
-                                        label="Wusool Surah"
-                                        value={wr.wusool_surah || "-"}
-                                      />
-                                      <InfoField
-                                        label="Wusool Page"
-                                        value={wr.wusool_page || "-"}
-                                      />
-                                    </div>
-                                  )}
+                                      <div
+                                        style={{
+                                          display: "grid",
+                                          gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(160px, 1fr))",
+                                          gap: "10px",
+                                          marginBottom: "12px",
+                                        }}
+                                      >
+                                        <InfoField
+                                          label="Wusool Juz"
+                                          value={wr.wusool_juz || "-"}
+                                        />
+                                        <InfoField
+                                          label="Wusool Surah"
+                                          value={wr.wusool_surah || "-"}
+                                        />
+                                        <InfoField
+                                          label="Wusool Page"
+                                          value={wr.wusool_page || "-"}
+                                        />
+                                      </div>
+                                    )}
 
                                   {/* Next Week */}
                                   {(wr.next_week_juz ||
                                     wr.next_week_surah ||
                                     wr.next_week_page) && (
-                                    <div
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns:
-                                          "repeat(auto-fit, minmax(160px, 1fr))",
-                                        gap: "10px",
-                                        marginBottom: "12px",
-                                      }}
-                                    >
-                                      <InfoField
-                                        label="Next Juz"
-                                        value={wr.next_week_juz || "-"}
-                                      />
-                                      <InfoField
-                                        label="Next Surah"
-                                        value={wr.next_week_surah || "-"}
-                                      />
-                                      <InfoField
-                                        label="Next Page"
-                                        value={wr.next_week_page || "-"}
-                                      />
-                                    </div>
-                                  )}
+                                      <div
+                                        style={{
+                                          display: "grid",
+                                          gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(160px, 1fr))",
+                                          gap: "10px",
+                                          marginBottom: "12px",
+                                        }}
+                                      >
+                                        <InfoField
+                                          label="Next Juz"
+                                          value={wr.next_week_juz || "-"}
+                                        />
+                                        <InfoField
+                                          label="Next Surah"
+                                          value={wr.next_week_surah || "-"}
+                                        />
+                                        <InfoField
+                                          label="Next Page"
+                                          value={wr.next_week_page || "-"}
+                                        />
+                                      </div>
+                                    )}
 
                                   {/* Target */}
                                   {(wr.istifadah_juz ||
                                     wr.istifadah_surah ||
                                     wr.istifadah_page) && (
-                                    <div
-                                      style={{
-                                        display: "grid",
-                                        gridTemplateColumns:
-                                          "repeat(auto-fit, minmax(160px, 1fr))",
-                                        gap: "10px",
-                                        padding: "10px",
-                                        background: "#f0f4e8",
-                                        borderRadius: "8px",
-                                      }}
-                                    >
-                                      <InfoField
-                                        label="Target Juz"
-                                        value={wr.istifadah_juz || "-"}
-                                      />
-                                      <InfoField
-                                        label="Target Surah"
-                                        value={wr.istifadah_surah || "-"}
-                                      />
-                                      <InfoField
-                                        label="Target Page"
-                                        value={wr.istifadah_page || "-"}
-                                      />
-                                    </div>
-                                  )}
+                                      <div
+                                        style={{
+                                          display: "grid",
+                                          gridTemplateColumns:
+                                            "repeat(auto-fit, minmax(160px, 1fr))",
+                                          gap: "10px",
+                                          padding: "10px",
+                                          background: "#f0f4e8",
+                                          borderRadius: "8px",
+                                        }}
+                                      >
+                                        <InfoField
+                                          label="Target Juz"
+                                          value={wr.istifadah_juz || "-"}
+                                        />
+                                        <InfoField
+                                          label="Target Surah"
+                                          value={wr.istifadah_surah || "-"}
+                                        />
+                                        <InfoField
+                                          label="Target Page"
+                                          value={wr.istifadah_page || "-"}
+                                        />
+                                      </div>
+                                    )}
 
                                   {wr.attendance_note && (
                                     <div
@@ -17361,14 +17332,14 @@ function AdminLeaveManagement({
   };
   const chatPeerStudent = chatModal
     ? students.find(
-        (s) =>
-          (s.allIds && s.allIds.includes(String(chatModal.student_id))) ||
-          String(s.student_id) === String(chatModal.student_id) ||
-          String(s.id) === String(chatModal.student_id) ||
-          String(s.user_id) === String(chatModal.student_id) ||
-          String(s.its) === String(chatModal.student_id) ||
-          String(s.its_number) === String(chatModal.student_id),
-      ) || {}
+      (s) =>
+        (s.allIds && s.allIds.includes(String(chatModal.student_id))) ||
+        String(s.student_id) === String(chatModal.student_id) ||
+        String(s.id) === String(chatModal.student_id) ||
+        String(s.user_id) === String(chatModal.student_id) ||
+        String(s.its) === String(chatModal.student_id) ||
+        String(s.its_number) === String(chatModal.student_id),
+    ) || {}
     : {};
   const chatPeerName =
     chatPeerStudent?.name ||
@@ -17377,9 +17348,9 @@ function AdminLeaveManagement({
     "Student Chat";
   const chatPeerPhoto = cleanPhotoUrl(
     chatPeerStudent?.photoUrl ||
-      chatPeerStudent?.photo_url ||
-      chatPeerStudent?.avatar_url ||
-      "",
+    chatPeerStudent?.photo_url ||
+    chatPeerStudent?.avatar_url ||
+    "",
   );
   const { peerOnline: parentOnline, presenceReady } = useChatPresence(
     chatModal?.id,
@@ -17473,7 +17444,7 @@ function AdminLeaveManagement({
             .from("student_leaves")
             .update({ messages: updatedMessages })
             .eq("id", chatModal.id);
-        } catch (_) {}
+        } catch (_) { }
       }
     } catch (err) {
       console.error("Failed to star message:", err);
@@ -17570,7 +17541,7 @@ function AdminLeaveManagement({
             .from("kibar_child_profiles")
             .select("*");
           if (kp && kp.length > 0) kibarProfiles = kp;
-        } catch (_) {}
+        } catch (_) { }
 
         const kibarIdSet = new Set(
           kibarProfiles
@@ -17681,7 +17652,7 @@ function AdminLeaveManagement({
                       section: "kibar",
                       is_kibar: true,
                     })
-                    .catch(() => {});
+                    .catch(() => { });
                   // Also update the original record in student_leaves to section: 'kibar', is_kibar: true
                   supabase
                     .from("atfal_student_leaves")
@@ -17690,11 +17661,11 @@ function AdminLeaveManagement({
                       is_kibar: true,
                     })
                     .eq("id", l.id)
-                    .catch(() => {});
+                    .catch(() => { });
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) { }
         } else {
           // Atfal Admin: Load strictly Atfal student leaves
           const { data: atfalData, error: atfalError } = await supabase
@@ -17870,7 +17841,7 @@ function AdminLeaveManagement({
           .from("student_leaves")
           .update({ status: newStatus, admin_comment: adminMessage || null })
           .eq("id", id);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const statusLabel = newStatus === "Approved" ? "Approved" : "Rejected";
@@ -17894,6 +17865,7 @@ function AdminLeaveManagement({
           {
             type: "leave",
             redirectPage: "Apply Leave",
+            leaveId: String(id),
             section: targetSection,
             studentId: String(leaveToUpdate?.student_id || student?.student_id || ""),
             student_name: studentName,
@@ -17913,27 +17885,59 @@ function AdminLeaveManagement({
 
     // Also notify the student's teacher (muhaffiz) about the approval/rejection
     try {
-      const teacherIdField =
-        student?.muhaffiz_id ||
-        student?.original_teacher_id ||
-        student?.teacher_id;
-      if (teacherIdField && teacherProfiles?.length > 0) {
-        const teacherMatch = teacherProfiles.find(
-          (t) =>
-            String(t.id) === String(teacherIdField) ||
-            String(t.user_id) === String(teacherIdField) ||
-            normalizeText(t.full_name) === normalizeText(student?.teacherName),
-        );
-        const teacherTarget = teacherMatch?.user_id || teacherMatch?.id;
-        if (teacherTarget) {
-          await broadcastNotification(
-            `Leave ${statusLabel} – ${studentName}`,
-            `${studentName}'s leave request has been ${statusLabel} by the Admin.${adminMessage ? ` Message: ${adminMessage}` : ""}`,
-            "user",
-            teacherTarget,
-            "Leave Management",
+      const targetSection = sectionKibar ? "kibar" : "atfal";
+      let teacherTarget = leaveToUpdate?.teacher_id;
+      if (!teacherTarget) {
+        const teacherIdField =
+          student?.muhaffiz_id ||
+          student?.original_teacher_id ||
+          student?.teacher_id;
+        if (teacherIdField && teacherProfiles?.length > 0) {
+          const teacherMatch = teacherProfiles.find(
+            (t) =>
+              String(t.id) === String(teacherIdField) ||
+              String(t.user_id) === String(teacherIdField) ||
+              (typeof normalizeText === "function" && normalizeText(t.full_name) === normalizeText(student?.teacherName)),
           );
+          teacherTarget = teacherMatch?.user_id || teacherMatch?.id;
         }
+      }
+      if (!teacherTarget && (leaveToUpdate?.student_id || student?.id)) {
+        const sid = String(leaveToUpdate?.student_id || student?.id || "");
+        const childTable = sectionKibar ? "kibar_child_profiles" : "child_profiles";
+        const { data: cRow } = await supabase
+          .from(childTable)
+          .select("teacher_id, original_teacher_id, badal_teacher_id")
+          .eq("student_id", sid)
+          .maybeSingle();
+        const tField = cRow?.teacher_id || cRow?.original_teacher_id || cRow?.badal_teacher_id;
+        if (tField && teacherProfiles?.length > 0) {
+          const tMatch = teacherProfiles.find(
+            (t) =>
+              String(t.id) === String(tField) ||
+              String(t.user_id) === String(tField),
+          );
+          teacherTarget = tMatch?.user_id || tMatch?.id || tField;
+        } else if (tField) {
+          teacherTarget = tField;
+        }
+      }
+      if (teacherTarget) {
+        await broadcastNotification(
+          `Leave ${statusLabel} – ${studentName}`,
+          `${studentName}'s leave request has been ${statusLabel} by the Admin.${adminMessage ? ` Message: ${adminMessage}` : ""}`,
+          sectionKibar ? "kibar-teacher" : "teacher",
+          String(teacherTarget),
+          "Leave Management",
+          {
+            redirectPage: "Leave Management",
+            leaveId: String(id),
+            studentId: String(leaveToUpdate?.student_id || student?.student_id || ""),
+            section: targetSection,
+            status: statusLabel,
+          },
+          targetSection,
+        );
       }
     } catch (tErr) {
       console.warn("Could not notify teacher about leave status:", tErr);
@@ -17985,7 +17989,7 @@ function AdminLeaveManagement({
               .from("student_leaves")
               .update({ messages: updatedMessages })
               .eq("id", chatModal.id);
-          } catch (_) {}
+          } catch (_) { }
         }
       } catch (err) {
         console.error("Failed to update edited admin message:", err);
@@ -18041,7 +18045,7 @@ function AdminLeaveManagement({
             .from("student_leaves")
             .update({ messages: [...existing, newMsg] })
             .eq("id", chatModal.id);
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // Broadcast instant notification to parent for admin's leave message
@@ -18080,12 +18084,25 @@ function AdminLeaveManagement({
           ).catch((e) => console.warn("Admin chat notif error:", e));
         }
 
-        if (chatModal.teacher_id) {
+        let teacherTarget = chatModal.teacher_id;
+        if (!teacherTarget && studentIdStr) {
+          try {
+            const childTable = sectionKibar ? "kibar_child_profiles" : "child_profiles";
+            const { data: cRow } = await supabase
+              .from(childTable)
+              .select("teacher_id, original_teacher_id, badal_teacher_id")
+              .eq("student_id", studentIdStr)
+              .maybeSingle();
+            teacherTarget = cRow?.teacher_id || cRow?.original_teacher_id || cRow?.badal_teacher_id;
+          } catch (_) { }
+        }
+
+        if (teacherTarget) {
           broadcastNotification(
             `📝 Leave Clarification: ${sName}`,
             textToSend.slice(0, 160),
             sectionKibar ? "kibar-teacher" : "teacher",
-            String(chatModal.teacher_id),
+            String(teacherTarget),
             "Leave Management",
             {
               redirectPage: "Leave Management",
@@ -18322,7 +18339,7 @@ function AdminLeaveManagement({
                   <strong>{chatModal.leave_type || "Leave"} Application</strong>{" "}
                   &middot; {chatModal.leave_date || chatModal.from_date}
                   {chatModal.to_date &&
-                  chatModal.to_date !== chatModal.leave_date
+                    chatModal.to_date !== chatModal.leave_date
                     ? ` to ${chatModal.to_date}`
                     : ""}
                 </div>
@@ -18753,9 +18770,9 @@ function AdminLeaveManagement({
                 "Student";
               const studentPhoto = cleanPhotoUrl(
                 student?.photoUrl ||
-                  student?.photo_url ||
-                  student?.avatar_url ||
-                  "",
+                student?.photo_url ||
+                student?.avatar_url ||
+                "",
               );
               const studentIts =
                 student.ITS ||
@@ -18785,12 +18802,12 @@ function AdminLeaveManagement({
                     (normalizeText(t.name) ===
                       normalizeText(student.teacherName) ||
                       normalizeText(t.full_name) ===
-                        normalizeText(student.teacherName))) ||
+                      normalizeText(student.teacherName))) ||
                   (student.teacher_name &&
                     (normalizeText(t.name) ===
                       normalizeText(student.teacher_name) ||
                       normalizeText(t.full_name) ===
-                        normalizeText(student.teacher_name))),
+                      normalizeText(student.teacher_name))),
               );
               const teacherDisplayName =
                 student.teacherName ||
@@ -19560,9 +19577,9 @@ function AdminAttendanceTracking({
       const teacherStudents = students.filter(
         (s) =>
           String(s.muhaffiz_id || s.original_teacher_id || "") ===
-            String(teacher.user_id || "") ||
+          String(teacher.user_id || "") ||
           String(s.muhaffiz_id || s.original_teacher_id || "") ===
-            String(teacher.id || ""),
+          String(teacher.id || ""),
       );
 
       if (teacherStudents.length === 0) return;
@@ -19864,74 +19881,74 @@ function AdminAttendanceTracking({
 
               {expandedTeacherId ===
                 (item.teacher.user_id || item.teacher.id) && (
-                <div className="att-student-list">
-                  {item.students.map((s, si) => {
-                    const isPresent = s.attStatus === "present";
-                    const isAbsent = s.attStatus === "absent";
-                    const isHoliday = s.attStatus === "holiday";
-                    const isUzur = s.attStatus === "uzur";
-                    return (
-                      <div
-                        key={s.student_id || si}
-                        className="att-student-row"
-                        style={{ animationDelay: `${si * 0.03}s` }}
-                      >
+                  <div className="att-student-list">
+                    {item.students.map((s, si) => {
+                      const isPresent = s.attStatus === "present";
+                      const isAbsent = s.attStatus === "absent";
+                      const isHoliday = s.attStatus === "holiday";
+                      const isUzur = s.attStatus === "uzur";
+                      return (
                         <div
-                          className={
-                            "att-student-status " +
-                            (isPresent
-                              ? "present"
-                              : isAbsent
-                                ? "absent"
-                                : isHoliday
-                                  ? "holiday"
-                                  : isUzur
-                                    ? "uzur"
-                                    : "unmarked")
-                          }
+                          key={s.student_id || si}
+                          className="att-student-row"
+                          style={{ animationDelay: `${si * 0.03}s` }}
                         >
-                          {isPresent
-                            ? "P"
-                            : isAbsent
-                              ? "A"
-                              : isHoliday
-                                ? "☾"
-                                : isUzur
-                                  ? "U"
-                                  : "—"}
+                          <div
+                            className={
+                              "att-student-status " +
+                              (isPresent
+                                ? "present"
+                                : isAbsent
+                                  ? "absent"
+                                  : isHoliday
+                                    ? "holiday"
+                                    : isUzur
+                                      ? "uzur"
+                                      : "unmarked")
+                            }
+                          >
+                            {isPresent
+                              ? "P"
+                              : isAbsent
+                                ? "A"
+                                : isHoliday
+                                  ? "☾"
+                                  : isUzur
+                                    ? "U"
+                                    : "—"}
+                          </div>
+                          <span className="att-student-name">
+                            {s.name || s.full_name || `Student #${s.student_id}`}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "0.72rem",
+                              color: isPresent
+                                ? "#16a34a"
+                                : isAbsent
+                                  ? "#dc2626"
+                                  : isHoliday
+                                    ? "#d97706"
+                                    : isUzur
+                                      ? "#854d0e"
+                                      : "#9ca3af",
+                            }}
+                          >
+                            {isPresent
+                              ? "Present"
+                              : isAbsent
+                                ? "Absent"
+                                : isHoliday
+                                  ? "Holiday"
+                                  : isUzur
+                                    ? "Uzur"
+                                    : "Not Marked"}
+                          </span>
                         </div>
-                        <span className="att-student-name">
-                          {s.name || s.full_name || `Student #${s.student_id}`}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: "0.72rem",
-                            color: isPresent
-                              ? "#16a34a"
-                              : isAbsent
-                                ? "#dc2626"
-                                : isHoliday
-                                  ? "#d97706"
-                                  : isUzur
-                                    ? "#854d0e"
-                                    : "#9ca3af",
-                          }}
-                        >
-                          {isPresent
-                            ? "Present"
-                            : isAbsent
-                              ? "Absent"
-                              : isHoliday
-                                ? "Holiday"
-                                : isUzur
-                                  ? "Uzur"
-                                  : "Not Marked"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                )}
             </div>
           ))
         )}
@@ -20002,7 +20019,7 @@ function PremiumEventLeavePage({ onShowAction, user }) {
           data: { redirectPage: "Inbox", timestamp: new Date().toISOString() },
         },
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const { data: waConfig } = await supabase
       .from("whatsapp_config")
@@ -20047,7 +20064,7 @@ function PremiumEventLeavePage({ onShowAction, user }) {
           .invoke("whatsapp-notification", {
             body: { phone, message: waMessage },
           })
-          .catch(() => {});
+          .catch(() => { });
         idx++;
         if (idx < phoneSet.size) await new Promise((r) => setTimeout(r, 600));
       }
@@ -20060,7 +20077,7 @@ function PremiumEventLeavePage({ onShowAction, user }) {
     const eventName = isOther
       ? (customEventName || "Other").trim()
       : events.find((ev) => String(ev.id) === String(selectedEvent))?.name ||
-        "Unknown Event";
+      "Unknown Event";
     if (!selectedEvent || !fromDate || !toDate) {
       if (onShowAction)
         onShowAction(
@@ -20100,7 +20117,7 @@ function PremiumEventLeavePage({ onShowAction, user }) {
     // Mirror to kibar_event_leaves so Kibar portal also tracks the event leave
     try {
       await supabase.from("kibar_event_leaves").insert(eventPayload);
-    } catch (_) {}
+    } catch (_) { }
 
     // --- AUTO-MARK HOLIDAY FOR ALL STUDENTS ACROSS BOTH PORTALS (ATFAL & KIBAR) ---
     try {
@@ -20214,7 +20231,7 @@ function PremiumEventLeavePage({ onShowAction, user }) {
           reason: reason || "",
         },
       );
-    } catch (_) {}
+    } catch (_) { }
     if (onShowAction)
       onShowAction(
         "success",
@@ -20767,7 +20784,7 @@ function AdminPortal({
             email: t.email
           }))
         })
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [adminData, portalRole, students, teacherProfiles]);
 
@@ -20856,6 +20873,150 @@ function AdminPortal({
   const [showAdminParentViewsModal, setShowAdminParentViewsModal] =
     useState(false);
 
+  // Dedicated Student Profile Editing State
+  const [editingStudentProfile, setEditingStudentProfile] = useState(null);
+  const [editProfileData, setEditProfileData] = useState({
+    name: "",
+    arabic_name: "",
+    email: "",
+    its: "",
+    current_hifz: "",
+    juz: "",
+    surat: "",
+    age: "",
+    photo_url: "",
+    gender: "male",
+    group_name: "",
+    whatsapp_number: ""
+  });
+  const [editProfileSaving, setEditProfileSaving] = useState(false);
+  const [uploadingEditProfilePhoto, setUploadingEditProfilePhoto] = useState(false);
+  const editProfilePhotoInputRef = useRef(null);
+
+  // Assignment Hub search & filters
+  const [assignmentSearch, setAssignmentSearch] = useState("");
+  const [assignmentFilterTab, setAssignmentFilterTab] = useState("all");
+  const [assignmentTeacherFilter, setAssignmentTeacherFilter] = useState("all");
+
+  const handleOpenEditProfile = (student) => {
+    if (!student) return;
+    setEditingStudentProfile(student);
+    setEditProfileData({
+      student_id: student.student_id,
+      name: student.name || student.full_name || "",
+      arabic_name: student.arabic_name || "",
+      email: student.parent_email || student.email || "",
+      its: student.its === "..." ? "" : (student.its || ""),
+      current_hifz: student.current_hifz || (student.juz ? `Juz ${student.juz}` : "") || "",
+      juz: student.juz || (student.hifz && student.hifz.juz !== "N-A" ? student.hifz.juz : "") || "",
+      surat: student.surat || (student.hifz && student.hifz.surat !== "Pending" ? student.hifz.surat : "") || "",
+      age: student.age || student.student_age || "",
+      photo_url: student.photoUrl || student.photo_url || student.avatar_url || "",
+      gender: student.gender || "male",
+      group_name: student.groupName === "Ungrouped" ? "" : (student.groupName || ""),
+      whatsapp_number: student.whatsapp_number || ""
+    });
+  };
+
+  const handleEditProfilePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingEditProfilePhoto(true);
+    try {
+      const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0];
+      const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
+      const { data: uploadData, error } = await supabase.storage
+        .from("teacher_photos")
+        .upload(fileName, file, { contentType: file.type || undefined, upsert: true });
+      if (error) throw error;
+      let uploadedUrl = uploadData?.publicUrl || uploadData?.path || "";
+      if (!uploadedUrl || (!String(uploadedUrl).startsWith("http") && !String(uploadedUrl).startsWith("data:"))) {
+        const { data: publicUrlData } = await supabase.storage
+          .from("teacher_photos")
+          .getPublicUrl(uploadedUrl || fileName);
+        uploadedUrl = publicUrlData?.publicUrl || uploadedUrl;
+      }
+      if (uploadedUrl) {
+        setEditProfileData((prev) => ({ ...prev, photo_url: uploadedUrl }));
+        if (editingStudentProfile) {
+          const sId = String(editingStudentProfile.student_id || "").trim();
+          if (sId) {
+            localStorage.setItem(`mauze_student_photo_${sId}`, uploadedUrl);
+            localStorage.setItem(`mauze_photo_${sId}`, uploadedUrl);
+          }
+        }
+        showAction("success", "Photo uploaded successfully!");
+      }
+    } catch (err) {
+      showAction("error", "Photo upload failed: " + err.message);
+    } finally {
+      setUploadingEditProfilePhoto(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleSaveStudentProfile = async (e) => {
+    e.preventDefault();
+    if (!editingStudentProfile) return;
+    if (!editProfileData.name.trim()) {
+      showAction("error", "Student name is required.");
+      return;
+    }
+    setEditProfileSaving(true);
+    try {
+      const targetTable = isKibarAdmin ? "kibar_child_profiles" : "child_profiles";
+      const s = editingStudentProfile;
+      const numericIts = editProfileData.its && !isNaN(editProfileData.its) ? Number(editProfileData.its) : (editProfileData.its || null);
+      const numericAge = editProfileData.age && !isNaN(editProfileData.age) ? Number(editProfileData.age) : (editProfileData.age || null);
+      const numericSid = !isNaN(s.student_id) ? Number(s.student_id) : s.student_id;
+
+      const payload = {
+        student_id: numericSid,
+        name: editProfileData.name.trim(),
+        full_name: editProfileData.name.trim(),
+        arabic_name: editProfileData.arabic_name ? editProfileData.arabic_name.trim() : null,
+        parent_email: editProfileData.email ? editProfileData.email.trim() : null,
+        its: numericIts,
+        age: numericAge,
+        student_age: numericAge,
+        juz: editProfileData.juz ? editProfileData.juz.trim() : null,
+        surat: editProfileData.surat ? editProfileData.surat.trim() : null,
+        current_hifz: editProfileData.current_hifz ? editProfileData.current_hifz.trim() : (editProfileData.juz ? `Juz ${editProfileData.juz}` : null),
+        photo_url: editProfileData.photo_url || s.photoUrl || s.photo_url || null,
+        group_name: editProfileData.group_name ? editProfileData.group_name.trim() : null,
+        whatsapp_number: editProfileData.whatsapp_number ? String(editProfileData.whatsapp_number).trim() : null,
+        gender: editProfileData.gender || "male",
+        is_active: true,
+        section: isKibarAdmin ? "kibar" : "atfal",
+        updated_at: new Date().toISOString()
+      };
+
+      if (s.teacher_id || s.muhaffiz_id) {
+        payload.teacher_id = s.teacher_id || s.muhaffiz_id;
+        payload.teacher_name = s.teacherName || s.teacher_name;
+        payload.muhaffiz_id = s.muhaffiz_id || s.teacher_id;
+        payload.muhaffiz_name = s.muhaffiz_name || s.teacherName;
+        payload.original_teacher_id = s.original_teacher_id || s.teacher_id;
+      }
+      if (s.badal_teacher_id) payload.badal_teacher_id = s.badal_teacher_id;
+      if (s.parent_user_id || s.user_id) {
+        payload.parent_user_id = s.parent_user_id || s.user_id;
+        payload.user_id = s.user_id || s.parent_user_id;
+      }
+
+      const { error } = await supabase.from(targetTable).upsert(payload, { onConflict: "student_id" });
+      if (error) throw error;
+
+      showAction("success", `Profile updated for ${editProfileData.name}!`);
+      setEditingStudentProfile(null);
+      loadPortalData(portalRole, user, null, { silent: true });
+    } catch (err) {
+      showAction("error", "Error updating student: " + err.message);
+    } finally {
+      setEditProfileSaving(false);
+    }
+  };
+
   const studentAssignmentOptions = useMemo(() => {
     const seenKeys = new Set();
     const list = [];
@@ -20890,11 +21051,18 @@ function AdminPortal({
       const key = sid
         ? `id:${sid.toLowerCase()}`
         : `name:${normalizeText(label)}`;
-      const alreadyPresent = list.some(
-        (item) =>
-          String(item.value).toLowerCase() === sid.toLowerCase() ||
-          normalizeText(item.label) === normalizeText(label),
-      );
+      const strippedLabel = stripHonorifics(label);
+      const alreadyPresent = list.some((item) => {
+        const itemVal = String(item.value || "").toLowerCase();
+        const sidVal = sid.toLowerCase();
+        const paSidVal = pa.student_id ? String(pa.student_id).toLowerCase() : "";
+        if (itemVal === sidVal || (paSidVal && itemVal === paSidVal)) return true;
+        const normItem = normalizeText(item.label);
+        const normLabel = normalizeText(label);
+        if (normItem === normLabel) return true;
+        if (strippedLabel && stripHonorifics(item.label) === strippedLabel) return true;
+        return false;
+      });
       if (!seenKeys.has(key) && !alreadyPresent) {
         seenKeys.add(key);
         list.push({
@@ -21001,9 +21169,9 @@ function AdminPortal({
     (teacherProfiles || []).forEach((tp) => {
       const key = normalizeText(
         tp.full_name ||
-          tp.email ||
-          tp.user_id ||
-          tp.id,
+        tp.email ||
+        tp.user_id ||
+        tp.id,
       );
       if (!renderedKeys.has(key)) {
         renderedKeys.add(key);
@@ -21048,6 +21216,48 @@ function AdminPortal({
       });
       return;
     }
+
+    // Block duplicate assignment with same teacher
+    if (data.teacher_id) {
+      const existing = (students || []).find(
+        (s) =>
+          String(s.student_id) === String(data.student_id) ||
+          (s.allIds && s.allIds.includes(String(data.student_id))) ||
+          (s.allCandidateIds && s.allCandidateIds.includes(String(data.student_id)))
+      );
+
+      if (existing) {
+        const curTeacherId = String(existing.muhaffiz_id || existing.teacher_id || "").trim();
+        const reqTeacherId = String(data.teacher_id).trim();
+
+        const teacherRecord = (teacherProfiles || []).find(
+          (tp) =>
+            String(tp.user_id) === reqTeacherId ||
+            String(tp.id) === reqTeacherId ||
+            (tp.email && String(tp.email).toLowerCase() === reqTeacherId.toLowerCase())
+        );
+
+        const curTeacherName = existing.teacherName || existing.teacher_name || "Assigned Teacher";
+        const reqTeacherName = teacherRecord?.full_name || teacherRecord?.name || data.teacher_id;
+
+        const isSameTeacher =
+          (curTeacherId && curTeacherId === reqTeacherId) ||
+          (teacherRecord && (curTeacherId === String(teacherRecord.user_id) || curTeacherId === String(teacherRecord.id))) ||
+          (curTeacherName && reqTeacherName && curTeacherName.trim().toLowerCase() === reqTeacherName.trim().toLowerCase() && curTeacherName !== "Unassigned teacher" && curTeacherName !== "No Teacher");
+
+        if (isSameTeacher) {
+          const alertMsg = `"${existing.name || "Student"}" is already assigned to ${curTeacherName}. Duplicate assignment is not allowed.`;
+          setAssignModal({
+            type: "error",
+            title: "Duplicate Assignment Blocked",
+            message: alertMsg,
+          });
+          if (showAction) showAction("error", alertMsg);
+          return;
+        }
+      }
+    }
+
     setAssigning(true);
     try {
       const result = await onAssignChild(data);
@@ -21173,7 +21383,7 @@ function AdminPortal({
           }
           localStorage.setItem("activeChildPhoto", uploadedUrl);
         }
-      } catch (_) {}
+      } catch (_) { }
       onShowAction("success", "Photo uploaded!");
     } catch (err) {
       onShowAction("error", "Upload failed: " + err.message);
@@ -21190,7 +21400,7 @@ function AdminPortal({
           (s) => String(s.id) === "1" || s.id === 1,
         ) || {};
       setTeacherAdminAccessList(JSON.parse(row.teacher_admin_access || "[]"));
-    } catch {}
+    } catch { }
   }, [jadwalSettings]);
   const [uploadingJadwalLogo, setUploadingJadwalLogo] = useState(false);
   const [jadwalSaving, setJadwalSaving] = useState(false);
@@ -21241,7 +21451,7 @@ function AdminPortal({
       const next = [logEntry, ...prev].slice(0, 200);
       try {
         localStorage.setItem("mauze-wa-log-history", JSON.stringify(next));
-      } catch {}
+      } catch { }
       return next;
     });
     return logEntry;
@@ -21251,7 +21461,7 @@ function AdminPortal({
     setWaPersistentLogs([]);
     try {
       localStorage.removeItem("mauze-wa-log-history");
-    } catch {}
+    } catch { }
   }, []);
 
   // Load persistent WhatsApp logs from localStorage on mount
@@ -21316,7 +21526,7 @@ function AdminPortal({
         type: sess.type || "1-on-1",
         group_name: sess.group_name || null,
       });
-    } catch (_) {}
+    } catch (_) { }
 
     // Delete session from database
     await supabase.from("online_tahfeez_sessions").delete().eq("id", sess.id);
@@ -21330,9 +21540,9 @@ function AdminPortal({
       setTimeout(async () => {
         try {
           await deleteDoc(signalRef);
-        } catch (_) {}
+        } catch (_) { }
       }, 2000);
-    } catch (_) {}
+    } catch (_) { }
 
     if (showAction) showAction("success", "Session ended successfully.");
   };
@@ -21857,7 +22067,7 @@ function AdminPortal({
     if (cached) {
       try {
         setAttendanceRecords(JSON.parse(cached));
-      } catch (_) {}
+      } catch (_) { }
     } else {
       setAttLoading(true);
     }
@@ -21880,7 +22090,7 @@ function AdminPortal({
           setAttendanceRecords(merged);
           try {
             sessionStorage.setItem(cacheKey, JSON.stringify(merged));
-          } catch (_) {}
+          } catch (_) { }
         }
         setAttLoading(false);
       });
@@ -21906,7 +22116,6 @@ function AdminPortal({
 
   const sidebarLinks = [
     "Rank Preview",
-    "Student Registry",
     "Admission",
     "Staff Profiles",
     "Assignments",
@@ -21915,6 +22124,7 @@ function AdminPortal({
     "Teacher Attendance Settings",
     "Notifications",
     "User Issues",
+    "Parents Portal Logs",
     "Leave Management",
     "Teacher Leaves",
     "Event Leave",
@@ -21962,8 +22172,8 @@ function AdminPortal({
 
   const selectedStudent = selectedStudentId
     ? students.find((student) =>
-        student.allIds.includes(String(selectedStudentId)),
-      ) || null
+      student.allIds.includes(String(selectedStudentId)),
+    ) || null
     : null;
 
   const reportSettingsObject = normalizeReportSettings(reportSettings);
@@ -22051,7 +22261,7 @@ function AdminPortal({
             .from("kibar_child_profiles")
             .select("*");
           if (kp && kp.length > 0) kibarProfiles = kp;
-        } catch (_) {}
+        } catch (_) { }
 
         const kibarIdSet = new Set(
           kibarProfiles
@@ -22156,7 +22366,7 @@ function AdminPortal({
                 if (!seenIds.has(String(l.id))) allKibarLeaves.push(l);
               }
             }
-          } catch (_) {}
+          } catch (_) { }
 
           count = allKibarLeaves.filter((l) => isPending(l.status)).length;
         } else {
@@ -22195,9 +22405,9 @@ function AdminPortal({
           const teacherStudents = currentStudents.filter(
             (s) =>
               String(s.muhaffiz_id || s.original_teacher_id || "") ===
-                String(teacher.user_id || "") ||
+              String(teacher.user_id || "") ||
               String(s.muhaffiz_id || s.original_teacher_id || "") ===
-                String(teacher.id || ""),
+              String(teacher.id || ""),
           );
           if (teacherStudents.length === 0) return;
 
@@ -22235,7 +22445,7 @@ function AdminPortal({
       label: "Students",
       value: students.length,
       icon: "Users",
-      navigateTo: "Student Registry",
+      navigateTo: "Assignments",
       pct: 100,
       showTrendBadge: true,
       trendDirection: "up",
@@ -22325,8 +22535,8 @@ function AdminPortal({
           onShowAction(
             "info",
             "Result-live notifications were not sent right now (" +
-              skipped +
-              ").",
+            skipped +
+            ").",
           );
         }
         return { sent: false, skipped };
@@ -22360,7 +22570,7 @@ function AdminPortal({
       onShowAction(
         "error",
         "Failed to send result-live notifications: " +
-          (err.message || "Unknown error"),
+        (err.message || "Unknown error"),
       );
       return { sent: false, error: err };
     }
@@ -23080,7 +23290,7 @@ function AdminPortal({
                 const liveSecs = Math.round(
                   (new Date().getTime() -
                     new Date(liveSeg.started_at).getTime()) /
-                    1000,
+                  1000,
                 );
                 displayDuration += liveSecs > 0 ? liveSecs : 0;
               }
@@ -23662,13 +23872,13 @@ function AdminPortal({
                 (a.portal_role === "teacher" ||
                   a.portal_role === "kibar-teacher") &&
                 (a.email || "").toLowerCase() ===
-                  (user?.email || "").toLowerCase(),
+                (user?.email || "").toLowerCase(),
             );
             const hasTeacherProfile = (teacherProfiles || []).some(
               (p) =>
                 p.user_id === user?.id ||
                 (p.email || "").toLowerCase() ===
-                  (user?.email || "").toLowerCase(),
+                (user?.email || "").toLowerCase(),
             );
             const available = [...metaRoles];
             if (hasTeacherPortalAccess || hasTeacherProfile) {
@@ -23793,7 +24003,6 @@ function AdminPortal({
             <QuickSearch
               pages={[
                 { label: "Main Overview", value: "Overview" },
-                { label: "Student Registry", value: "Student Registry" },
                 { label: "Staff Profiles", value: "Staff Profiles" },
                 { label: "Student Assignments", value: "Assignments" },
                 { label: "Portal Access", value: "Portal Access" },
@@ -24027,498 +24236,14 @@ function AdminPortal({
           {activePage === "Rank Preview" ? (
             <RankPreview students={students} />
           ) : null}
-          {activePage === "Student Registry" && (
-            <div className="admin-section fade-in">
-              <div className="section-header">
-                <h2 className="premium-title">Student Registry</h2>
-                <p className="subtitle">
-                  Add and manage students in the system
-                </p>
-              </div>
-
-              <div
-                className="assignment-form-complex premium-card card-appear"
-                style={{
-                  padding: "24px",
-                  border: "1px solid var(--glass-border)",
-                  borderRadius: "28px",
-                  background: "var(--premium-white)",
-                }}
-              >
-                <div
-                  className="form-section-heading"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    marginBottom: "16px",
-                    paddingBottom: "12px",
-                    borderBottom: "1px solid var(--glass-border)",
-                  }}
-                >
-                  <GraduationCap
-                    size={20}
-                    style={{ color: "var(--primary-gold)" }}
-                  />
-                  <h3
-                    style={{
-                      margin: 0,
-                      fontSize: "1rem",
-                      color: "var(--deep-brown)",
-                    }}
-                  >
-                    {editingRegistryStudent
-                      ? `Edit Student: ${editingRegistryStudent.name}`
-                      : "Add New Student"}
-                  </h3>
-                  {editingRegistryStudent && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingRegistryStudent(null);
-                        if (registryFormRef.current)
-                          registryFormRef.current.reset();
-                      }}
-                      style={{
-                        marginLeft: "auto",
-                        padding: "4px 10px",
-                        borderRadius: "8px",
-                        border: "1px solid var(--glass-border)",
-                        background: "var(--premium-white)",
-                        cursor: "pointer",
-                        fontSize: "0.82rem",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      ✕ Cancel Edit
-                    </button>
-                  )}
-                </div>
-                <form
-                  ref={registryFormRef}
-                  key={
-                    editingRegistryStudent
-                      ? `edit-${editingRegistryStudent.student_id}`
-                      : "new-student"
-                  }
-                  className="stack-form"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const formData = new FormData(e.target);
-                    const full_name = formData.get("full_name");
-
-                    if (!full_name) return;
-
-                    const itsVal = formData.get("its");
-                    const numericIts =
-                      itsVal && !isNaN(itsVal) ? Number(itsVal) : itsVal;
-
-                    const targetTable = isKibarAdmin
-                      ? "kibar_child_profiles"
-                      : "child_profiles";
-                    const sId = editingRegistryStudent
-                      ? editingRegistryStudent.student_id
-                      : (formData.get("its") || `std_${Date.now()}`);
-                    const numericSId = !isNaN(sId) ? Number(sId) : sId;
-
-                    const payload = {
-                      student_id: numericSId,
-                      full_name,
-                      name: full_name,
-                      arabic_name: formData.get("arabic_name") || null,
-                      parent_email: formData.get("parent_email") || null,
-                      whatsapp_number: formData.get("whatsapp_number")
-                        ? String(formData.get("whatsapp_number")).trim()
-                        : null,
-                      juz: formData.get("juz") || null,
-                      surat: formData.get("surat") || null,
-                      photo_url: formData.get("photo_url") || null,
-                      group_name: formData.get("group_name") || null,
-                      its: numericIts || null,
-                      gender: formData.get("gender") || "male",
-                      is_active: true,
-                      section: isKibarAdmin ? "kibar" : "atfal",
-                    };
-
-                    if (editingRegistryStudent) {
-                      if (editingRegistryStudent.teacher_id) {
-                        payload.teacher_id =
-                          editingRegistryStudent.teacher_id;
-                        payload.teacher_name =
-                          editingRegistryStudent.teacherName ||
-                          editingRegistryStudent.teacher_name;
-                        payload.muhaffiz_id =
-                          editingRegistryStudent.muhaffiz_id ||
-                          editingRegistryStudent.teacher_id;
-                        payload.muhaffiz_name =
-                          editingRegistryStudent.muhaffiz_name ||
-                          editingRegistryStudent.teacherName;
-                        payload.original_teacher_id =
-                          editingRegistryStudent.original_teacher_id ||
-                          editingRegistryStudent.teacher_id;
-                      }
-                      if (editingRegistryStudent.parent_user_id) {
-                        payload.parent_user_id =
-                          editingRegistryStudent.parent_user_id;
-                      }
-                      if (editingRegistryStudent.user_id) {
-                        payload.user_id = editingRegistryStudent.user_id;
-                      }
-                    }
-
-                    const { error } = await supabase
-                      .from(targetTable)
-                      .upsert(payload, { onConflict: "student_id" });
-
-                    if (error) {
-                      showAction(
-                        "error",
-                        (editingRegistryStudent
-                          ? "Error updating student: "
-                          : "Error adding student: ") + error.message,
-                      );
-                    } else {
-                      showAction(
-                        "success",
-                        editingRegistryStudent
-                          ? "Student details updated successfully!"
-                          : "Student added successfully!",
-                      );
-                      setEditingRegistryStudent(null);
-                      e.target.reset();
-                      loadPortalData(portalRole, user, null, { silent: true });
-                    }
-                  }}
-                >
-                  <label>
-                    <span>Full Name (English)</span>
-                    <input
-                      name="full_name"
-                      type="text"
-                      placeholder="Enter name..."
-                      defaultValue={
-                        editingRegistryStudent?.name ||
-                        editingRegistryStudent?.full_name ||
-                        ""
-                      }
-                      required
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Arabic Name (اسم الطالب)</span>
-                    <input
-                      name="arabic_name"
-                      type="text"
-                      placeholder="Arabic Name"
-                      defaultValue={editingRegistryStudent?.arabic_name || ""}
-                      className="premium-input arabic-kanz"
-                      style={{ fontSize: "1.2rem" }}
-                    />
-                  </label>
-                  <label>
-                    <span>Parent Auth Email</span>
-                    <input
-                      name="parent_email"
-                      type="email"
-                      placeholder="parent@example.com"
-                      defaultValue={editingRegistryStudent?.parent_email || ""}
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>WhatsApp Number (Parents)</span>
-                    <input
-                      name="whatsapp_number"
-                      type="text"
-                      placeholder="e.g. 923001234567"
-                      defaultValue={
-                        editingRegistryStudent?.whatsapp_number || ""
-                      }
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Photo URL</span>
-                    <div
-                      style={{ display: "flex", gap: 8, alignItems: "center" }}
-                    >
-                      <input
-                        name="photo_url"
-                        type="text"
-                        placeholder="https://..."
-                        defaultValue={
-                          editingRegistryStudent?.photoUrl ||
-                          editingRegistryStudent?.photo_url ||
-                          ""
-                        }
-                        className="premium-input"
-                        style={{ flex: 1 }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => studentPhotoInputRef.current?.click()}
-                        style={{
-                          padding: "7px 14px",
-                          borderRadius: "10px",
-                          border: "1px solid var(--glass-border)",
-                          background: "var(--premium-white)",
-                          cursor: "pointer",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          color: "var(--deep-brown)",
-                          fontFamily: "Inter, sans-serif",
-                          whiteSpace: "nowrap",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        {uploadingStudentRegistryPhoto ? "⏳" : "📷"} Upload
-                      </button>
-                    </div>
-                    <input
-                      ref={studentPhotoInputRef}
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={handleStudentRegistryPhotoUpload}
-                    />
-                  </label>
-                  <label>
-                    <span>ITS Number</span>
-                    <input
-                      name="its"
-                      type="text"
-                      placeholder="ITS"
-                      defaultValue={
-                        editingRegistryStudent?.its === "..."
-                          ? ""
-                          : editingRegistryStudent?.its || ""
-                      }
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Juz</span>
-                    <input
-                      name="juz"
-                      type="text"
-                      placeholder="e.g. 30"
-                      defaultValue={editingRegistryStudent?.juz || ""}
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Surat / Ayat</span>
-                    <input
-                      name="surat"
-                      type="text"
-                      placeholder="e.g. Al-Naba"
-                      defaultValue={editingRegistryStudent?.surat || ""}
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Group / Class</span>
-                    <input
-                      name="group_name"
-                      type="text"
-                      placeholder="e.g. Group A"
-                      defaultValue={
-                        editingRegistryStudent?.groupName === "Ungrouped"
-                          ? ""
-                          : editingRegistryStudent?.groupName || ""
-                      }
-                      className="premium-input"
-                    />
-                  </label>
-                  <label>
-                    <span>Gender</span>
-                    <select
-                      name="gender"
-                      className="premium-input"
-                      defaultValue={
-                        String(
-                          editingRegistryStudent?.gender || "male",
-                        ).toLowerCase() === "female"
-                          ? "female"
-                          : "male"
-                      }
-                    >
-                      <option value="male">👦 Boy</option>
-                      <option value="female">👧 Girl</option>
-                    </select>
-                  </label>
-                  <button
-                    type="submit"
-                    className="action-button"
-                    style={{
-                      background:
-                        "linear-gradient(135deg, var(--primary-gold), #a07d3a)",
-                      width: "100%",
-                      padding: "14px",
-                      fontSize: "1rem",
-                    }}
-                  >
-                    {editingRegistryStudent ? (
-                      <>
-                        <CheckCircle2 size={18} /> Update Student Details
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus size={18} /> Add Student to Database
-                      </>
-                    )}
-                  </button>
-                </form>
-              </div>
-
-              <div
-                className="assigned-list card-appear"
-                style={{ marginTop: "30px" }}
-              >
-                <div
-                  className="form-section-heading"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    marginBottom: "16px",
-                  }}
-                >
-                  <Users size={20} style={{ color: "var(--primary-gold)" }} />
-                  <h3 className="premium-subtitle" style={{ margin: 0 }}>
-                    Current Students
-                  </h3>
-                  <span
-                    style={{
-                      background: "var(--light-gold)",
-                      color: "var(--primary-gold)",
-                      padding: "2px 10px",
-                      borderRadius: "20px",
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      marginLeft: "4px",
-                    }}
-                  >
-                    {students.length}
-                  </span>
-                </div>
-                <div className="assigned-grid">
-                  {students.map((s, idx) => (
-                    <div
-                      key={s.student_id}
-                      className="assigned-child-card"
-                      style={{ animationDelay: `${idx * 0.06}s` }}
-                    >
-                      <div className="child-card-main">
-                        <StudentAvatar student={s} size="small" />
-                        <div className="child-card-info">
-                          <strong>{s.name}</strong>
-                          {s.arabic_name && (
-                            <span className="child-card-arabic">
-                              {s.arabic_name}
-                            </span>
-                          )}
-                          <p className="child-card-group">
-                            {s.groupName || "No Group"}
-                          </p>
-                          {s.whatsapp_number && (
-                            <p
-                              style={{
-                                fontSize: "0.78rem",
-                                color: "var(--text-muted)",
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "4px",
-                                marginTop: "4px",
-                              }}
-                            >
-                              <MessageCircle
-                                size={11}
-                                style={{ color: "#25D366" }}
-                              />{" "}
-                              {s.whatsapp_number}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "10px",
-                          marginTop: "4px",
-                        }}
-                      >
-                        <button
-                          type="button"
-                          className="btn-text-only"
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "5px",
-                            fontSize: "0.85rem",
-                            color: "var(--primary-gold)",
-                            background: "none",
-                            border: "none",
-                            cursor: "pointer",
-                            fontWeight: 600,
-                          }}
-                          onClick={() => {
-                            setEditingRegistryStudent(s);
-                            window.scrollTo({ top: 120, behavior: "smooth" });
-                          }}
-                          title="Edit student details"
-                        >
-                          <Pencil size={14} /> Edit
-                        </button>
-                        <button
-                          className={`gender-toggle-btn${String(s.gender || "male").toLowerCase() === "female" ? " girl" : " boy"}`}
-                          onClick={() =>
-                            handleToggleStudentGender(s.student_id, s.gender)
-                          }
-                          title={
-                            String(s.gender || "male").toLowerCase() ===
-                            "female"
-                              ? "Marked as Girl — click to switch to Boy"
-                              : "Click to mark as Girl (enables Uzur button)"
-                          }
-                        >
-                          {String(s.gender || "male").toLowerCase() === "female"
-                            ? "👧 Girl"
-                            : "👦 Boy"}
-                        </button>
-                        <button
-                          className="btn-text-only red"
-                          onClick={() =>
-                            onDeleteRecord(
-                              isKibarAdmin
-                                ? "kibar_child_profiles"
-                                : "child_profiles",
-                              "student_id",
-                            )(s.student_id)
-                          }
-                        >
-                          <Trash2 size={14} /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {students.length === 0 && (
-                  <div className="empty-state" style={{ padding: "40px 20px" }}>
-                    <Users size={48} style={{ opacity: 0.15 }} />
-                    <p>
-                      No students registered yet. Use the form above to add
-                      students.
-                    </p>
-                  </div>
-                )}
-              </div>
+          {activePage === "Student Registry" ? (
+            <div style={{ padding: "40px", textAlign: "center" }}>
+              {(() => {
+                setTimeout(() => setActivePage("Assignments"), 0);
+                return <div className="empty-state">Redirecting to Student Assignments...</div>;
+              })()}
             </div>
-          )}
+          ) : null}
 
           {activePage === "Overview" && (
             <>
@@ -24836,7 +24561,7 @@ function AdminPortal({
                     (portalAccessList || []).forEach((p) => {
                       const isTarget = isKibarAdmin
                         ? p.portal_role === "kibar-teacher" ||
-                          p.portal_role === "teacher"
+                        p.portal_role === "teacher"
                         : p.portal_role === "teacher";
                       if (isTarget) {
                         const key = normalizeText(
@@ -24882,7 +24607,7 @@ function AdminPortal({
                         (a) =>
                           a.user_id === teacher.user_id ||
                           normalizeText(a.full_name) ===
-                            normalizeText(teacher.full_name),
+                          normalizeText(teacher.full_name),
                       );
                       const teacherEmail =
                         teacher.email || portalMatch?.email || "";
@@ -24990,9 +24715,9 @@ function AdminPortal({
                               if (!canToggle) return;
                               const list = isOn
                                 ? teacherAdminAccessList.filter(
-                                    (e) =>
-                                      e !== teacherEmail && e !== teacherUserId,
-                                  )
+                                  (e) =>
+                                    e !== teacherEmail && e !== teacherUserId,
+                                )
                                 : [...teacherAdminAccessList, accessKey];
                               setTeacherAdminAccessList(list);
                               setTeacherAccessDirty(true);
@@ -25222,7 +24947,7 @@ function AdminPortal({
                               border: "none",
                               cursor:
                                 isGeneratingReports ||
-                                downloadingStudentId === opt.value
+                                  downloadingStudentId === opt.value
                                   ? "not-allowed"
                                   : "pointer",
                               padding: "2px",
@@ -25235,7 +24960,7 @@ function AdminPortal({
                                   : "var(--primary-gold)",
                               opacity:
                                 isGeneratingReports &&
-                                downloadingStudentId !== opt.value
+                                  downloadingStudentId !== opt.value
                                   ? 0.4
                                   : 1,
                             }}
@@ -25702,9 +25427,9 @@ function AdminPortal({
                                 const scoreTotal =
                                   wr.total_score ??
                                   Number(wr.murajazah || 0) +
-                                    Number(wr.juz_hali || 0) +
-                                    Number(wr.takhteet || 0) +
-                                    Number(wr.jadeed || 0);
+                                  Number(wr.juz_hali || 0) +
+                                  Number(wr.takhteet || 0) +
+                                  Number(wr.jadeed || 0);
                                 return (
                                   <div
                                     key={
@@ -25877,127 +25602,127 @@ function AdminPortal({
                                       wr.daeefah ||
                                       wr.attendance_count != null ||
                                       wr.total_jadeed_pages) && (
-                                      <div
-                                        style={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fit, minmax(140px, 1fr))",
-                                          gap: "10px",
-                                          marginBottom: "12px",
-                                          padding: "12px",
-                                          background: "#f5f0e8",
-                                          borderRadius: "8px",
-                                        }}
-                                      >
-                                        {wr.matrookah != null && (
-                                          <InfoField
-                                            label="Matrookah"
-                                            value={wr.matrookah}
-                                          />
-                                        )}
-                                        {wr.daeefah != null && (
-                                          <InfoField
-                                            label="Daeefah"
-                                            value={wr.daeefah}
-                                          />
-                                        )}
-                                        {wr.attendance_count != null && (
-                                          <InfoField
-                                            label="Attendance"
-                                            value={`${wr.attendance_count}/6`}
-                                          />
-                                        )}
-                                        {wr.total_jadeed_pages && (
-                                          <InfoField
-                                            label="Jadeed Pages"
-                                            value={wr.total_jadeed_pages}
-                                          />
-                                        )}
-                                      </div>
-                                    )}
+                                        <div
+                                          style={{
+                                            display: "grid",
+                                            gridTemplateColumns:
+                                              "repeat(auto-fit, minmax(140px, 1fr))",
+                                            gap: "10px",
+                                            marginBottom: "12px",
+                                            padding: "12px",
+                                            background: "#f5f0e8",
+                                            borderRadius: "8px",
+                                          }}
+                                        >
+                                          {wr.matrookah != null && (
+                                            <InfoField
+                                              label="Matrookah"
+                                              value={wr.matrookah}
+                                            />
+                                          )}
+                                          {wr.daeefah != null && (
+                                            <InfoField
+                                              label="Daeefah"
+                                              value={wr.daeefah}
+                                            />
+                                          )}
+                                          {wr.attendance_count != null && (
+                                            <InfoField
+                                              label="Attendance"
+                                              value={`${wr.attendance_count}/6`}
+                                            />
+                                          )}
+                                          {wr.total_jadeed_pages && (
+                                            <InfoField
+                                              label="Jadeed Pages"
+                                              value={wr.total_jadeed_pages}
+                                            />
+                                          )}
+                                        </div>
+                                      )}
 
                                     {(wr.wusool_juz ||
                                       wr.wusool_surah ||
                                       wr.wusool_page) && (
-                                      <div
-                                        style={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fit, minmax(160px, 1fr))",
-                                          gap: "10px",
-                                          marginBottom: "12px",
-                                        }}
-                                      >
-                                        <InfoField
-                                          label="Wusool Juz"
-                                          value={wr.wusool_juz || "-"}
-                                        />
-                                        <InfoField
-                                          label="Wusool Surah"
-                                          value={wr.wusool_surah || "-"}
-                                        />
-                                        <InfoField
-                                          label="Wusool Page"
-                                          value={wr.wusool_page || "-"}
-                                        />
-                                      </div>
-                                    )}
+                                        <div
+                                          style={{
+                                            display: "grid",
+                                            gridTemplateColumns:
+                                              "repeat(auto-fit, minmax(160px, 1fr))",
+                                            gap: "10px",
+                                            marginBottom: "12px",
+                                          }}
+                                        >
+                                          <InfoField
+                                            label="Wusool Juz"
+                                            value={wr.wusool_juz || "-"}
+                                          />
+                                          <InfoField
+                                            label="Wusool Surah"
+                                            value={wr.wusool_surah || "-"}
+                                          />
+                                          <InfoField
+                                            label="Wusool Page"
+                                            value={wr.wusool_page || "-"}
+                                          />
+                                        </div>
+                                      )}
 
                                     {(wr.next_week_juz ||
                                       wr.next_week_surah ||
                                       wr.next_week_page) && (
-                                      <div
-                                        style={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fit, minmax(160px, 1fr))",
-                                          gap: "10px",
-                                          marginBottom: "12px",
-                                        }}
-                                      >
-                                        <InfoField
-                                          label="Next Juz"
-                                          value={wr.next_week_juz || "-"}
-                                        />
-                                        <InfoField
-                                          label="Next Surah"
-                                          value={wr.next_week_surah || "-"}
-                                        />
-                                        <InfoField
-                                          label="Next Page"
-                                          value={wr.next_week_page || "-"}
-                                        />
-                                      </div>
-                                    )}
+                                        <div
+                                          style={{
+                                            display: "grid",
+                                            gridTemplateColumns:
+                                              "repeat(auto-fit, minmax(160px, 1fr))",
+                                            gap: "10px",
+                                            marginBottom: "12px",
+                                          }}
+                                        >
+                                          <InfoField
+                                            label="Next Juz"
+                                            value={wr.next_week_juz || "-"}
+                                          />
+                                          <InfoField
+                                            label="Next Surah"
+                                            value={wr.next_week_surah || "-"}
+                                          />
+                                          <InfoField
+                                            label="Next Page"
+                                            value={wr.next_week_page || "-"}
+                                          />
+                                        </div>
+                                      )}
 
                                     {(wr.istifadah_juz ||
                                       wr.istifadah_surah ||
                                       wr.istifadah_page) && (
-                                      <div
-                                        style={{
-                                          display: "grid",
-                                          gridTemplateColumns:
-                                            "repeat(auto-fit, minmax(160px, 1fr))",
-                                          gap: "10px",
-                                          padding: "10px",
-                                          background: "#f0f4e8",
-                                          borderRadius: "8px",
-                                        }}
-                                      >
-                                        <InfoField
-                                          label="Target Juz"
-                                          value={wr.istifadah_juz || "-"}
-                                        />
-                                        <InfoField
-                                          label="Target Surah"
-                                          value={wr.istifadah_surah || "-"}
-                                        />
-                                        <InfoField
-                                          label="Target Page"
-                                          value={wr.istifadah_page || "-"}
-                                        />
-                                      </div>
-                                    )}
+                                        <div
+                                          style={{
+                                            display: "grid",
+                                            gridTemplateColumns:
+                                              "repeat(auto-fit, minmax(160px, 1fr))",
+                                            gap: "10px",
+                                            padding: "10px",
+                                            background: "#f0f4e8",
+                                            borderRadius: "8px",
+                                          }}
+                                        >
+                                          <InfoField
+                                            label="Target Juz"
+                                            value={wr.istifadah_juz || "-"}
+                                          />
+                                          <InfoField
+                                            label="Target Surah"
+                                            value={wr.istifadah_surah || "-"}
+                                          />
+                                          <InfoField
+                                            label="Target Page"
+                                            value={wr.istifadah_page || "-"}
+                                          />
+                                        </div>
+                                      )}
 
                                     {wr.attendance_note && (
                                       <div
@@ -27110,16 +26835,16 @@ function AdminPortal({
 
                           const timeStr = viewTime
                             ? viewTime.toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
                             : "";
                           const dayStr = viewTime
                             ? viewTime.toLocaleDateString([], {
-                                weekday: "short",
-                                month: "short",
-                                day: "numeric",
-                              })
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })
                             : "";
                           const dateTimeDisplay = viewTime
                             ? `${dayStr} ${timeStr}`
@@ -27406,20 +27131,20 @@ function AdminPortal({
                     </label>
                     {adminForms.customNotification.target_audience ===
                       "user" && (
-                      <label>
-                        <span>Recipient Email</span>
-                        <input
-                          type="email"
-                          name="target_uuid"
-                          value={
-                            adminForms.customNotification.target_uuid || ""
-                          }
-                          onChange={onAdminFormChange("customNotification")}
-                          placeholder="user@example.com"
-                          required
-                        />
-                      </label>
-                    )}
+                        <label>
+                          <span>Recipient Email</span>
+                          <input
+                            type="email"
+                            name="target_uuid"
+                            value={
+                              adminForms.customNotification.target_uuid || ""
+                            }
+                            onChange={onAdminFormChange("customNotification")}
+                            placeholder="user@example.com"
+                            required
+                          />
+                        </label>
+                      )}
                   </div>
                   <label>
                     <span>Alert Title</span>
@@ -27551,7 +27276,7 @@ function AdminPortal({
                         justifyContent: "space-between",
                         marginBottom:
                           adminForms.customNotification.schedule_enabled ===
-                          "true"
+                            "true"
                             ? "16px"
                             : "0",
                       }}
@@ -27579,12 +27304,12 @@ function AdminPortal({
                             borderRadius: "10px",
                             background:
                               adminForms.customNotification.schedule_enabled ===
-                              "true"
+                                "true"
                                 ? "rgba(46,125,50,0.12)"
                                 : "rgba(158,158,158,0.15)",
                             color:
                               adminForms.customNotification.schedule_enabled ===
-                              "true"
+                                "true"
                                 ? "#2e7d32"
                                 : "#757575",
                             fontWeight: "600",
@@ -27593,7 +27318,7 @@ function AdminPortal({
                           }}
                         >
                           {adminForms.customNotification.schedule_enabled ===
-                          "true"
+                            "true"
                             ? "Active"
                             : "Off"}
                         </span>
@@ -27603,7 +27328,7 @@ function AdminPortal({
                         onClick={() => {
                           const newVal =
                             adminForms.customNotification.schedule_enabled ===
-                            "true"
+                              "true"
                               ? "false"
                               : "true";
                           const fakeEvent = {
@@ -27620,49 +27345,8 @@ function AdminPortal({
 
                     {adminForms.customNotification.schedule_enabled ===
                       "true" && (
-                      <>
-                        <div className="form-grid" style={{ gap: "14px" }}>
-                          <label>
-                            <span
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                fontSize: "12px",
-                                fontWeight: "600",
-                                color: "#5c4033",
-                                marginBottom: "6px",
-                              }}
-                            >
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="#d4af37"
-                                strokeWidth="2"
-                              >
-                                <circle cx="12" cy="12" r="10" />
-                                <polyline points="12,6 12,12 16,14" />
-                              </svg>
-                              Repeat
-                            </span>
-                            <select
-                              name="schedule_type"
-                              value={
-                                adminForms.customNotification.schedule_type
-                              }
-                              onChange={onAdminFormChange("customNotification")}
-                              className="premium-select"
-                            >
-                              <option value="daily">Daily</option>
-                              <option value="weekly">Weekly</option>
-                              <option value="monthly">Monthly</option>
-                            </select>
-                          </label>
-
-                          {adminForms.customNotification.schedule_type ===
-                          "weekly" ? (
+                        <>
+                          <div className="form-grid" style={{ gap: "14px" }}>
                             <label>
                               <span
                                 style={{
@@ -27683,40 +27367,140 @@ function AdminPortal({
                                   stroke="#d4af37"
                                   strokeWidth="2"
                                 >
-                                  <rect
-                                    x="3"
-                                    y="4"
-                                    width="18"
-                                    height="18"
-                                    rx="2"
-                                  />
-                                  <line x1="3" y1="10" x2="21" y2="10" />
-                                  <line x1="8" y1="2" x2="8" y2="6" />
-                                  <line x1="16" y1="2" x2="16" y2="6" />
+                                  <circle cx="12" cy="12" r="10" />
+                                  <polyline points="12,6 12,12 16,14" />
                                 </svg>
-                                Day of Week
+                                Repeat
                               </span>
                               <select
-                                name="schedule_day"
+                                name="schedule_type"
                                 value={
-                                  adminForms.customNotification.schedule_day
+                                  adminForms.customNotification.schedule_type
                                 }
-                                onChange={onAdminFormChange(
-                                  "customNotification",
-                                )}
+                                onChange={onAdminFormChange("customNotification")}
                                 className="premium-select"
                               >
-                                <option value="0">Sunday</option>
-                                <option value="1">Monday</option>
-                                <option value="2">Tuesday</option>
-                                <option value="3">Wednesday</option>
-                                <option value="4">Thursday</option>
-                                <option value="5">Friday</option>
-                                <option value="6">Saturday</option>
+                                <option value="daily">Daily</option>
+                                <option value="weekly">Weekly</option>
+                                <option value="monthly">Monthly</option>
                               </select>
                             </label>
-                          ) : adminForms.customNotification.schedule_type ===
-                            "monthly" ? (
+
+                            {adminForms.customNotification.schedule_type ===
+                              "weekly" ? (
+                              <label>
+                                <span
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    fontSize: "12px",
+                                    fontWeight: "600",
+                                    color: "#5c4033",
+                                    marginBottom: "6px",
+                                  }}
+                                >
+                                  <svg
+                                    width="14"
+                                    height="14"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="#d4af37"
+                                    strokeWidth="2"
+                                  >
+                                    <rect
+                                      x="3"
+                                      y="4"
+                                      width="18"
+                                      height="18"
+                                      rx="2"
+                                    />
+                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                  </svg>
+                                  Day of Week
+                                </span>
+                                <select
+                                  name="schedule_day"
+                                  value={
+                                    adminForms.customNotification.schedule_day
+                                  }
+                                  onChange={onAdminFormChange(
+                                    "customNotification",
+                                  )}
+                                  className="premium-select"
+                                >
+                                  <option value="0">Sunday</option>
+                                  <option value="1">Monday</option>
+                                  <option value="2">Tuesday</option>
+                                  <option value="3">Wednesday</option>
+                                  <option value="4">Thursday</option>
+                                  <option value="5">Friday</option>
+                                  <option value="6">Saturday</option>
+                                </select>
+                              </label>
+                            ) : adminForms.customNotification.schedule_type ===
+                              "monthly" ? (
+                              <label>
+                                <span
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    fontSize: "12px",
+                                    fontWeight: "600",
+                                    color: "#5c4033",
+                                    marginBottom: "6px",
+                                  }}
+                                >
+                                  <svg
+                                    width="14"
+                                    height="14"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="#d4af37"
+                                    strokeWidth="2"
+                                  >
+                                    <rect
+                                      x="3"
+                                      y="4"
+                                      width="18"
+                                      height="18"
+                                      rx="2"
+                                    />
+                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                  </svg>
+                                  Day of Month
+                                </span>
+                                <select
+                                  name="schedule_day"
+                                  value={
+                                    adminForms.customNotification.schedule_day
+                                  }
+                                  onChange={onAdminFormChange(
+                                    "customNotification",
+                                  )}
+                                  className="premium-select"
+                                >
+                                  {Array.from({ length: 28 }, (_, i) => (
+                                    <option key={i + 1} value={i + 1}>
+                                      {i + 1}
+                                      {i + 1 === 1
+                                        ? "st"
+                                        : i + 1 === 2
+                                          ? "nd"
+                                          : i + 1 === 3
+                                            ? "rd"
+                                            : "th"}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : null}
+
                             <label>
                               <span
                                 style={{
@@ -27737,129 +27521,70 @@ function AdminPortal({
                                   stroke="#d4af37"
                                   strokeWidth="2"
                                 >
-                                  <rect
-                                    x="3"
-                                    y="4"
-                                    width="18"
-                                    height="18"
-                                    rx="2"
-                                  />
-                                  <line x1="3" y1="10" x2="21" y2="10" />
-                                  <line x1="8" y1="2" x2="8" y2="6" />
-                                  <line x1="16" y1="2" x2="16" y2="6" />
+                                  <circle cx="12" cy="12" r="10" />
+                                  <polyline points="12,6 12,12 16,14" />
                                 </svg>
-                                Day of Month
+                                Time
                               </span>
-                              <select
-                                name="schedule_day"
+                              <input
+                                type="time"
+                                name="schedule_time"
                                 value={
-                                  adminForms.customNotification.schedule_day
+                                  adminForms.customNotification.schedule_time
                                 }
-                                onChange={onAdminFormChange(
-                                  "customNotification",
-                                )}
+                                onChange={onAdminFormChange("customNotification")}
                                 className="premium-select"
-                              >
-                                {Array.from({ length: 28 }, (_, i) => (
-                                  <option key={i + 1} value={i + 1}>
-                                    {i + 1}
-                                    {i + 1 === 1
-                                      ? "st"
-                                      : i + 1 === 2
-                                        ? "nd"
-                                        : i + 1 === 3
-                                          ? "rd"
-                                          : "th"}
-                                  </option>
-                                ))}
-                              </select>
+                                style={{ padding: "8px" }}
+                              />
                             </label>
-                          ) : null}
+                          </div>
 
-                          <label>
-                            <span
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                fontSize: "12px",
-                                fontWeight: "600",
-                                color: "#5c4033",
-                                marginBottom: "6px",
-                              }}
-                            >
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="#d4af37"
-                                strokeWidth="2"
-                              >
-                                <circle cx="12" cy="12" r="10" />
-                                <polyline points="12,6 12,12 16,14" />
-                              </svg>
-                              Time
-                            </span>
-                            <input
-                              type="time"
-                              name="schedule_time"
-                              value={
-                                adminForms.customNotification.schedule_time
-                              }
-                              onChange={onAdminFormChange("customNotification")}
-                              className="premium-select"
-                              style={{ padding: "8px" }}
-                            />
-                          </label>
-                        </div>
-
-                        {/* Schedule preview */}
-                        <div
-                          style={{
-                            marginTop: "14px",
-                            padding: "10px 14px",
-                            background: "rgba(212,175,55,0.08)",
-                            borderRadius: "8px",
-                            border: "1px solid rgba(212,175,55,0.15)",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "8px",
-                            fontSize: "12px",
-                            color: "#5c4033",
-                          }}
-                        >
-                          <svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="#d4af37"
-                            strokeWidth="2"
+                          {/* Schedule preview */}
+                          <div
+                            style={{
+                              marginTop: "14px",
+                              padding: "10px 14px",
+                              background: "rgba(212,175,55,0.08)",
+                              borderRadius: "8px",
+                              border: "1px solid rgba(212,175,55,0.15)",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              fontSize: "12px",
+                              color: "#5c4033",
+                            }}
                           >
-                            <circle cx="12" cy="12" r="10" />
-                            <polyline points="12,6 12,12 16,14" />
-                          </svg>
-                          <span>
-                            Will send{" "}
-                            <strong style={{ color: "#4a3728" }}>
-                              {adminForms.customNotification.schedule_type ===
-                              "daily"
-                                ? "every day"
-                                : adminForms.customNotification
-                                      .schedule_type === "weekly"
-                                  ? `every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][parseInt(adminForms.customNotification.schedule_day) || 0]}`
-                                  : `every month on the ${adminForms.customNotification.schedule_day || "1"}${adminForms.customNotification.schedule_day === "1" ? "st" : adminForms.customNotification.schedule_day === "2" ? "nd" : adminForms.customNotification.schedule_day === "3" ? "rd" : "th"}`}
-                            </strong>{" "}
-                            at{" "}
-                            <strong style={{ color: "#4a3728" }}>
-                              {adminForms.customNotification.schedule_time ||
-                                "09:00"}
-                            </strong>
-                          </span>
-                        </div>
-                      </>
-                    )}
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="#d4af37"
+                              strokeWidth="2"
+                            >
+                              <circle cx="12" cy="12" r="10" />
+                              <polyline points="12,6 12,12 16,14" />
+                            </svg>
+                            <span>
+                              Will send{" "}
+                              <strong style={{ color: "#4a3728" }}>
+                                {adminForms.customNotification.schedule_type ===
+                                  "daily"
+                                  ? "every day"
+                                  : adminForms.customNotification
+                                    .schedule_type === "weekly"
+                                    ? `every ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][parseInt(adminForms.customNotification.schedule_day) || 0]}`
+                                    : `every month on the ${adminForms.customNotification.schedule_day || "1"}${adminForms.customNotification.schedule_day === "1" ? "st" : adminForms.customNotification.schedule_day === "2" ? "nd" : adminForms.customNotification.schedule_day === "3" ? "rd" : "th"}`}
+                              </strong>{" "}
+                              at{" "}
+                              <strong style={{ color: "#4a3728" }}>
+                                {adminForms.customNotification.schedule_time ||
+                                  "09:00"}
+                              </strong>
+                            </span>
+                          </div>
+                        </>
+                      )}
                   </div>
 
                   <div className="form-grid">
@@ -27872,7 +27597,7 @@ function AdminPortal({
                         className="premium-select"
                       >
                         {adminForms.customNotification.target_audience ===
-                        "parents" ? (
+                          "parents" ? (
                           <>
                             <option value="Home">Home</option>
                             <option value="Child Summary">
@@ -27946,13 +27671,13 @@ function AdminPortal({
                     style={{
                       background:
                         adminForms.customNotification.schedule_enabled ===
-                        "true"
+                          "true"
                           ? "linear-gradient(135deg, #d4af37, #b8962e)"
                           : undefined,
                     }}
                   >
                     {adminForms.customNotification.schedule_enabled ===
-                    "true" ? (
+                      "true" ? (
                       <>
                         <Clock size={18} /> Schedule Notification
                       </>
@@ -28200,8 +27925,8 @@ function AdminPortal({
                                   {item.target_role === "all"
                                     ? "All"
                                     : (
-                                        item.target_role || "user"
-                                      ).toUpperCase()}
+                                      item.target_role || "user"
+                                    ).toUpperCase()}
                                 </span>
                                 <strong
                                   style={{ fontSize: "13px", color: "#3d2b1f" }}
@@ -28747,7 +28472,7 @@ function AdminPortal({
                                   ikhtebar_type: opt.value,
                                   ikhtebar_custom:
                                     opt.value !== "other" &&
-                                    opt.value !== "general"
+                                      opt.value !== "general"
                                       ? ""
                                       : curr.schedule.ikhtebar_custom,
                                 },
@@ -28811,35 +28536,35 @@ function AdminPortal({
                     {/* Custom ikhtebar text field for "Other" or "General Test" */}
                     {(adminForms.schedule.ikhtebar_type === "other" ||
                       adminForms.schedule.ikhtebar_type === "general") && (
-                      <div
-                        style={{
-                          marginTop: "10px",
-                          animation: "ptsSlideDown 0.22s ease both",
-                        }}
-                      >
-                        <input
-                          type="text"
-                          name="ikhtebar_custom"
-                          value={adminForms.schedule.ikhtebar_custom}
-                          onChange={(e) => {
-                            setAdminForms((curr) => ({
-                              ...curr,
-                              schedule: {
-                                ...curr.schedule,
-                                ikhtebar_custom: e.target.value,
-                              },
-                            }));
+                        <div
+                          style={{
+                            marginTop: "10px",
+                            animation: "ptsSlideDown 0.22s ease both",
                           }}
-                          placeholder={
-                            adminForms.schedule.ikhtebar_type === "other"
-                              ? "Type the custom test name..."
-                              : "Describe the general test..."
-                          }
-                          className="premium-input"
-                          style={{ width: "100%", maxWidth: "400px" }}
-                        />
-                      </div>
-                    )}
+                        >
+                          <input
+                            type="text"
+                            name="ikhtebar_custom"
+                            value={adminForms.schedule.ikhtebar_custom}
+                            onChange={(e) => {
+                              setAdminForms((curr) => ({
+                                ...curr,
+                                schedule: {
+                                  ...curr.schedule,
+                                  ikhtebar_custom: e.target.value,
+                                },
+                              }));
+                            }}
+                            placeholder={
+                              adminForms.schedule.ikhtebar_type === "other"
+                                ? "Type the custom test name..."
+                                : "Describe the general test..."
+                            }
+                            className="premium-input"
+                            style={{ width: "100%", maxWidth: "400px" }}
+                          />
+                        </div>
+                      )}
                   </div>
 
                   {/* Task Body / Message */}
@@ -29281,1014 +29006,1446 @@ function AdminPortal({
           ) : null}
 
           {activePage === "Assignments" ? (
-            <div className="management-grid">
-              <div className="card-headline">
-                <Users size={18} />
-                <h3>Student Assignment Hub</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: "24px" }} className="fade-in">
+              {/* Header & Stats Banner */}
+              <div
+                style={{
+                  background: "linear-gradient(135deg, rgba(255,255,255,0.96), rgba(253,250,245,0.98))",
+                  borderRadius: "20px",
+                  padding: "22px 26px",
+                  border: "1.5px solid rgba(212, 175, 55, 0.3)",
+                  boxShadow: "0 6px 24px rgba(44, 24, 16, 0.06)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "16px"
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <div
+                      style={{
+                        width: "40px",
+                        height: "40px",
+                        borderRadius: "12px",
+                        background: "linear-gradient(135deg, #f5ebd7, #ecd8b5)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#8a6d1d",
+                        boxShadow: "0 2px 8px rgba(184, 134, 11, 0.2)"
+                      }}
+                    >
+                      <Users size={22} />
+                    </div>
+                    <div>
+                      <h2
+                        style={{
+                          margin: 0,
+                          fontSize: "1.35rem",
+                          fontWeight: 800,
+                          color: "var(--deep-brown, #2c1810)",
+                          letterSpacing: "-0.3px"
+                        }}
+                      >
+                        Student Assignment Hub
+                      </h2>
+                      <p style={{ margin: 0, fontSize: "0.85rem", color: "#8a6d1d", fontWeight: 600 }}>
+                        Assign students to teachers, link portal accounts, and edit student profiles
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pill Stats */}
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      border: "1px solid #ebdcc5",
+                      padding: "8px 16px",
+                      borderRadius: "14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      boxShadow: "0 2px 6px rgba(0,0,0,0.03)"
+                    }}
+                  >
+                    <span style={{ fontSize: "0.78rem", color: "#795548", fontWeight: 600 }}>Total:</span>
+                    <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "var(--deep-brown, #2c1810)" }}>
+                      {students.length}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#e8f5e9",
+                      border: "1px solid #c8e6c9",
+                      padding: "8px 16px",
+                      borderRadius: "14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <span style={{ fontSize: "0.78rem", color: "#1b5e20", fontWeight: 600 }}>Assigned:</span>
+                    <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "#1b5e20" }}>
+                      {students.filter(isStudentAssigned).length}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#fff8e1",
+                      border: "1px solid #ffe082",
+                      padding: "8px 16px",
+                      borderRadius: "14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <span style={{ fontSize: "0.78rem", color: "#b78103", fontWeight: 600 }}>Unassigned:</span>
+                    <span style={{ fontSize: "0.95rem", fontWeight: 800, color: "#b78103" }}>
+                      {students.filter((s) => !isStudentAssigned(s)).length}
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              <div className="assignment-form-complex">
+              {/* Quick Assignment Strip */}
+              <div
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "18px",
+                  padding: "20px 24px",
+                  border: "1px solid #e8decb",
+                  boxShadow: "0 4px 16px rgba(0,0,0,0.03)"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "14px" }}>
+                  <Sparkles size={18} style={{ color: "#d4af37" }} />
+                  <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 800, color: "var(--deep-brown, #2c1810)" }}>
+                    Quick Assign Student
+                  </h3>
+                </div>
+
                 <form
-                  className="stack-form"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const typedPhoto = e.target.photo_url?.value;
-                    const data = {
-                      student_id: e.target.student_id.value,
-                      teacher_id: e.target.teacher_id.value,
-                      parent_id: e.target.parent_id.value,
-                      full_name: e.target.full_name?.value,
-                      arabic_name: e.target.arabic_name?.value,
-                      juz: e.target.juz?.value,
-                      surat: e.target.surat?.value,
-                      photo_url:
-                        (typedPhoto && String(typedPhoto).trim()) ||
-                        assignmentUploadedPhotoRef.current ||
-                        "",
-                      group_name: e.target.group_name?.value,
-                      its: e.target.its?.value,
-                      whatsapp_number: e.target.whatsapp_number?.value,
-                      gender: e.target.gender?.value || "male",
-                    };
-                    if (data.student_id) handleAssignClick(data);
+                    const form = e.target;
+                    const sId = form.student_id?.value || registryStudentId;
+                    const tId = form.teacher_id?.value;
+                    const pId = form.parent_id?.value;
+
+                    if (!sId) {
+                      showAction("error", "Please select a student first.");
+                      return;
+                    }
+
+                    handleAssignClick({
+                      student_id: sId,
+                      teacher_id: tId || null,
+                      parent_id: pId || null,
+                      original_teacher_id: tId || null
+                    });
+                  }}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                    gap: "14px",
+                    alignItems: "flex-end"
                   }}
                 >
-                  <div className="form-grid">
-                    <label>
-                      <span>Select Student</span>
-                      <SearchableSelect
-                        name="student_id"
-                        options={studentAssignmentOptions}
-                        value={registryStudentId || ""}
-                        onChange={(val, form) => {
-                          setRegistryStudentId(val || "");
-                          if (!val) return;
-                          const s = students.find(
-                            (x) =>
-                              (x.allIds && x.allIds.includes(String(val))) ||
-                              String(x.student_id) === String(val) ||
-                              String(x.id) === String(val),
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "#795548", marginBottom: "5px" }}>
+                      1. Select Student
+                    </label>
+                    <SearchableSelect
+                      name="student_id"
+                      options={studentAssignmentOptions}
+                      value={registryStudentId || ""}
+                      onChange={(val) => setRegistryStudentId(val || "")}
+                      placeholder="-- Choose Student --"
+                      emptyValue="-- Choose Student --"
+                      searchPlaceholder="Search student by name…"
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "#795548", marginBottom: "5px" }}>
+                      2. Assign Teacher
+                    </label>
+                    <select name="teacher_id" className="premium-select" style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", fontSize: "0.86rem" }}>
+                      <option value="">-- No Teacher (Unlinked) --</option>
+                      {renderTeacherInlineOptions()}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "#795548", marginBottom: "5px" }}>
+                      3. {isKibarAdmin ? "Student Portal Account" : "Parent / Guardian Account"}
+                    </label>
+                    <select name="parent_id" className="premium-select" style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", fontSize: "0.86rem" }}>
+                      <option value="">{isKibarAdmin ? "-- No Account (Unlinked) --" : "-- No Parent (Unlinked) --"}</option>
+                      {(portalAccessList || [])
+                        .filter((p) => {
+                          const r = (p.portal_role || "").toLowerCase();
+                          if (isKibarAdmin) return r === "kibar-student" || r.includes("student") || r.includes("parent") || r === "";
+                          return (r.includes("parent") || r === "" || r === "parents") && !r.includes("kibar");
+                        })
+                        .map((p) => {
+                          const displayName = p.full_name || p.name || p.displayName || (p.email ? p.email.split("@")[0] : "User");
+                          const emailPart = p.email ? ` (${p.email})` : "";
+                          return (
+                            <option key={`p-${p.id || p.user_id}`} value={p.user_id || p.id || p.email}>
+                              {displayName}{emailPart}
+                            </option>
                           );
-                          if (s && form) {
-                            if (form.full_name)
-                              form.full_name.value = s.name || "";
-                            if (form.arabic_name)
-                              form.arabic_name.value = s.arabic_name || "";
-                            if (form.group_name)
-                              form.group_name.value =
-                                s.groupName === "Ungrouped"
-                                  ? ""
-                                  : s.groupName || "";
-                            if (form.juz)
-                              form.juz.value =
-                                s.juz ||
-                                (s.hifz && s.hifz.juz !== "N-A"
-                                  ? s.hifz.juz
-                                  : "");
-                            if (form.surat)
-                              form.surat.value =
-                                s.surat ||
-                                (s.hifz && s.hifz.surat !== "Pending"
-                                  ? s.hifz.surat
-                                  : "");
-                            if (form.photo_url)
-                              form.photo_url.value =
-                                s.photoUrl ||
-                                s.photo_url ||
-                                s.avatar_url ||
-                                s.photo ||
-                                "";
-                            if (form.its)
-                              form.its.value =
-                                s.its === "..." ? "" : s.its || "";
-                            if (form.whatsapp_number)
-                              form.whatsapp_number.value =
-                                s.whatsapp_number || "";
-                            if (form.teacher_id) {
-                              form.teacher_id.value =
-                                s.muhaffiz_id || s.teacher_id || "";
-                              if (
-                                !form.teacher_id.value &&
-                                s.teacherName &&
-                                s.teacherName !== "Unassigned teacher"
-                              ) {
-                                const opt = Array.from(
-                                  form.teacher_id.options || [],
-                                ).find(
-                                  (o) =>
-                                    normalizeText(o.text).includes(
-                                      normalizeText(s.teacherName),
-                                    ) ||
-                                    normalizeText(o.value) ===
-                                      normalizeText(s.teacherName),
-                                );
-                                if (opt) form.teacher_id.value = opt.value;
-                              }
-                            }
-                            if (form.parent_id) {
-                              form.parent_id.value =
-                                s.user_id || s.parent_user_id || "";
-                              if (!form.parent_id.value && s.parent_email) {
-                                const opt = Array.from(
-                                  form.parent_id.options || [],
-                                ).find(
-                                  (o) =>
-                                    o.value === s.parent_email ||
-                                    normalizeText(o.text).includes(
-                                      normalizeText(s.parent_email),
-                                    ),
-                                );
-                                if (opt) form.parent_id.value = opt.value;
-                              }
-                            }
-                            if (form.gender)
-                              form.gender.value = s.gender || "male";
-                          }
-                        }}
-                        placeholder="-- Choose Student --"
-                        emptyValue="-- Choose Student --"
-                        searchPlaceholder="Search student by name…"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Full Name (English)</span>
-                      <input
-                        name="full_name"
-                        type="text"
-                        placeholder="Update name..."
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Arabic Name (اسم الطالب)</span>
-                      <input
-                        name="arabic_name"
-                        type="text"
-                        placeholder="Arabic Name"
-                        className="premium-input arabic-kanz"
-                        style={{ fontSize: "1.2rem" }}
-                      />
-                    </label>
-
-                    <label>
-                      <span>Group / Class</span>
-                      <input
-                        name="group_name"
-                        type="text"
-                        placeholder="e.g. Group A"
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Gender</span>
-                      <select
-                        name="gender"
-                        className="premium-select"
-                        defaultValue="male"
-                      >
-                        <option value="male">👦 Boy</option>
-                        <option value="female">👧 Girl (Uzur available)</option>
-                      </select>
-                    </label>
-
-                    <label>
-                      <span>Juz</span>
-                      <input
-                        name="juz"
-                        type="text"
-                        placeholder="e.g. 30"
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Surat / Ayat</span>
-                      <input
-                        name="surat"
-                        type="text"
-                        placeholder="e.g. Al-Naba"
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Photo URL</span>
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 8,
-                          alignItems: "center",
-                        }}
-                      >
-                        <input
-                          name="photo_url"
-                          type="text"
-                          placeholder="https://..."
-                          className="premium-input"
-                          style={{ flex: 1 }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            assignmentPhotoInputRef.current?.click()
-                          }
-                          style={{
-                            padding: "7px 14px",
-                            borderRadius: "10px",
-                            border: "1px solid var(--glass-border)",
-                            background: "var(--premium-white)",
-                            cursor: "pointer",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            color: "var(--deep-brown)",
-                            fontFamily: "Inter, sans-serif",
-                            whiteSpace: "nowrap",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                          }}
-                        >
-                          {uploadingAssignmentPhoto ? "⏳" : "📷"} Upload
-                        </button>
-                      </div>
-                      <input
-                        ref={assignmentPhotoInputRef}
-                        type="file"
-                        accept="image/*"
-                        style={{ display: "none" }}
-                        onChange={handleAssignmentPhotoUpload}
-                      />
-                    </label>
-
-                    <label>
-                      <span>ITS Number</span>
-                      <input
-                        name="its"
-                        type="text"
-                        placeholder="ITS"
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>WhatsApp Number</span>
-                      <input
-                        name="whatsapp_number"
-                        type="text"
-                        placeholder="e.g. 923001234567"
-                        className="premium-input"
-                      />
-                    </label>
-
-                    <label>
-                      <span>Muhaffiz (Teacher)</span>
-                      <select name="teacher_id" className="premium-select">
-                        <option value="">-- No Teacher (Unlinked) --</option>
-                        {(() => {
-                          const renderedKeys = new Set();
-                          const options = [];
-
-                          (portalAccessList || [])
-                            .filter((a) => {
-                              const r = (a.portal_role || "").toLowerCase();
-                              if (isKibarAdmin) {
-                                return (
-                                  r === "kibar-teacher" ||
-                                  (r.includes("teacher") && !r.includes("student")) ||
-                                  r.includes("muhaffiz")
-                                );
-                              }
-                              return (
-                                (r.includes("teacher") || r.includes("muhaffiz")) &&
-                                !r.includes("kibar-student") &&
-                                !r.includes("student")
-                              );
-                            })
-                            .forEach((p) => {
-                              const val =
-                                p.user_id || p.id || p.email || p.full_name;
-                              const key = normalizeText(
-                                p.full_name || p.email || val,
-                              );
-                              if (!renderedKeys.has(key)) {
-                                renderedKeys.add(key);
-                                const displayName = p.full_name || p.name || p.email;
-                                const displayEmail = p.email ? ` (${p.email})` : "";
-                                options.push(
-                                  <option
-                                    key={`portal-${p.id || val}`}
-                                    value={val}
-                                  >
-                                    {displayName}{displayEmail}
-                                  </option>,
-                                );
-                              }
-                            });
-
-                          (teacherProfiles || []).forEach((tp) => {
-                            const key = normalizeText(
-                              tp.full_name || tp.email || tp.user_id || tp.id,
-                            );
-                            if (!renderedKeys.has(key)) {
-                              renderedKeys.add(key);
-                              const val =
-                                tp.user_id || tp.id || tp.email || tp.full_name;
-                              const displayName = tp.full_name || tp.name || tp.email;
-                              const displayEmail = tp.email ? ` (${tp.email})` : "";
-                              options.push(
-                                <option
-                                  key={`profile-${tp.id || val}`}
-                                  value={val}
-                                >
-                                  {displayName}{displayEmail}
-                                </option>,
-                              );
-                            }
-                          });
-
-                          if (options.length === 0) {
-                            return (
-                              <option value="" disabled>
-                                No staff found
-                              </option>
-                            );
-                          }
-                          return options;
-                        })()}
-                      </select>
-                    </label>
-
-                    <label>
-                      <span>{isKibarAdmin ? "Student Portal Account (User)" : "Parent / Guardian"}</span>
-                      <select name="parent_id" className="premium-select">
-                        <option value="">{isKibarAdmin ? "-- No User (Unlinked) --" : "-- No Parent (Unlinked) --"}</option>
-                        {portalAccessList && portalAccessList.length > 0 ? (
-                          portalAccessList
-                            .filter((p) => {
-                              const r = (p.portal_role || "").toLowerCase();
-                              if (isKibarAdmin) {
-                                return (
-                                  r === "kibar-student" ||
-                                  r.includes("student") ||
-                                  r.includes("parent") ||
-                                  r === ""
-                                );
-                              }
-                              return (
-                                (r.includes("parent") ||
-                                  r === "" ||
-                                  r === "parents") &&
-                                !r.includes("kibar")
-                              );
-                            })
-                            .map((p) => {
-                              const displayName =
-                                p.full_name ||
-                                p.name ||
-                                p.displayName ||
-                                (p.email ? p.email.split("@")[0] : "User");
-                              const emailPart = p.email ? ` (${p.email})` : "";
-                              const rolePart = p.portal_role ? ` - [${p.portal_role}]` : "";
-                              return (
-                                <option
-                                  key={`parent-${p.id || p.user_id}`}
-                                  value={p.user_id || p.id || p.email}
-                                >
-                                  {displayName}{emailPart}{rolePart}
-                                </option>
-                              );
-                            })
-                        ) : (
-                          <option value="" disabled>
-                            {isKibarAdmin ? "No kibar portal users found" : "No portal users found"}
-                          </option>
-                        )}
-                      </select>
-                    </label>
-                  </div>
-                  <div
-                    style={{
-                      marginTop: "10px",
-                      fontSize: "11px",
-                      color: "var(--brown-dark)",
-                      opacity: 0.6,
-                    }}
-                  >
-                    Total portal users in system:{" "}
-                    {portalAccessList?.length || 0}
+                        })}
+                    </select>
                   </div>
 
-                  <div
-                    className="form-actions-row"
-                    style={{ gridColumn: "1 / -1" }}
-                  >
+                  <div>
                     <button
                       type="submit"
-                      className="action-button premium"
                       disabled={assigning}
                       style={{
-                        background:
-                          "linear-gradient(135deg, #d4af37 0%, #b8860b 100%)",
-                        color: "#1a1a2e",
+                        width: "100%",
+                        padding: "11px 20px",
+                        borderRadius: "10px",
                         border: "none",
-                        boxShadow: "0 4px 16px rgba(212, 175, 55, 0.45)",
-                        padding: "14px 26px",
-                        fontSize: "15px",
+                        background: "linear-gradient(135deg, #d4af37 0%, #b8860b 100%)",
+                        color: "#ffffff",
                         fontWeight: 800,
-                        letterSpacing: "0.5px",
-                        borderRadius: "14px",
-                        fontFamily: "Inter, sans-serif",
+                        fontSize: "0.88rem",
+                        cursor: assigning ? "not-allowed" : "pointer",
+                        boxShadow: "0 3px 12px rgba(184, 134, 11, 0.3)",
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: "9px",
-                        cursor: assigning ? "not-allowed" : "pointer",
-                        opacity: assigning ? 0.7 : 1,
-                        transition: "all 0.2s ease",
+                        justifyContent: "center",
+                        gap: "8px",
+                        transition: "all 0.2s ease"
                       }}
                     >
-                      {assigning ? (
-                        <>
-                          <Loader2 size={19} className="spin" /> Assigning...
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 size={19} /> Assign
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className="action-button secondary"
-                      onClick={() => {
-                        const student_id = document.querySelector(
-                          'select[name="student_id"]',
-                        ).value;
-                        if (student_id) onUnassignChild(student_id);
-                        else
-                          showAction("error", "Please select a student first.");
-                      }}
-                    >
-                      Clear All Links
+                      {assigning ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                      <span>{assigning ? "Assigning..." : "Assign Student"}</span>
                     </button>
                   </div>
-                  <p
-                    className="hint-text"
-                    style={{
-                      marginTop: "12px",
-                      fontSize: "0.8rem",
-                      opacity: 0.7,
-                    }}
-                  >
-                    Tip: If names are missing, make sure you have granted them{" "}
-                    <strong>Portal Access</strong> first.
-                  </p>
                 </form>
               </div>
 
-              <section
-                className="data-card card-appear"
-                style={{ marginTop: "20px" }}
+              {/* Toolbar: Search + Filter Tabs + Teacher Filter */}
+              <div
+                style={{
+                  background: "#ffffff",
+                  borderRadius: "16px",
+                  padding: "14px 20px",
+                  border: "1px solid #ebdcc5",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "14px"
+                }}
               >
-                <div className="card-headline">
-                  <Layers3 size={18} />
-                  <h3>Assigned Student List</h3>
+                {/* Search Bar */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    background: "#fcfaf7",
+                    border: "1px solid #d9cdbd",
+                    borderRadius: "10px",
+                    padding: "8px 12px",
+                    flex: "1",
+                    minWidth: "220px",
+                    maxWidth: "380px"
+                  }}
+                >
+                  <Search size={15} style={{ color: "#9a8871" }} />
+                  <input
+                    type="text"
+                    placeholder="Search by name, ITS, group, teacher..."
+                    value={assignmentSearch}
+                    onChange={(e) => setAssignmentSearch(e.target.value)}
+                    style={{
+                      border: "none",
+                      outline: "none",
+                      width: "100%",
+                      fontSize: "0.84rem",
+                      background: "transparent",
+                      color: "var(--deep-brown, #2c1810)"
+                    }}
+                  />
+                  {assignmentSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAssignmentSearch("")}
+                      style={{ background: "transparent", border: "none", cursor: "pointer", color: "#999", padding: 0 }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
                 </div>
 
-                <div className="assigned-children-grid">
-                  {students.filter(isStudentAssigned).map((student) => {
-                    const parent = portalAccessList.find(
-                      (a) =>
-                        (student.user_id && (a.user_id === student.user_id || a.id === student.user_id)) ||
-                        (student.parent_user_id && (a.user_id === student.parent_user_id || a.id === student.parent_user_id)) ||
-                        (student.parent_email &&
-                          a.email &&
-                          normalizeText(a.email) ===
-                            normalizeText(student.parent_email)),
-                    );
+                {/* Filter Tabs */}
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {[
+                    { id: "all", label: "All Students", count: students.length },
+                    { id: "assigned", label: "Assigned", count: students.filter(isStudentAssigned).length },
+                    { id: "unassigned", label: "Unassigned", count: students.filter((s) => !isStudentAssigned(s)).length }
+                  ].map((tab) => {
+                    const isActive = assignmentFilterTab === tab.id;
                     return (
-                      <article
-                        key={student.student_id}
-                        className="assigned-child-card card-appear"
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setAssignmentFilterTab(tab.id)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "7px 14px",
+                          borderRadius: "20px",
+                          border: isActive ? "2px solid #b8860b" : "1px solid #ddd2bf",
+                          background: isActive ? "linear-gradient(135deg, #d4af37, #b8860b)" : "#ffffff",
+                          color: isActive ? "#ffffff" : "#6d4c41",
+                          fontWeight: 700,
+                          fontSize: "0.8rem",
+                          cursor: "pointer",
+                          boxShadow: isActive ? "0 2px 8px rgba(184, 134, 11, 0.25)" : "none"
+                        }}
                       >
-                        <div className="child-card-main">
-                          <StudentAvatar student={student} size="small" />
-                          <div className="child-card-info">
-                            <strong>{student.name}</strong>
-                            {student.arabic_name && (
-                              <span className="child-card-arabic">
-                                {student.arabic_name}
-                              </span>
-                            )}
-                            <p className="child-card-group">
-                              {student.groupName}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="assignment-details">
-                          {/* BADAL FLOW: Original Teacher dropdown - sets the permanent teacher */}
-                          <div className="detail-item">
-                            <span className="detail-label">
-                              Original Teacher:
-                            </span>
-                            <select
-                              className="premium-select badal-inline-select"
-                              value={
-                                student.muhaffiz_id ||
-                                student.teacher_id ||
-                                student.teacherName ||
-                                ""
-                              }
-                              onChange={(e) => {
-                                const tid = e.target.value;
-                                if (tid) {
-                                  /* When admin sets the original teacher, also pass original_teacher_id
-                                       and preserve any existing badal_teacher_id */
-                                  handleAssignClick({
-                                    student_id: student.student_id,
-                                    teacher_id: tid,
-                                    original_teacher_id:
-                                      student.original_teacher_id || tid,
-                                    badal_teacher_id:
-                                      student.badal_teacher_id || null,
-                                  });
-                                }
-                              }}
-                            >
-                              <option value="">-- Select Teacher --</option>
-                              {renderTeacherInlineOptions()}
-                            </select>
-                          </div>
-
-                          <div className="detail-item">
-                            <span className="detail-label">{isKibarAdmin ? "Student Account:" : "Parent:"}</span>
-                            <span className="detail-value">
-                              {parent?.full_name ||
-                                student.parent_email ||
-                                "Unlinked"}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="child-card-actions">
-                          <button
-                            className={`gender-toggle-btn${String(student.gender || "male").toLowerCase() === "female" ? " girl" : " boy"}`}
-                            onClick={() =>
-                              handleToggleStudentGender(
-                                student.student_id,
-                                student.gender,
-                              )
-                            }
-                            title={
-                              String(student.gender || "male").toLowerCase() ===
-                              "female"
-                                ? "Marked as Girl — click to switch to Boy"
-                                : "Click to mark as Girl (enables Uzur button)"
-                            }
-                          >
-                            {String(student.gender || "male").toLowerCase() ===
-                            "female"
-                              ? "👧 Girl"
-                              : "👦 Boy"}
-                          </button>
-                          <button
-                            className="unassign-btn"
-                            onClick={() => onUnassignChild(student.student_id)}
-                            title="Unlink student"
-                          >
-                            <UserX size={16} /> Unlink
-                          </button>
-                        </div>
-                      </article>
+                        <span>{tab.label}</span>
+                        <span
+                          style={{
+                            fontSize: "0.7rem",
+                            padding: "1px 6px",
+                            borderRadius: "10px",
+                            background: isActive ? "rgba(255,255,255,0.25)" : "#f0eae1",
+                            color: isActive ? "#ffffff" : "#6d4c41"
+                          }}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
                     );
                   })}
-                  {students.filter(isStudentAssigned).length === 0 && (
-                    <div className="empty-state">No linked students found.</div>
-                  )}
                 </div>
-              </section>
 
-              <section
-                className="data-card card-appear"
-                style={{ marginTop: "20px", opacity: 0.95 }}
-              >
-                <div className="card-headline">
-                  <UserX size={18} />
-                  <h3>Unassigned Students</h3>
+                {/* Teacher Filter Dropdown */}
+                <div style={{ minWidth: "170px" }}>
+                  <select
+                    value={assignmentTeacherFilter}
+                    onChange={(e) => setAssignmentTeacherFilter(e.target.value)}
+                    className="premium-select"
+                    style={{ padding: "7px 12px", borderRadius: "10px", fontSize: "0.8rem", width: "100%" }}
+                  >
+                    <option value="all">All Teachers</option>
+                    {(teacherProfiles || []).map((tp) => (
+                      <option key={tp.user_id || tp.id} value={tp.user_id || tp.id}>
+                        {tp.full_name || tp.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="assigned-children-grid">
-                  {students
-                    .filter((s) => !isStudentAssigned(s))
-                    .map((student) => (
-                      <article
-                        key={student.student_id}
-                        className="assigned-child-card unassigned-card"
-                      >
-                        <div className="child-card-main">
-                          <StudentAvatar student={student} size="small" />
-                          <div className="child-card-info">
-                            <strong>{student.name}</strong>
-                            <p>Ready for assignment</p>
+              </div>
+
+              {/* Students Cards Grid */}
+              {(() => {
+                const filteredList = (students || []).filter((s) => {
+                  if (assignmentFilterTab === "assigned" && !isStudentAssigned(s)) return false;
+                  if (assignmentFilterTab === "unassigned" && isStudentAssigned(s)) return false;
+
+                  if (assignmentTeacherFilter !== "all") {
+                    const curTid = String(s.muhaffiz_id || s.teacher_id || "").trim();
+                    const curTname = normalizeText(s.teacherName || s.teacher_name || "");
+                    const matchT = (teacherProfiles || []).find(
+                      (tp) => String(tp.user_id) === assignmentTeacherFilter || String(tp.id) === assignmentTeacherFilter
+                    );
+                    const matchTName = matchT ? normalizeText(matchT.full_name || matchT.name || "") : "";
+                    if (curTid !== assignmentTeacherFilter && (!matchTName || !curTname.includes(matchTName))) {
+                      return false;
+                    }
+                  }
+
+                  if (assignmentSearch.trim()) {
+                    const q = normalizeText(assignmentSearch);
+                    const nameMatch = normalizeText(s.name || s.full_name || "").includes(q);
+                    const arabicMatch = String(s.arabic_name || "").includes(assignmentSearch.trim());
+                    const itsMatch = String(s.its || "").includes(assignmentSearch.trim());
+                    const groupMatch = normalizeText(s.groupName || "").includes(q);
+                    const teacherMatch = normalizeText(s.teacherName || "").includes(q);
+                    if (!nameMatch && !arabicMatch && !itsMatch && !groupMatch && !teacherMatch) {
+                      return false;
+                    }
+                  }
+
+                  return true;
+                });
+
+                if (filteredList.length === 0) {
+                  return (
+                    <div
+                      style={{
+                        textAlign: "center",
+                        padding: "50px 20px",
+                        background: "#ffffff",
+                        borderRadius: "18px",
+                        border: "1px dashed #d4af37"
+                      }}
+                    >
+                      <Users size={38} style={{ color: "#d4af37", opacity: 0.5, marginBottom: "10px" }} />
+                      <div style={{ fontWeight: 800, color: "var(--deep-brown, #2c1810)", fontSize: "1rem" }}>
+                        No students match this filter
+                      </div>
+                      <p style={{ margin: "4px 0 0", fontSize: "0.82rem", color: "#8a6d1d" }}>
+                        {assignmentSearch ? `No results for "${assignmentSearch}".` : "Try selecting a different filter tab or teacher."}
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                      gap: "16px"
+                    }}
+                  >
+                    {filteredList.map((student) => {
+                      const isAssigned = isStudentAssigned(student);
+                      const parentAccount = (portalAccessList || []).find(
+                        (a) =>
+                          (student.user_id && (a.user_id === student.user_id || a.id === student.user_id)) ||
+                          (student.parent_user_id && (a.user_id === student.parent_user_id || a.id === student.parent_user_id)) ||
+                          (student.parent_email && a.email && normalizeText(a.email) === normalizeText(student.parent_email))
+                      );
+
+                      return (
+                        <article
+                          key={student.student_id}
+                          style={{
+                            background: "#ffffff",
+                            borderRadius: "16px",
+                            border: isAssigned ? "1px solid #ebdcc5" : "1.5px solid #ffe082",
+                            padding: "16px 18px",
+                            boxShadow: "0 3px 14px rgba(44, 24, 16, 0.04)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "12px",
+                            transition: "all 0.2s ease"
+                          }}
+                        >
+                          {/* Card Header: Avatar + Name + Status */}
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                              <StudentAvatar student={student} size="small" />
+                              <div style={{ minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    fontWeight: 800,
+                                    fontSize: "0.98rem",
+                                    color: "var(--deep-brown, #2c1810)",
+                                    whiteSpace: "nowrap",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis"
+                                  }}
+                                >
+                                  {student.name || student.full_name}
+                                </div>
+                                {student.arabic_name && (
+                                  <div className="arabic-kanz" style={{ fontSize: "0.95rem", color: "#8a6d1d", marginTop: "1px" }}>
+                                    {student.arabic_name}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {isAssigned ? (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "3px 8px",
+                                  borderRadius: "12px",
+                                  fontSize: "0.72rem",
+                                  fontWeight: 700,
+                                  background: "#e8f5e9",
+                                  color: "#1b5e20",
+                                  border: "1px solid #c8e6c9",
+                                  whiteSpace: "nowrap"
+                                }}
+                              >
+                                <CheckCircle2 size={11} /> Linked
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "3px 8px",
+                                  borderRadius: "12px",
+                                  fontSize: "0.72rem",
+                                  fontWeight: 700,
+                                  background: "#fff8e1",
+                                  color: "#b78103",
+                                  border: "1px solid #ffe082",
+                                  whiteSpace: "nowrap"
+                                }}
+                              >
+                                <AlertCircle size={11} /> Unassigned
+                              </span>
+                            )}
                           </div>
-                        </div>
-                        <div className="assignment-details" style={{ marginTop: "10px", width: "100%" }}>
-                          <div className="detail-item" style={{ width: "100%", display: "flex", flexDirection: "column", gap: "4px" }}>
-                            <span className="detail-label" style={{ fontWeight: 600, fontSize: "0.82rem" }}>
-                              Assign Teacher:
+
+                          {/* Student Details Chips */}
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr",
+                              gap: "6px",
+                              background: "#fdfbf7",
+                              padding: "9px 12px",
+                              borderRadius: "10px",
+                              border: "1px solid #f2eadc",
+                              fontSize: "0.76rem"
+                            }}
+                          >
+                            <div style={{ color: "#6d5b4b" }}>
+                              ITS: <strong>{student.its && student.its !== "..." ? student.its : "—"}</strong>
+                            </div>
+
+                            <div style={{ color: "#6d5b4b" }}>
+                              Age: <strong>{student.age || student.student_age || "—"}</strong>
+                            </div>
+
+                            <div style={{ gridColumn: "1 / -1", color: "#6d5b4b" }}>
+                              Hifz: <strong>{student.juz ? `Juz ${student.juz}` : ""} {student.surat ? `(${student.surat})` : (student.current_hifz || "Not set")}</strong>
+                            </div>
+
+                            <div style={{ gridColumn: "1 / -1", color: "#6d5b4b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              Account: <strong>{parentAccount?.full_name || student.parent_email || "Unlinked"}</strong>
+                            </div>
+                          </div>
+
+                          {/* Quick Teacher Selection */}
+                          <div>
+                            <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#8a6d1d", textTransform: "uppercase", display: "block", marginBottom: "3px" }}>
+                              Assigned Teacher:
                             </span>
                             <select
                               className="premium-select badal-inline-select"
-                              value={
-                                student.muhaffiz_id ||
-                                student.teacher_id ||
-                                student.teacherName ||
-                                ""
-                              }
+                              value={student.muhaffiz_id || student.teacher_id || student.teacherName || ""}
                               onChange={(e) => {
                                 const tid = e.target.value;
                                 if (tid) {
+                                  const curTid = String(student.muhaffiz_id || student.teacher_id || "").trim();
+                                  const curTname = String(student.teacherName || student.teacher_name || "").trim().toLowerCase();
+                                  const teacherRec = (teacherProfiles || []).find(
+                                    (tp) => String(tp.user_id) === tid || String(tp.id) === tid || (tp.email && String(tp.email).toLowerCase() === tid.toLowerCase())
+                                  );
+                                  const reqTName = teacherRec?.full_name || teacherRec?.name || tid;
+
+                                  if (curTid === tid || (curTname && curTname === tid.toLowerCase() && curTname !== "unassigned teacher") || (teacherRec && curTid === String(teacherRec.user_id || teacherRec.id))) {
+                                    const msg = `"${student.name}" is already assigned to ${reqTName}. Duplicate assignment is not allowed.`;
+                                    if (showAction) showAction("error", msg);
+                                    setAssignModal({
+                                      type: "error",
+                                      title: "Duplicate Assignment Blocked",
+                                      message: msg,
+                                    });
+                                    return;
+                                  }
+
                                   handleAssignClick({
                                     student_id: student.student_id,
                                     teacher_id: tid,
-                                    original_teacher_id: tid,
+                                    original_teacher_id: student.original_teacher_id || tid,
+                                    badal_teacher_id: student.badal_teacher_id || null,
                                   });
                                 }
                               }}
+                              style={{ width: "100%", padding: "7px 10px", fontSize: "0.82rem", borderRadius: "8px" }}
                             >
                               <option value="">-- Select Teacher --</option>
                               {renderTeacherInlineOptions()}
                             </select>
                           </div>
-                        </div>
-                        <div className="child-card-actions">
-                          <button
-                            className={`gender-toggle-btn${String(student.gender || "male").toLowerCase() === "female" ? " girl" : " boy"}`}
-                            onClick={() =>
-                              handleToggleStudentGender(
-                                student.student_id,
-                                student.gender,
-                              )
-                            }
-                            title={
-                              String(student.gender || "male").toLowerCase() ===
-                              "female"
-                                ? "Marked as Girl — click to switch to Boy"
-                                : "Click to mark as Girl (enables Uzur button)"
-                            }
+
+                          {/* Action Buttons Row */}
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "8px",
+                              marginTop: "auto",
+                              paddingTop: "10px",
+                              borderTop: "1px dashed #e8decb",
+                              flexWrap: "wrap"
+                            }}
                           >
-                            {String(student.gender || "male").toLowerCase() ===
-                            "female"
-                              ? "👧 Girl"
-                              : "👦 Boy"}
+                            {/* Edit Profile Button (Requested by User) */}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditProfile(student)}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                padding: "6px 14px",
+                                borderRadius: "8px",
+                                border: "1px solid #d4af37",
+                                background: "linear-gradient(135deg, #fffcf5, #fef8eb)",
+                                color: "#8a6d1d",
+                                fontWeight: 700,
+                                fontSize: "0.8rem",
+                                cursor: "pointer",
+                                transition: "all 0.15s ease",
+                                boxShadow: "0 1px 4px rgba(184, 134, 11, 0.12)"
+                              }}
+                            >
+                              <Pencil size={13} />
+                              <span>Edit Profile</span>
+                            </button>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                              {/* Gender toggle */}
+                              <button
+                                type="button"
+                                className={`gender-toggle-btn${String(student.gender || "male").toLowerCase() === "female" ? " girl" : " boy"}`}
+                                onClick={() => handleToggleStudentGender(student.student_id, student.gender)}
+                                title={String(student.gender || "male").toLowerCase() === "female" ? "Marked as Girl — click to switch to Boy" : "Click to mark as Girl"}
+                                style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                              >
+                                {String(student.gender || "male").toLowerCase() === "female" ? "👧 Girl" : "👦 Boy"}
+                              </button>
+
+                              {/* Unlink button if assigned */}
+                              {isAssigned && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUnassignChild(student.student_id)}
+                                  title="Unlink student from teacher"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    padding: "5px 10px",
+                                    borderRadius: "8px",
+                                    border: "1px solid #f0cfcf",
+                                    background: "#fff5f5",
+                                    color: "#c62828",
+                                    fontSize: "0.75rem",
+                                    fontWeight: 600,
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  <UserX size={13} /> Unlink
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {/* SEPARATE EDIT STUDENT PROFILE MODAL */}
+              {editingStudentProfile && (
+                <div
+                  className="celebration-overlay"
+                  onClick={() => setEditingStudentProfile(null)}
+                  style={{
+                    position: "fixed",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: "rgba(25, 15, 10, 0.7)",
+                    backdropFilter: "blur(8px)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 99999,
+                    padding: "16px"
+                  }}
+                >
+                  <div
+                    className="celebration-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      background: "#ffffff",
+                      borderRadius: "24px",
+                      padding: "26px 28px",
+                      maxWidth: "560px",
+                      width: "100%",
+                      maxHeight: "92vh",
+                      overflowY: "auto",
+                      boxShadow: "0 24px 50px rgba(0,0,0,0.25)",
+                      border: "1.5px solid #dfc79b",
+                      position: "relative"
+                    }}
+                  >
+                    {/* Modal Header */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", borderBottom: "1px solid #f0e6d6", paddingBottom: "14px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <div style={{ position: "relative" }}>
+                          <div
+                            style={{
+                              width: "52px",
+                              height: "52px",
+                              borderRadius: "50%",
+                              overflow: "hidden",
+                              border: "2px solid #d4af37",
+                              background: "#fdf8ee",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center"
+                            }}
+                          >
+                            {editProfileData.photo_url ? (
+                              <img src={editProfileData.photo_url} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                            ) : (
+                              <User size={28} style={{ color: "#d4af37" }} />
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => editProfilePhotoInputRef.current?.click()}
+                            title="Upload photo"
+                            style={{
+                              position: "absolute",
+                              bottom: "-2px",
+                              right: "-2px",
+                              width: "22px",
+                              height: "22px",
+                              borderRadius: "50%",
+                              background: "linear-gradient(135deg, #d4af37, #b8860b)",
+                              color: "#fff",
+                              border: "1.5px solid #fff",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              cursor: "pointer",
+                              padding: 0
+                            }}
+                          >
+                            {uploadingEditProfilePhoto ? <Loader2 size={11} className="spin" /> : <Camera size={11} />}
+                          </button>
+                          <input
+                            ref={editProfilePhotoInputRef}
+                            type="file"
+                            accept="image/*"
+                            style={{ display: "none" }}
+                            onChange={handleEditProfilePhotoUpload}
+                          />
+                        </div>
+                        <div>
+                          <h3 style={{ margin: 0, color: "var(--deep-brown, #2c1810)", fontSize: "1.2rem", fontWeight: 800 }}>
+                            Edit Student Profile
+                          </h3>
+                          <p style={{ margin: 0, fontSize: "0.82rem", color: "#8a6d1d", fontWeight: 600 }}>
+                            Update student information, age, ITS, and Hifz progress
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setEditingStudentProfile(null)}
+                        style={{
+                          background: "#f7efe4",
+                          border: "none",
+                          borderRadius: "50%",
+                          width: "30px",
+                          height: "30px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: "pointer",
+                          color: "#6d4c41"
+                        }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    {/* Form */}
+                    <form onSubmit={handleSaveStudentProfile} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                      {/* Row 1: Name & Arabic Name */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Full Name (English) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={editProfileData.name}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, name: e.target.value }))}
+                            placeholder="e.g. Yusuf Hakimuddin"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Arabic Name (اسم الطالب)
+                          </label>
+                          <input
+                            type="text"
+                            value={editProfileData.arabic_name}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, arabic_name: e.target.value }))}
+                            placeholder="الاسم العربي"
+                            className="premium-input arabic-kanz"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "1rem" }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 2: Email & ITS */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Email (Parent / Portal User)
+                          </label>
+                          <input
+                            type="email"
+                            value={editProfileData.email}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, email: e.target.value }))}
+                            placeholder="parent@example.com"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            ITS Number
+                          </label>
+                          <input
+                            type="text"
+                            value={editProfileData.its}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, its: e.target.value }))}
+                            placeholder="e.g. 30456789"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 3: Age & Gender */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Age
+                          </label>
+                          <input
+                            type="number"
+                            min="3"
+                            max="99"
+                            value={editProfileData.age}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, age: e.target.value }))}
+                            placeholder="e.g. 10"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Gender
+                          </label>
+                          <select
+                            value={editProfileData.gender}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, gender: e.target.value }))}
+                            className="premium-select"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          >
+                            <option value="male">👦 Boy</option>
+                            <option value="female">👧 Girl (Uzur available)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Row 4: Current Hifz (Juz & Surat / Ayat) */}
+                      <div style={{ background: "#fcf8f0", padding: "12px 14px", borderRadius: "12px", border: "1px solid #ebdcc5" }}>
+                        <div style={{ fontSize: "0.78rem", fontWeight: 800, color: "#8a6d1d", marginBottom: "8px", textTransform: "uppercase" }}>
+                          📖 Current Hifz Progress
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div>
+                            <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 600, color: "#6d5b4b", marginBottom: "3px" }}>
+                              Juz
+                            </label>
+                            <input
+                              type="text"
+                              value={editProfileData.juz}
+                              onChange={(e) => setEditProfileData(prev => ({ ...prev, juz: e.target.value }))}
+                              placeholder="e.g. 30"
+                              className="premium-input"
+                              style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", fontSize: "0.85rem", background: "#fff" }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "0.74rem", fontWeight: 600, color: "#6d5b4b", marginBottom: "3px" }}>
+                              Surat / Ayat
+                            </label>
+                            <input
+                              type="text"
+                              value={editProfileData.surat}
+                              onChange={(e) => setEditProfileData(prev => ({ ...prev, surat: e.target.value }))}
+                              placeholder="e.g. Al-Naba"
+                              className="premium-input"
+                              style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", fontSize: "0.85rem", background: "#fff" }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 5: Group & WhatsApp */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            Group / Class
+                          </label>
+                          <input
+                            type="text"
+                            value={editProfileData.group_name}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, group_name: e.target.value }))}
+                            placeholder="e.g. Group A"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                            WhatsApp Number
+                          </label>
+                          <input
+                            type="text"
+                            value={editProfileData.whatsapp_number}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, whatsapp_number: e.target.value }))}
+                            placeholder="e.g. 919876543210"
+                            className="premium-input"
+                            style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", fontSize: "0.88rem" }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Row 6: Photo URL input + Upload trigger */}
+                      <div>
+                        <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, color: "#5d4037", marginBottom: "4px" }}>
+                          Photo URL
+                        </label>
+                        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                          <input
+                            type="text"
+                            value={editProfileData.photo_url}
+                            onChange={(e) => setEditProfileData(prev => ({ ...prev, photo_url: e.target.value }))}
+                            placeholder="https://... or click Upload button"
+                            className="premium-input"
+                            style={{ flex: 1, padding: "9px 12px", borderRadius: "10px", fontSize: "0.85rem" }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => editProfilePhotoInputRef.current?.click()}
+                            disabled={uploadingEditProfilePhoto}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              padding: "9px 14px",
+                              borderRadius: "10px",
+                              border: "1px solid #d4af37",
+                              background: "#fffdf7",
+                              color: "#8a6d1d",
+                              fontWeight: 700,
+                              fontSize: "0.8rem",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap"
+                            }}
+                          >
+                            {uploadingEditProfilePhoto ? <Loader2 size={14} className="spin" /> : <Camera size={14} />}
+                            <span>Upload</span>
                           </button>
                         </div>
-                      </article>
-                    ))}
-                  {students.filter((s) => !isStudentAssigned(s)).length ===
-                    0 && (
-                    <div className="empty-state">
-                      No unassigned students found. All students are linked!
-                    </div>
-                  )}
+                      </div>
+
+                      {/* Modal Buttons */}
+                      <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end", marginTop: "10px", borderTop: "1px solid #f0e6d6", paddingTop: "14px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setEditingStudentProfile(null)}
+                          style={{
+                            padding: "10px 18px",
+                            borderRadius: "10px",
+                            border: "1px solid #d4c9b8",
+                            background: "#ffffff",
+                            color: "#6d5b4b",
+                            fontWeight: 600,
+                            fontSize: "0.85rem",
+                            cursor: "pointer"
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={editProfileSaving}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            padding: "10px 24px",
+                            borderRadius: "10px",
+                            border: "none",
+                            background: "linear-gradient(135deg, #d4af37 0%, #b8860b 100%)",
+                            color: "#ffffff",
+                            fontWeight: 800,
+                            fontSize: "0.88rem",
+                            cursor: editProfileSaving ? "not-allowed" : "pointer",
+                            boxShadow: "0 4px 14px rgba(184, 134, 11, 0.35)"
+                          }}
+                        >
+                          {editProfileSaving ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                          <span>{editProfileSaving ? "Saving..." : "Save Changes"}</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
-              </section>
+              )}
             </div>
           ) : null}
 
           {activePage === "Staff Profiles" ? (
             <>
               <div className="management-grid two-columns">
-              <section className="form-card card-appear">
-                <div className="card-headline">
-                  <User size={18} />
-                  <h3>Update Staff Profile</h3>
-                </div>
-                <form className="stack-form" onSubmit={onUpdateTeacherProfile}>
-                  <div className="form-section">
-                    <div className="form-section-title">
-                      Select Staff Member
-                    </div>
-                    <label>
-                      <span>Full Name</span>
-                      <select
-                        name="full_name"
-                        value={adminForms.teacherProfile.full_name}
-                        onChange={(e) => {
-                          const selectedName = e.target.value;
-                          if (!selectedName) {
+                <section className="form-card card-appear">
+                  <div className="card-headline">
+                    <User size={18} />
+                    <h3>Update Staff Profile</h3>
+                  </div>
+                  <form className="stack-form" onSubmit={onUpdateTeacherProfile}>
+                    <div className="form-section">
+                      <div className="form-section-title">
+                        Select Staff Member
+                      </div>
+                      <label>
+                        <span>Full Name</span>
+                        <select
+                          name="full_name"
+                          value={adminForms.teacherProfile.full_name}
+                          onChange={(e) => {
+                            const selectedName = e.target.value;
+                            if (!selectedName) {
+                              setAdminForms((curr) => ({
+                                ...curr,
+                                teacherProfile: {
+                                  user_id: "",
+                                  full_name: "",
+                                  photo_url: "",
+                                  phone_number: "",
+                                  whatsapp_number: "",
+                                  salary_per_minute: "2.3",
+                                  show_salary_card: true,
+                                  teacher_role: "muhaffiz",
+                                },
+                              }));
+                              return;
+                            }
+                            const existingProfile = teacherProfiles.find(
+                              (p) =>
+                                normalizeText(p.full_name) ===
+                                normalizeText(selectedName),
+                            );
+                            const existingAccess = portalAccessList.find(
+                              (a) =>
+                                normalizeText(a.full_name) ===
+                                normalizeText(selectedName),
+                            );
+
+                            const rawSalary =
+                              existingProfile?.salary_per_minute ??
+                              existingAccess?.salary_per_minute;
+                            const salaryStr =
+                              rawSalary != null ? String(rawSalary) : "2.3";
+
                             setAdminForms((curr) => ({
                               ...curr,
                               teacherProfile: {
-                                user_id: "",
-                                full_name: "",
-                                photo_url: "",
-                                phone_number: "",
-                                whatsapp_number: "",
-                                salary_per_minute: "2.3",
-                                show_salary_card: true,
-                                teacher_role: "muhaffiz",
+                                user_id:
+                                  existingProfile?.user_id ||
+                                  existingAccess?.user_id ||
+                                  "",
+                                full_name: selectedName,
+                                phone_number: existingProfile?.phone_number || "",
+                                whatsapp_number:
+                                  existingProfile?.whatsapp_number || "",
+                                photo_url:
+                                  existingProfile?.photo_url ||
+                                  existingAccess?.photo_url ||
+                                  "",
+                                salary_per_minute: salaryStr,
+                                show_salary_card:
+                                  existingProfile?.show_salary_card ??
+                                  existingAccess?.show_salary_card ??
+                                  true,
+                                teacher_role:
+                                  existingProfile?.teacher_role || "muhaffiz",
                               },
                             }));
-                            return;
-                          }
-                          const existingProfile = teacherProfiles.find(
-                            (p) =>
-                              normalizeText(p.full_name) ===
-                              normalizeText(selectedName),
-                          );
-                          const existingAccess = portalAccessList.find(
-                            (a) =>
-                              normalizeText(a.full_name) ===
-                              normalizeText(selectedName),
-                          );
+                          }}
+                          required
+                          className="premium-select"
+                        >
+                          <option value="">-- Select Staff Member --</option>
+                          {(() => {
+                            const renderedNames = new Set();
+                            const opts = [];
 
-                          const rawSalary =
-                            existingProfile?.salary_per_minute ??
-                            existingAccess?.salary_per_minute;
-                          const salaryStr =
-                            rawSalary != null ? String(rawSalary) : "2.3";
+                            (portalAccessList || [])
+                              .filter((a) => {
+                                const r = normalizeText(a.portal_role || "");
+                                return (
+                                  r.includes("teacher") ||
+                                  r.includes("muhaffiz") ||
+                                  r.includes("kibar") ||
+                                  r.includes("masool") ||
+                                  r.includes("musaid") ||
+                                  r.includes("admin") ||
+                                  r.includes("staff")
+                                );
+                              })
+                              .forEach((a) => {
+                                const n = a.full_name || a.email;
+                                if (n && !renderedNames.has(normalizeText(n))) {
+                                  renderedNames.add(normalizeText(n));
+                                  opts.push(
+                                    <option key={`pa-${a.id || n}`} value={n}>
+                                      {n} ({a.portal_role || "Staff"})
+                                    </option>,
+                                  );
+                                }
+                              });
 
-                          setAdminForms((curr) => ({
-                            ...curr,
-                            teacherProfile: {
-                              user_id:
-                                existingProfile?.user_id ||
-                                existingAccess?.user_id ||
-                                "",
-                              full_name: selectedName,
-                              phone_number: existingProfile?.phone_number || "",
-                              whatsapp_number:
-                                existingProfile?.whatsapp_number || "",
-                              photo_url:
-                                existingProfile?.photo_url ||
-                                existingAccess?.photo_url ||
-                                "",
-                              salary_per_minute: salaryStr,
-                              show_salary_card:
-                                existingProfile?.show_salary_card ??
-                                existingAccess?.show_salary_card ??
-                                true,
-                              teacher_role:
-                                existingProfile?.teacher_role || "muhaffiz",
-                            },
-                          }));
-                        }}
-                        required
-                        className="premium-select"
-                      >
-                        <option value="">-- Select Staff Member --</option>
-                        {(() => {
-                          const renderedNames = new Set();
-                          const opts = [];
-
-                          (portalAccessList || [])
-                            .filter((a) => {
-                              const r = normalizeText(a.portal_role || "");
-                              return (
-                                r.includes("teacher") ||
-                                r.includes("muhaffiz") ||
-                                r.includes("kibar") ||
-                                r.includes("masool") ||
-                                r.includes("musaid") ||
-                                r.includes("admin") ||
-                                r.includes("staff")
-                              );
-                            })
-                            .forEach((a) => {
-                              const n = a.full_name || a.email;
+                            (teacherProfiles || []).forEach((tp) => {
+                              const n = tp.full_name;
                               if (n && !renderedNames.has(normalizeText(n))) {
                                 renderedNames.add(normalizeText(n));
                                 opts.push(
-                                  <option key={`pa-${a.id || n}`} value={n}>
-                                    {n} ({a.portal_role || "Staff"})
+                                  <option key={`tp-${tp.id || n}`} value={n}>
+                                    {n} (Profile)
                                   </option>,
                                 );
                               }
                             });
 
-                          (teacherProfiles || []).forEach((tp) => {
-                            const n = tp.full_name;
-                            if (n && !renderedNames.has(normalizeText(n))) {
-                              renderedNames.add(normalizeText(n));
-                              opts.push(
-                                <option key={`tp-${tp.id || n}`} value={n}>
-                                  {n} (Profile)
-                                </option>,
-                              );
-                            }
-                          });
-
-                          return opts;
-                        })()}
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="form-section">
-                    <div className="form-section-title">
-                      Contact Information
-                    </div>
-                    <div className="form-grid">
-                      <label>
-                        <span>
-                          <Phone size={14} /> Phone
-                        </span>
-                        <input
-                          type="text"
-                          name="phone_number"
-                          value={adminForms.teacherProfile.phone_number}
-                          onChange={onAdminFormChange("teacherProfile")}
-                          placeholder="+92 300 1234567"
-                        />
-                      </label>
-                      <label>
-                        <span>
-                          <MessageCircle size={14} /> WhatsApp
-                        </span>
-                        <input
-                          type="text"
-                          name="whatsapp_number"
-                          value={adminForms.teacherProfile.whatsapp_number}
-                          onChange={onAdminFormChange("teacherProfile")}
-                          placeholder="923001234567"
-                        />
+                            return opts;
+                          })()}
+                        </select>
                       </label>
                     </div>
-                  </div>
 
-                  <div className="form-section">
-                    <div className="form-section-title">Profile Photo</div>
-                    <div className="photo-upload-field">
-                      <div className="photo-upload-row">
-                        <label className="photo-upload-btn">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={onTeacherPhotoUpload}
-                          />
-                          {uploadingTeacherPhoto ? (
-                            <span className="upload-status">
-                              <span className="upload-spinner" />
-                              Uploading...
-                            </span>
-                          ) : (
-                            <span className="upload-status">
-                              <svg
-                                width="16"
-                                height="16"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              >
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="17 8 12 3 7 8" />
-                                <line x1="12" y1="3" x2="12" y2="15" />
-                              </svg>
-                              Upload Photo
-                            </span>
-                          )}
-                        </label>
-                        {adminForms.teacherProfile.photo_url ? (
-                          <div className="photo-preview-wrap">
-                            <img
-                              key={adminForms.teacherProfile.photo_url}
-                              src={adminForms.teacherProfile.photo_url}
-                              alt="Uploaded photo preview"
-                              className="photo-preview-circle"
-                              onError={(e) => {
-                                e.currentTarget.style.visibility = "hidden";
-                              }}
-                            />
-                            <span
-                              className="photo-preview-fallback"
-                              aria-hidden="true"
-                            >
-                              👤
-                            </span>
-                            <span className="photo-uploaded-badge">
-                              <CheckCircle size={12} /> Uploaded
-                            </span>
-                          </div>
-                        ) : null}
+                    <div className="form-section">
+                      <div className="form-section-title">
+                        Contact Information
                       </div>
-                      <input
-                        type="text"
-                        name="photo_url"
-                        value={adminForms.teacherProfile.photo_url}
-                        onChange={onAdminFormChange("teacherProfile")}
-                        placeholder="https://example.com/photo.jpg"
-                        className="photo-url-input"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-section">
-                    <div className="form-section-title">Salary Settings</div>
-                    <div className="form-grid">
-                      <label>
-                        <span>Salary per Minute (Rs.)</span>
-                        <div className="input-with-icon">
-                          <span className="input-icon">Rs.</span>
+                      <div className="form-grid">
+                        <label>
+                          <span>
+                            <Phone size={14} /> Phone
+                          </span>
                           <input
-                            type="number"
-                            step="0.1"
-                            name="salary_per_minute"
-                            value={
-                              adminForms.teacherProfile.salary_per_minute ||
-                              "2.3"
-                            }
+                            type="text"
+                            name="phone_number"
+                            value={adminForms.teacherProfile.phone_number}
                             onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="+92 300 1234567"
                           />
+                        </label>
+                        <label>
+                          <span>
+                            <MessageCircle size={14} /> WhatsApp
+                          </span>
+                          <input
+                            type="text"
+                            name="whatsapp_number"
+                            value={adminForms.teacherProfile.whatsapp_number}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="923001234567"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="form-section">
+                      <div className="form-section-title">Profile Photo</div>
+                      <div className="photo-upload-field">
+                        <div className="photo-upload-row">
+                          <label className="photo-upload-btn">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={onTeacherPhotoUpload}
+                            />
+                            {uploadingTeacherPhoto ? (
+                              <span className="upload-status">
+                                <span className="upload-spinner" />
+                                Uploading...
+                              </span>
+                            ) : (
+                              <span className="upload-status">
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <polyline points="17 8 12 3 7 8" />
+                                  <line x1="12" y1="3" x2="12" y2="15" />
+                                </svg>
+                                Upload Photo
+                              </span>
+                            )}
+                          </label>
+                          {adminForms.teacherProfile.photo_url ? (
+                            <div className="photo-preview-wrap">
+                              <img
+                                key={adminForms.teacherProfile.photo_url}
+                                src={adminForms.teacherProfile.photo_url}
+                                alt="Uploaded photo preview"
+                                className="photo-preview-circle"
+                                onError={(e) => {
+                                  e.currentTarget.style.visibility = "hidden";
+                                }}
+                              />
+                              <span
+                                className="photo-preview-fallback"
+                                aria-hidden="true"
+                              >
+                                👤
+                              </span>
+                              <span className="photo-uploaded-badge">
+                                <CheckCircle size={12} /> Uploaded
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
-                      </label>
-                      <label className="checkbox-inline">
                         <input
-                          type="checkbox"
-                          name="show_salary_card"
-                          checked={adminForms.teacherProfile.show_salary_card}
-                          onChange={(e) => {
-                            setAdminForms((curr) => ({
-                              ...curr,
-                              teacherProfile: {
-                                ...curr.teacherProfile,
-                                show_salary_card: e.target.checked,
-                              },
-                            }));
-                          }}
+                          type="text"
+                          name="photo_url"
+                          value={adminForms.teacherProfile.photo_url}
+                          onChange={onAdminFormChange("teacherProfile")}
+                          placeholder="https://example.com/photo.jpg"
+                          className="photo-url-input"
                         />
-                        <span>Show Salary Card to Teacher</span>
+                      </div>
+                    </div>
+
+                    <div className="form-section">
+                      <div className="form-section-title">Salary Settings</div>
+                      <div className="form-grid">
+                        <label>
+                          <span>Salary per Minute (Rs.)</span>
+                          <div className="input-with-icon">
+                            <span className="input-icon">Rs.</span>
+                            <input
+                              type="number"
+                              step="0.1"
+                              name="salary_per_minute"
+                              value={
+                                adminForms.teacherProfile.salary_per_minute ||
+                                "2.3"
+                              }
+                              onChange={onAdminFormChange("teacherProfile")}
+                            />
+                          </div>
+                        </label>
+                        <label className="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            name="show_salary_card"
+                            checked={adminForms.teacherProfile.show_salary_card}
+                            onChange={(e) => {
+                              setAdminForms((curr) => ({
+                                ...curr,
+                                teacherProfile: {
+                                  ...curr.teacherProfile,
+                                  show_salary_card: e.target.checked,
+                                },
+                              }));
+                            }}
+                          />
+                          <span>Show Salary Card to Teacher</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="form-section">
+                      <div className="form-section-title">Teacher Role</div>
+                      <label>
+                        <span>Designation</span>
+                        <select
+                          name="teacher_role"
+                          value={
+                            adminForms.teacherProfile.teacher_role || "muhaffiz"
+                          }
+                          onChange={onAdminFormChange("teacherProfile")}
+                          className="premium-select"
+                        >
+                          <option value="muhaffiz">Muhaffiz (Default)</option>
+                          <option value="masool">Masool (Supervisor)</option>
+                          <option value="musaid">Musaid (Assistant)</option>
+                        </select>
                       </label>
                     </div>
+
+                    <button type="submit" className="action-button">
+                      <CheckCircle size={16} />
+                      Save Profile
+                    </button>
+                  </form>
+                </section>
+
+                <section
+                  className="data-card card-appear"
+                  style={{ animationDelay: "0.1s" }}
+                >
+                  <div className="card-headline">
+                    <ShieldCheck size={18} />
+                    <h3>Existing Profiles</h3>
+                    <span className="badge-count">{teacherProfiles.length}</span>
                   </div>
 
-                  <div className="form-section">
-                    <div className="form-section-title">Teacher Role</div>
-                    <label>
-                      <span>Designation</span>
-                      <select
-                        name="teacher_role"
-                        value={
-                          adminForms.teacherProfile.teacher_role || "muhaffiz"
-                        }
-                        onChange={onAdminFormChange("teacherProfile")}
-                        className="premium-select"
+                  {adminForms.teacherProfile.full_name &&
+                    (() => {
+                      const sel = adminForms.teacherProfile;
+                      const access = portalAccessList.find(
+                        (a) =>
+                          normalizeText(a.full_name) ===
+                          normalizeText(sel.full_name),
+                      );
+                      return (
+                        <div className="preview-card">
+                          <div className="preview-card-header">
+                            {sel.photo_url ? (
+                              <img
+                                src={sel.photo_url}
+                                alt=""
+                                className="preview-avatar"
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.style.display = "none";
+                                  const fb = e.currentTarget.parentElement?.querySelector(".preview-avatar-fallback");
+                                  if (fb) fb.style.display = "flex";
+                                }}
+                              />
+                            ) : null}
+                            <div
+                              className="preview-avatar preview-avatar-fallback"
+                              style={{
+                                display: sel.photo_url ? "none" : "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                background: "rgba(197, 160, 89, 0.15)",
+                                color: "var(--primary-gold, #c5a059)",
+                              }}
+                            >
+                              <User size={18} />
+                            </div>
+                            <div className="preview-info">
+                              <strong>{sel.full_name}</strong>
+                              {access && (
+                                <span className="preview-role-badge">
+                                  {access.portal_role}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="preview-details">
+                            {sel.phone_number && (
+                              <div className="preview-detail-row">
+                                <Phone size={13} />
+                                <span>{sel.phone_number}</span>
+                              </div>
+                            )}
+                            {sel.whatsapp_number && (
+                              <div className="preview-detail-row">
+                                <MessageCircle size={13} />
+                                <span>{sel.whatsapp_number}</span>
+                              </div>
+                            )}
+                            <div className="preview-detail-row">
+                              <span className="preview-salary-label">
+                                Salary Rate
+                              </span>
+                              <span className="preview-salary-value">
+                                Rs. {sel.salary_per_minute || "2.3"} /min
+                              </span>
+                            </div>
+                            <div className="preview-detail-row">
+                              <span className="preview-salary-label">
+                                Card Visibility
+                              </span>
+                              <span
+                                className={`preview-status-badge ${sel.show_salary_card ? "active" : "inactive"}`}
+                              >
+                                {sel.show_salary_card ? "Visible" : "Hidden"}
+                              </span>
+                            </div>
+                            <div className="preview-detail-row">
+                              <span className="preview-salary-label">
+                                Teacher Role
+                              </span>
+                              <span className="preview-status-badge active">
+                                {(sel.teacher_role || "muhaffiz")
+                                  .charAt(0)
+                                  .toUpperCase() +
+                                  (sel.teacher_role || "muhaffiz").slice(1)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                  <div className="record-stack">
+                    {teacherProfiles.map((profile) => (
+                      <article
+                        key={profile.id}
+                        className="record-card flex-row-card"
                       >
-                        <option value="muhaffiz">Muhaffiz (Default)</option>
-                        <option value="masool">Masool (Supervisor)</option>
-                        <option value="musaid">Musaid (Assistant)</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <button type="submit" className="action-button">
-                    <CheckCircle size={16} />
-                    Save Profile
-                  </button>
-                </form>
-              </section>
-
-              <section
-                className="data-card card-appear"
-                style={{ animationDelay: "0.1s" }}
-              >
-                <div className="card-headline">
-                  <ShieldCheck size={18} />
-                  <h3>Existing Profiles</h3>
-                  <span className="badge-count">{teacherProfiles.length}</span>
-                </div>
-
-                {adminForms.teacherProfile.full_name &&
-                  (() => {
-                    const sel = adminForms.teacherProfile;
-                    const access = portalAccessList.find(
-                      (a) =>
-                        normalizeText(a.full_name) ===
-                        normalizeText(sel.full_name),
-                    );
-                    return (
-                      <div className="preview-card">
-                        <div className="preview-card-header">
-                          {sel.photo_url ? (
+                        <div className="profile-identity-row">
+                          {profile.photo_url ? (
                             <img
-                              src={sel.photo_url}
+                              src={profile.photo_url}
                               alt=""
-                              className="preview-avatar"
+                              className="user-dp-badge"
                               onError={(e) => {
                                 e.currentTarget.onerror = null;
                                 e.currentTarget.style.display = "none";
-                                const fb = e.currentTarget.parentElement?.querySelector(".preview-avatar-fallback");
+                                const fb = e.currentTarget.parentElement?.querySelector(".user-dp-badge-fallback");
                                 if (fb) fb.style.display = "flex";
                               }}
                             />
                           ) : null}
                           <div
-                            className="preview-avatar preview-avatar-fallback"
+                            className="user-dp-badge user-dp-badge-fallback"
                             style={{
-                              display: sel.photo_url ? "none" : "flex",
+                              display: profile.photo_url ? "none" : "flex",
                               alignItems: "center",
                               justifyContent: "center",
                               background: "rgba(197, 160, 89, 0.15)",
@@ -30297,176 +30454,88 @@ function AdminPortal({
                           >
                             <User size={18} />
                           </div>
-                          <div className="preview-info">
-                            <strong>{sel.full_name}</strong>
-                            {access && (
-                              <span className="preview-role-badge">
-                                {access.portal_role}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="preview-details">
-                          {sel.phone_number && (
-                            <div className="preview-detail-row">
-                              <Phone size={13} />
-                              <span>{sel.phone_number}</span>
-                            </div>
-                          )}
-                          {sel.whatsapp_number && (
-                            <div className="preview-detail-row">
-                              <MessageCircle size={13} />
-                              <span>{sel.whatsapp_number}</span>
-                            </div>
-                          )}
-                          <div className="preview-detail-row">
-                            <span className="preview-salary-label">
-                              Salary Rate
-                            </span>
-                            <span className="preview-salary-value">
-                              Rs. {sel.salary_per_minute || "2.3"} /min
-                            </span>
-                          </div>
-                          <div className="preview-detail-row">
-                            <span className="preview-salary-label">
-                              Card Visibility
-                            </span>
-                            <span
-                              className={`preview-status-badge ${sel.show_salary_card ? "active" : "inactive"}`}
+                          <div>
+                            <strong>{profile.full_name}</strong>
+                            <p
+                              className="record-sub"
+                              style={{
+                                display: "flex",
+                                gap: "6px",
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                              }}
                             >
-                              {sel.show_salary_card ? "Visible" : "Hidden"}
-                            </span>
-                          </div>
-                          <div className="preview-detail-row">
-                            <span className="preview-salary-label">
-                              Teacher Role
-                            </span>
-                            <span className="preview-status-badge active">
-                              {(sel.teacher_role || "muhaffiz")
-                                .charAt(0)
-                                .toUpperCase() +
-                                (sel.teacher_role || "muhaffiz").slice(1)}
-                            </span>
+                              <span
+                                className="preview-status-badge"
+                                style={{ fontSize: "10px", padding: "2px 8px" }}
+                              >
+                                {(profile.teacher_role || "muhaffiz")
+                                  .charAt(0)
+                                  .toUpperCase() +
+                                  (profile.teacher_role || "muhaffiz").slice(1)}
+                              </span>
+                              {profile.whatsapp_number || "No contact"}
+                            </p>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })()}
-
-                <div className="record-stack">
-                  {teacherProfiles.map((profile) => (
-                    <article
-                      key={profile.id}
-                      className="record-card flex-row-card"
-                    >
-                      <div className="profile-identity-row">
-                        {profile.photo_url ? (
-                          <img
-                            src={profile.photo_url}
-                            alt=""
-                            className="user-dp-badge"
-                            onError={(e) => {
-                              e.currentTarget.onerror = null;
-                              e.currentTarget.style.display = "none";
-                              const fb = e.currentTarget.parentElement?.querySelector(".user-dp-badge-fallback");
-                              if (fb) fb.style.display = "flex";
-                            }}
-                          />
-                        ) : null}
                         <div
-                          className="user-dp-badge user-dp-badge-fallback"
                           style={{
-                            display: profile.photo_url ? "none" : "flex",
+                            display: "flex",
+                            gap: "6px",
                             alignItems: "center",
-                            justifyContent: "center",
-                            background: "rgba(197, 160, 89, 0.15)",
-                            color: "var(--primary-gold, #c5a059)",
                           }}
                         >
-                          <User size={18} />
-                        </div>
-                        <div>
-                          <strong>{profile.full_name}</strong>
-                          <p
-                            className="record-sub"
-                            style={{
-                              display: "flex",
-                              gap: "6px",
-                              alignItems: "center",
-                              flexWrap: "wrap",
+                          <button
+                            className="delete-icon-btn"
+                            onClick={() => {
+                              const targetTable =
+                                portalRole === "kibar-admin" ||
+                                  portalRole === "kibar-teacher" ||
+                                  getSectionScope() === "kibar"
+                                  ? "kibar_teacher_profiles"
+                                  : "teacher_profiles";
+                              onDeleteRecord(targetTable, "id")(profile.id);
                             }}
                           >
-                            <span
-                              className="preview-status-badge"
-                              style={{ fontSize: "10px", padding: "2px 8px" }}
-                            >
-                              {(profile.teacher_role || "muhaffiz")
-                                .charAt(0)
-                                .toUpperCase() +
-                                (profile.teacher_role || "muhaffiz").slice(1)}
-                            </span>
-                            {profile.whatsapp_number || "No contact"}
-                          </p>
+                            <Trash size={16} />
+                          </button>
+                          <button
+                            className="action-button mini"
+                            style={{
+                              background: "var(--primary-gold)",
+                              color: "#fff",
+                              border: "none",
+                              padding: "6px 12px",
+                              borderRadius: "8px",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                            }}
+                            onClick={() => setResetPasswordTarget(profile)}
+                          >
+                            <KeyRound size={12} />
+                            Reset Password
+                          </button>
                         </div>
-                      </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: "6px",
-                          alignItems: "center",
-                        }}
-                      >
-                        <button
-                          className="delete-icon-btn"
-                          onClick={() => {
-                            const targetTable =
-                              portalRole === "kibar-admin" ||
-                              portalRole === "kibar-teacher" ||
-                              getSectionScope() === "kibar"
-                                ? "kibar_teacher_profiles"
-                                : "teacher_profiles";
-                            onDeleteRecord(targetTable, "id")(profile.id);
-                          }}
-                        >
-                          <Trash size={16} />
-                        </button>
-                        <button
-                          className="action-button mini"
-                          style={{
-                            background: "var(--primary-gold)",
-                            color: "#fff",
-                            border: "none",
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "4px",
-                          }}
-                          onClick={() => setResetPasswordTarget(profile)}
-                        >
-                          <KeyRound size={12} />
-                          Reset Password
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                  {teacherProfiles.length === 0 && (
-                    <p className="empty-state-text">
-                      No staff profiles yet. Create one above.
-                    </p>
-                  )}
-                </div>
-              </section>
-            </div>
-            <StaffProfilePermissionsManager
-              teachers={teacherProfiles}
-              onShowAction={onShowAction}
-            />
-          </>
-        ) : null}
+                      </article>
+                    ))}
+                    {teacherProfiles.length === 0 && (
+                      <p className="empty-state-text">
+                        No staff profiles yet. Create one above.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              </div>
+              <StaffProfilePermissionsManager
+                teachers={teacherProfiles}
+                onShowAction={onShowAction}
+              />
+            </>
+          ) : null}
 
           {activePage === "Faculty" ? (
             <div className="management-grid" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -30495,7 +30564,7 @@ function AdminPortal({
                       const latestAttendance = teacherAttendance.find(
                         (a) =>
                           normalizeText(a.teacher_name) ===
-                            normalizeText(profile.full_name) &&
+                          normalizeText(profile.full_name) &&
                           a.attendance_date === today,
                       );
 
@@ -30578,7 +30647,7 @@ function AdminPortal({
                                           `mins-${profile.id}`,
                                         ).value || 90;
                                       onRecordTeacherAttendance(null, {
-                                        teacher_name: profile.full_name,
+                                        teacher_name: profile.full_name || profile.name || profile.student_name || "Student",
                                         attendance_date: today,
                                         minutes_present: Number(mins),
                                         status: "Present",
@@ -30599,7 +30668,7 @@ function AdminPortal({
                                     className={`p-mark-btn p-absent ${latestAttendance?.status === "Absent" ? "active" : ""}`}
                                     onClick={() =>
                                       onRecordTeacherAttendance(null, {
-                                        teacher_name: profile.full_name,
+                                        teacher_name: profile.full_name || profile.name || profile.student_name || "Student",
                                         attendance_date: today,
                                         minutes_present: 0,
                                         status: "Absent",
@@ -30638,11 +30707,11 @@ function AdminPortal({
                   {teacherProfiles.filter(
                     (profile) => profile.show_salary_card === true,
                   ).length === 0 && (
-                    <div className="empty-state">
-                      <Users size={48} opacity={0.2} />
-                      <p>No teachers found with 'Show Salary Card' enabled.</p>
-                    </div>
-                  )}
+                      <div className="empty-state">
+                        <Users size={48} opacity={0.2} />
+                        <p>No teachers found with 'Show Salary Card' enabled.</p>
+                      </div>
+                    )}
                 </div>
               </section>
             </div>
@@ -30701,8 +30770,8 @@ function AdminPortal({
                         name="portal_role"
                         value={
                           isKibarAdmin &&
-                          (!adminForms.portalAccess.portal_role ||
-                            !adminForms.portalAccess.portal_role.startsWith("kibar-"))
+                            (!adminForms.portalAccess.portal_role ||
+                              !adminForms.portalAccess.portal_role.startsWith("kibar-"))
                             ? "kibar-student"
                             : adminForms.portalAccess.portal_role
                         }
@@ -31753,38 +31822,38 @@ function AdminPortal({
                         jadwal_week_start:
                           jadwalSettingsDraft.jadwal_type === "weekly"
                             ? (() => {
-                                const n = new Date();
-                                const t = n.getDay();
-                                let sat;
-                                if (t === 5) {
-                                  sat = new Date(n);
-                                  sat.setDate(n.getDate() + 1);
-                                } else {
-                                  const db = (t - 6 + 7) % 7;
-                                  sat = new Date(n);
-                                  sat.setDate(n.getDate() - db);
-                                }
-                                return sat.toISOString().split("T")[0];
-                              })()
+                              const n = new Date();
+                              const t = n.getDay();
+                              let sat;
+                              if (t === 5) {
+                                sat = new Date(n);
+                                sat.setDate(n.getDate() + 1);
+                              } else {
+                                const db = (t - 6 + 7) % 7;
+                                sat = new Date(n);
+                                sat.setDate(n.getDate() - db);
+                              }
+                              return sat.toISOString().split("T")[0];
+                            })()
                             : jadwalSettingsDraft.jadwal_week_start,
                         jadwal_week_end:
                           jadwalSettingsDraft.jadwal_type === "weekly"
                             ? (() => {
-                                const n = new Date();
-                                const t = n.getDay();
-                                let sat;
-                                if (t === 5) {
-                                  sat = new Date(n);
-                                  sat.setDate(n.getDate() + 1);
-                                } else {
-                                  const db = (t - 6 + 7) % 7;
-                                  sat = new Date(n);
-                                  sat.setDate(n.getDate() - db);
-                                }
-                                const fri = new Date(sat);
-                                fri.setDate(sat.getDate() + 6);
-                                return fri.toISOString().split("T")[0];
-                              })()
+                              const n = new Date();
+                              const t = n.getDay();
+                              let sat;
+                              if (t === 5) {
+                                sat = new Date(n);
+                                sat.setDate(n.getDate() + 1);
+                              } else {
+                                const db = (t - 6 + 7) % 7;
+                                sat = new Date(n);
+                                sat.setDate(n.getDate() - db);
+                              }
+                              const fri = new Date(sat);
+                              fri.setDate(sat.getDate() + 6);
+                              return fri.toISOString().split("T")[0];
+                            })()
                             : jadwalSettingsDraft.jadwal_week_end,
                         jadwal_pdf_title: jadwalSettingsDraft.jadwal_pdf_title,
                         jadwal_pdf_subtitle:
@@ -32081,458 +32150,458 @@ function AdminPortal({
                         below each day name on the Jadwal.
                       </small>
                       {jadwalSettingsDraft.jadwal_week_start &&
-                      jadwalSettingsDraft.jadwal_week_end
+                        jadwalSettingsDraft.jadwal_week_end
                         ? (() => {
-                            const d1 = new Date(
-                              jadwalSettingsDraft.jadwal_week_start +
-                                "T00:00:00Z",
+                          const d1 = new Date(
+                            jadwalSettingsDraft.jadwal_week_start +
+                            "T00:00:00Z",
+                          );
+                          const d2 = new Date(
+                            jadwalSettingsDraft.jadwal_week_end +
+                            "T00:00:00Z",
+                          );
+                          const dayNames = [
+                            "Sunday",
+                            "Monday",
+                            "Tuesday",
+                            "Wednesday",
+                            "Thursday",
+                            "Friday",
+                            "Saturday",
+                          ];
+                          const items = [];
+                          const cur = new Date(d1);
+                          while (cur <= d2) {
+                            const ds = cur.toISOString().split("T")[0];
+                            items.push(
+                              dayNames[cur.getUTCDay()] + " (" + ds + ")",
                             );
-                            const d2 = new Date(
-                              jadwalSettingsDraft.jadwal_week_end +
-                                "T00:00:00Z",
-                            );
-                            const dayNames = [
-                              "Sunday",
-                              "Monday",
-                              "Tuesday",
-                              "Wednesday",
-                              "Thursday",
-                              "Friday",
-                              "Saturday",
-                            ];
-                            const items = [];
-                            const cur = new Date(d1);
-                            while (cur <= d2) {
-                              const ds = cur.toISOString().split("T")[0];
-                              items.push(
-                                dayNames[cur.getUTCDay()] + " (" + ds + ")",
-                              );
-                              cur.setUTCDate(cur.getUTCDate() + 1);
-                            }
-                            if (items.length > 19) {
-                              items.pop();
-                            }
-                            let totalDays = Math.max(
-                              0,
-                              Math.floor((d2 - d1) / 86400000) + 1,
-                            );
-                            totalDays = items.length;
-                            if (totalDays < 1) return null;
-                            return (
+                            cur.setUTCDate(cur.getUTCDate() + 1);
+                          }
+                          if (items.length > 19) {
+                            items.pop();
+                          }
+                          let totalDays = Math.max(
+                            0,
+                            Math.floor((d2 - d1) / 86400000) + 1,
+                          );
+                          totalDays = items.length;
+                          if (totalDays < 1) return null;
+                          return (
+                            <div
+                              style={{
+                                marginTop: "16px",
+                                background: "rgba(212,175,55,0.06)",
+                                borderRadius: "12px",
+                                padding: "16px",
+                                border: "1px solid rgba(212,175,55,0.12)",
+                              }}
+                            >
                               <div
                                 style={{
-                                  marginTop: "16px",
-                                  background: "rgba(212,175,55,0.06)",
-                                  borderRadius: "12px",
-                                  padding: "16px",
-                                  border: "1px solid rgba(212,175,55,0.12)",
+                                  display: "flex",
+                                  alignItems: "baseline",
+                                  gap: "8px",
+                                  marginBottom: "10px",
                                 }}
                               >
-                                <div
+                                <span
                                   style={{
-                                    display: "flex",
-                                    alignItems: "baseline",
-                                    gap: "8px",
-                                    marginBottom: "10px",
+                                    fontSize: "2rem",
+                                    fontWeight: 700,
+                                    color: "var(--primary-gold)",
+                                    fontFamily: "'Cinzel', serif",
+                                    lineHeight: 1,
                                   }}
                                 >
-                                  <span
-                                    style={{
-                                      fontSize: "2rem",
-                                      fontWeight: 700,
-                                      color: "var(--primary-gold)",
-                                      fontFamily: "'Cinzel', serif",
-                                      lineHeight: 1,
-                                    }}
-                                  >
-                                    {totalDays}
-                                  </span>
-                                  <span
-                                    style={{
-                                      fontSize: "0.8rem",
-                                      color: "var(--soft-brown)",
-                                      textTransform: "uppercase",
-                                      letterSpacing: "1px",
-                                    }}
-                                  >
-                                    Day{totalDays !== 1 ? "s" : ""} — teacher
-                                    will fill {totalDays} day
-                                    {totalDays !== 1 ? "s" : ""}
-                                  </span>
-                                </div>
-                                <div
+                                  {totalDays}
+                                </span>
+                                <span
                                   style={{
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    gap: "6px",
+                                    fontSize: "0.8rem",
+                                    color: "var(--soft-brown)",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "1px",
                                   }}
                                 >
-                                  {items.map((d, i) => (
-                                    <span
-                                      key={i}
-                                      style={{
-                                        padding: "4px 10px",
-                                        background:
-                                          i % 2 === 0
-                                            ? "rgba(212,175,55,0.1)"
-                                            : "rgba(255,255,255,0.5)",
-                                        borderRadius: "20px",
-                                        fontSize: "0.78rem",
-                                        color: "var(--text-secondary)",
-                                        border:
-                                          "1px solid rgba(212,175,55,0.08)",
-                                      }}
-                                    >
-                                      {d}
-                                    </span>
-                                  ))}
-                                </div>
+                                  Day{totalDays !== 1 ? "s" : ""} — teacher
+                                  will fill {totalDays} day
+                                  {totalDays !== 1 ? "s" : ""}
+                                </span>
+                              </div>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: "6px",
+                                }}
+                              >
+                                {items.map((d, i) => (
+                                  <span
+                                    key={i}
+                                    style={{
+                                      padding: "4px 10px",
+                                      background:
+                                        i % 2 === 0
+                                          ? "rgba(212,175,55,0.1)"
+                                          : "rgba(255,255,255,0.5)",
+                                      borderRadius: "20px",
+                                      fontSize: "0.78rem",
+                                      color: "var(--text-secondary)",
+                                      border:
+                                        "1px solid rgba(212,175,55,0.08)",
+                                    }}
+                                  >
+                                    {d}
+                                  </span>
+                                ))}
+                              </div>
 
-                                {/* Staff Password Reset Modal */}
-                                {resetPasswordTarget && (
+                              {/* Staff Password Reset Modal */}
+                              {resetPasswordTarget && (
+                                <div
+                                  className="notifications-panel-overlay"
+                                  onClick={() => setResetPasswordTarget(null)}
+                                >
                                   <div
-                                    className="notifications-panel-overlay"
-                                    onClick={() => setResetPasswordTarget(null)}
+                                    className="notifications-panel"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{
+                                      maxWidth: "400px",
+                                      padding: "24px",
+                                    }}
                                   >
                                     <div
-                                      className="notifications-panel"
-                                      onClick={(e) => e.stopPropagation()}
                                       style={{
-                                        maxWidth: "400px",
-                                        padding: "24px",
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        marginBottom: "16px",
                                       }}
                                     >
-                                      <div
+                                      <h3
                                         style={{
+                                          margin: 0,
                                           display: "flex",
-                                          justifyContent: "space-between",
                                           alignItems: "center",
-                                          marginBottom: "16px",
+                                          gap: "8px",
+                                          color: "var(--deep-brown)",
                                         }}
                                       >
-                                        <h3
-                                          style={{
-                                            margin: 0,
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "8px",
-                                            color: "var(--deep-brown)",
-                                          }}
-                                        >
-                                          <KeyRound size={18} /> Reset Password
-                                        </h3>
-                                        <button
-                                          className="panel-close-btn"
-                                          onClick={() =>
-                                            setResetPasswordTarget(null)
-                                          }
-                                        >
-                                          <X size={18} />
-                                        </button>
-                                      </div>
-                                      <p
+                                        <KeyRound size={18} /> Reset Password
+                                      </h3>
+                                      <button
+                                        className="panel-close-btn"
+                                        onClick={() =>
+                                          setResetPasswordTarget(null)
+                                        }
+                                      >
+                                        <X size={18} />
+                                      </button>
+                                    </div>
+                                    <p
+                                      style={{
+                                        fontSize: "13px",
+                                        color: "var(--soft-brown)",
+                                        marginBottom: "16px",
+                                      }}
+                                    >
+                                      Resetting password for:{" "}
+                                      <strong>
+                                        {resetPasswordTarget.full_name}
+                                      </strong>
+                                    </p>
+                                    <div
+                                      className="input-group"
+                                      style={{ marginBottom: "14px" }}
+                                    >
+                                      <label
                                         style={{
-                                          fontSize: "13px",
-                                          color: "var(--soft-brown)",
-                                          marginBottom: "16px",
+                                          fontSize: "11px",
+                                          fontWeight: 700,
+                                          color: "var(--primary-gold)",
+                                          display: "block",
+                                          marginBottom: "6px",
+                                          textTransform: "uppercase",
+                                          letterSpacing: "0.1em",
                                         }}
                                       >
-                                        Resetting password for:{" "}
-                                        <strong>
-                                          {resetPasswordTarget.full_name}
-                                        </strong>
-                                      </p>
-                                      <div
-                                        className="input-group"
-                                        style={{ marginBottom: "14px" }}
-                                      >
-                                        <label
-                                          style={{
-                                            fontSize: "11px",
-                                            fontWeight: 700,
-                                            color: "var(--primary-gold)",
-                                            display: "block",
-                                            marginBottom: "6px",
-                                            textTransform: "uppercase",
-                                            letterSpacing: "0.1em",
-                                          }}
-                                        >
-                                          New Password
-                                        </label>
-                                        <div className="password-input-wrapper has-left-icon">
-                                          <Lock
-                                            size={16}
-                                            className="password-left-icon"
-                                          />
-                                          <input
-                                            type={
-                                              showResetNewPass
-                                                ? "text"
-                                                : "password"
-                                            }
-                                            className="premium-input"
-                                            placeholder="Enter new password (min 6 chars)"
-                                            value={resetPasswordNewPass}
-                                            onChange={(e) =>
-                                              setResetPasswordNewPass(
-                                                e.target.value,
-                                              )
-                                            }
-                                            required
-                                          />
-                                          <button
-                                            type="button"
-                                            className="portal-password-toggle-btn"
-                                            onClick={() =>
-                                              setShowResetNewPass(
-                                                (prev) => !prev,
-                                              )
-                                            }
-                                            tabIndex={-1}
-                                            aria-label={
-                                              showResetNewPass
-                                                ? "Hide password"
-                                                : "Show password"
-                                            }
-                                          >
-                                            {showResetNewPass ? (
-                                              <EyeOff size={16} />
-                                            ) : (
-                                              <Eye size={16} />
-                                            )}
-                                          </button>
-                                        </div>
-                                      </div>
-                                      <div
-                                        className="input-group"
-                                        style={{ marginBottom: "16px" }}
-                                      >
-                                        <label
-                                          style={{
-                                            fontSize: "11px",
-                                            fontWeight: 700,
-                                            color: "var(--primary-gold)",
-                                            display: "block",
-                                            marginBottom: "6px",
-                                            textTransform: "uppercase",
-                                            letterSpacing: "0.1em",
-                                          }}
-                                        >
-                                          Confirm Password
-                                        </label>
-                                        <div className="password-input-wrapper has-left-icon">
-                                          <Lock
-                                            size={16}
-                                            className="password-left-icon"
-                                          />
-                                          <input
-                                            type={
-                                              showResetConfirmPass
-                                                ? "text"
-                                                : "password"
-                                            }
-                                            className="premium-input"
-                                            placeholder="Confirm new password"
-                                            value={resetPasswordConfirm}
-                                            onChange={(e) =>
-                                              setResetPasswordConfirm(
-                                                e.target.value,
-                                              )
-                                            }
-                                            required
-                                          />
-                                          <button
-                                            type="button"
-                                            className="portal-password-toggle-btn"
-                                            onClick={() =>
-                                              setShowResetConfirmPass(
-                                                (prev) => !prev,
-                                              )
-                                            }
-                                            tabIndex={-1}
-                                            aria-label={
-                                              showResetConfirmPass
-                                                ? "Hide password"
-                                                : "Show password"
-                                            }
-                                          >
-                                            {showResetConfirmPass ? (
-                                              <EyeOff size={16} />
-                                            ) : (
-                                              <Eye size={16} />
-                                            )}
-                                          </button>
-                                        </div>
-                                      </div>
-                                      {resetPasswordError && (
-                                        <div
-                                          className="error-message"
-                                          style={{ marginBottom: "12px" }}
-                                        >
-                                          <AlertCircle size={14} />
-                                          <span>{resetPasswordError}</span>
-                                        </div>
-                                      )}
-                                      {resetPasswordMessage && (
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "8px",
-                                            background: "#f0fdf4",
-                                            color: "#16a34a",
-                                            padding: "10px 14px",
-                                            borderRadius: "10px",
-                                            fontSize: "13px",
-                                            fontWeight: 600,
-                                            marginBottom: "12px",
-                                            border: "1px solid #dcfce7",
-                                          }}
-                                        >
-                                          <CheckCircle2 size={16} />
-                                          <span>{resetPasswordMessage}</span>
-                                        </div>
-                                      )}
-                                      <div
-                                        style={{ display: "flex", gap: "8px" }}
-                                      >
+                                        New Password
+                                      </label>
+                                      <div className="password-input-wrapper has-left-icon">
+                                        <Lock
+                                          size={16}
+                                          className="password-left-icon"
+                                        />
+                                        <input
+                                          type={
+                                            showResetNewPass
+                                              ? "text"
+                                              : "password"
+                                          }
+                                          className="premium-input"
+                                          placeholder="Enter new password (min 6 chars)"
+                                          value={resetPasswordNewPass}
+                                          onChange={(e) =>
+                                            setResetPasswordNewPass(
+                                              e.target.value,
+                                            )
+                                          }
+                                          required
+                                        />
                                         <button
-                                          className="action-button"
-                                          style={{
-                                            flex: 1,
-                                            background: "var(--primary-gold)",
-                                            color: "#fff",
-                                            border: "none",
-                                            padding: "10px",
-                                            borderRadius: "10px",
-                                            fontWeight: 700,
-                                            cursor: "pointer",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            justifyContent: "center",
-                                            gap: "6px",
-                                          }}
-                                          disabled={resetPasswordLoading}
-                                          onClick={async () => {
-                                            setResetPasswordError("");
-                                            setResetPasswordMessage("");
-                                            if (
-                                              !resetPasswordNewPass ||
-                                              resetPasswordNewPass.length < 6
-                                            ) {
-                                              setResetPasswordError(
-                                                "Password must be at least 6 characters.",
-                                              );
-                                              return;
-                                            }
-                                            if (
-                                              resetPasswordNewPass !==
-                                              resetPasswordConfirm
-                                            ) {
-                                              setResetPasswordError(
-                                                "Passwords do not match.",
-                                              );
-                                              return;
-                                            }
-                                            setResetPasswordLoading(true);
-                                            try {
-                                              const targetEmail = (
-                                                resetPasswordTarget.email || ""
-                                              ).trim();
-                                              const targetUserId =
-                                                resetPasswordTarget.user_id ||
-                                                "";
-                                              if (
-                                                !targetEmail &&
-                                                !targetUserId
-                                              ) {
-                                                setResetPasswordError(
-                                                  "This staff member has no linked email or user ID. Add an email to their portal access first.",
-                                                );
-                                                setResetPasswordLoading(false);
-                                                return;
-                                              }
-                                              const { data, error } =
-                                                await supabase.rpc(
-                                                  "reset_user_password",
-                                                  {
-                                                    target_email:
-                                                      targetEmail || undefined,
-                                                    target_user_id:
-                                                      targetUserId || undefined,
-                                                    new_password:
-                                                      resetPasswordNewPass,
-                                                  },
-                                                );
-                                              if (error) {
-                                                setResetPasswordError(
-                                                  error.message ||
-                                                    "RPC call failed.",
-                                                );
-                                              } else if (data?.success) {
-                                                setResetPasswordMessage(
-                                                  data?.message ||
-                                                    "Password reset successfully!",
-                                                );
-                                                setTimeout(
-                                                  () =>
-                                                    setResetPasswordTarget(
-                                                      null,
-                                                    ),
-                                                  2000,
-                                                );
-                                              } else {
-                                                setResetPasswordError(
-                                                  data?.message ||
-                                                    "Password reset failed.",
-                                                );
-                                              }
-                                            } catch (err) {
-                                              setResetPasswordError(
-                                                "An unexpected error occurred.",
-                                              );
-                                            } finally {
-                                              setResetPasswordLoading(false);
-                                            }
-                                          }}
-                                        >
-                                          {resetPasswordLoading ? (
-                                            <Loader2
-                                              size={16}
-                                              className="spinner"
-                                            />
-                                          ) : (
-                                            <KeyRound size={16} />
-                                          )}
-                                          {resetPasswordLoading
-                                            ? "Resetting..."
-                                            : "Reset Password"}
-                                        </button>
-                                        <button
-                                          className="action-button"
-                                          style={{
-                                            background: "transparent",
-                                            color: "var(--soft-brown)",
-                                            border:
-                                              "1px solid var(--glass-border)",
-                                            padding: "10px 16px",
-                                            borderRadius: "10px",
-                                            fontWeight: 600,
-                                            cursor: "pointer",
-                                          }}
+                                          type="button"
+                                          className="portal-password-toggle-btn"
                                           onClick={() =>
-                                            setResetPasswordTarget(null)
+                                            setShowResetNewPass(
+                                              (prev) => !prev,
+                                            )
+                                          }
+                                          tabIndex={-1}
+                                          aria-label={
+                                            showResetNewPass
+                                              ? "Hide password"
+                                              : "Show password"
                                           }
                                         >
-                                          Cancel
+                                          {showResetNewPass ? (
+                                            <EyeOff size={16} />
+                                          ) : (
+                                            <Eye size={16} />
+                                          )}
                                         </button>
                                       </div>
                                     </div>
+                                    <div
+                                      className="input-group"
+                                      style={{ marginBottom: "16px" }}
+                                    >
+                                      <label
+                                        style={{
+                                          fontSize: "11px",
+                                          fontWeight: 700,
+                                          color: "var(--primary-gold)",
+                                          display: "block",
+                                          marginBottom: "6px",
+                                          textTransform: "uppercase",
+                                          letterSpacing: "0.1em",
+                                        }}
+                                      >
+                                        Confirm Password
+                                      </label>
+                                      <div className="password-input-wrapper has-left-icon">
+                                        <Lock
+                                          size={16}
+                                          className="password-left-icon"
+                                        />
+                                        <input
+                                          type={
+                                            showResetConfirmPass
+                                              ? "text"
+                                              : "password"
+                                          }
+                                          className="premium-input"
+                                          placeholder="Confirm new password"
+                                          value={resetPasswordConfirm}
+                                          onChange={(e) =>
+                                            setResetPasswordConfirm(
+                                              e.target.value,
+                                            )
+                                          }
+                                          required
+                                        />
+                                        <button
+                                          type="button"
+                                          className="portal-password-toggle-btn"
+                                          onClick={() =>
+                                            setShowResetConfirmPass(
+                                              (prev) => !prev,
+                                            )
+                                          }
+                                          tabIndex={-1}
+                                          aria-label={
+                                            showResetConfirmPass
+                                              ? "Hide password"
+                                              : "Show password"
+                                          }
+                                        >
+                                          {showResetConfirmPass ? (
+                                            <EyeOff size={16} />
+                                          ) : (
+                                            <Eye size={16} />
+                                          )}
+                                        </button>
+                                      </div>
+                                    </div>
+                                    {resetPasswordError && (
+                                      <div
+                                        className="error-message"
+                                        style={{ marginBottom: "12px" }}
+                                      >
+                                        <AlertCircle size={14} />
+                                        <span>{resetPasswordError}</span>
+                                      </div>
+                                    )}
+                                    {resetPasswordMessage && (
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "8px",
+                                          background: "#f0fdf4",
+                                          color: "#16a34a",
+                                          padding: "10px 14px",
+                                          borderRadius: "10px",
+                                          fontSize: "13px",
+                                          fontWeight: 600,
+                                          marginBottom: "12px",
+                                          border: "1px solid #dcfce7",
+                                        }}
+                                      >
+                                        <CheckCircle2 size={16} />
+                                        <span>{resetPasswordMessage}</span>
+                                      </div>
+                                    )}
+                                    <div
+                                      style={{ display: "flex", gap: "8px" }}
+                                    >
+                                      <button
+                                        className="action-button"
+                                        style={{
+                                          flex: 1,
+                                          background: "var(--primary-gold)",
+                                          color: "#fff",
+                                          border: "none",
+                                          padding: "10px",
+                                          borderRadius: "10px",
+                                          fontWeight: 700,
+                                          cursor: "pointer",
+                                          display: "flex",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                          gap: "6px",
+                                        }}
+                                        disabled={resetPasswordLoading}
+                                        onClick={async () => {
+                                          setResetPasswordError("");
+                                          setResetPasswordMessage("");
+                                          if (
+                                            !resetPasswordNewPass ||
+                                            resetPasswordNewPass.length < 6
+                                          ) {
+                                            setResetPasswordError(
+                                              "Password must be at least 6 characters.",
+                                            );
+                                            return;
+                                          }
+                                          if (
+                                            resetPasswordNewPass !==
+                                            resetPasswordConfirm
+                                          ) {
+                                            setResetPasswordError(
+                                              "Passwords do not match.",
+                                            );
+                                            return;
+                                          }
+                                          setResetPasswordLoading(true);
+                                          try {
+                                            const targetEmail = (
+                                              resetPasswordTarget.email || ""
+                                            ).trim();
+                                            const targetUserId =
+                                              resetPasswordTarget.user_id ||
+                                              "";
+                                            if (
+                                              !targetEmail &&
+                                              !targetUserId
+                                            ) {
+                                              setResetPasswordError(
+                                                "This staff member has no linked email or user ID. Add an email to their portal access first.",
+                                              );
+                                              setResetPasswordLoading(false);
+                                              return;
+                                            }
+                                            const { data, error } =
+                                              await supabase.rpc(
+                                                "reset_user_password",
+                                                {
+                                                  target_email:
+                                                    targetEmail || undefined,
+                                                  target_user_id:
+                                                    targetUserId || undefined,
+                                                  new_password:
+                                                    resetPasswordNewPass,
+                                                },
+                                              );
+                                            if (error) {
+                                              setResetPasswordError(
+                                                error.message ||
+                                                "RPC call failed.",
+                                              );
+                                            } else if (data?.success) {
+                                              setResetPasswordMessage(
+                                                data?.message ||
+                                                "Password reset successfully!",
+                                              );
+                                              setTimeout(
+                                                () =>
+                                                  setResetPasswordTarget(
+                                                    null,
+                                                  ),
+                                                2000,
+                                              );
+                                            } else {
+                                              setResetPasswordError(
+                                                data?.message ||
+                                                "Password reset failed.",
+                                              );
+                                            }
+                                          } catch (err) {
+                                            setResetPasswordError(
+                                              "An unexpected error occurred.",
+                                            );
+                                          } finally {
+                                            setResetPasswordLoading(false);
+                                          }
+                                        }}
+                                      >
+                                        {resetPasswordLoading ? (
+                                          <Loader2
+                                            size={16}
+                                            className="spinner"
+                                          />
+                                        ) : (
+                                          <KeyRound size={16} />
+                                        )}
+                                        {resetPasswordLoading
+                                          ? "Resetting..."
+                                          : "Reset Password"}
+                                      </button>
+                                      <button
+                                        className="action-button"
+                                        style={{
+                                          background: "transparent",
+                                          color: "var(--soft-brown)",
+                                          border:
+                                            "1px solid var(--glass-border)",
+                                          padding: "10px 16px",
+                                          borderRadius: "10px",
+                                          fontWeight: 600,
+                                          cursor: "pointer",
+                                        }}
+                                        onClick={() =>
+                                          setResetPasswordTarget(null)
+                                        }
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
                                   </div>
-                                )}
-                              </div>
-                            );
-                          })()
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()
                         : null}
                     </>
                   ) : null}
@@ -33005,13 +33074,13 @@ function AdminPortal({
                             fontWeight: 600,
                             color:
                               jadwalSettingsDraft.jadwal_notification_enabled !==
-                              false
+                                false
                                 ? "var(--primary-gold)"
                                 : "var(--text-secondary)",
                           }}
                         >
                           {jadwalSettingsDraft.jadwal_notification_enabled !==
-                          false
+                            false
                             ? "Enabled"
                             : "Disabled"}
                         </span>
@@ -33681,7 +33750,7 @@ function AdminPortal({
                                     background:
                                       idx % 2 === 0
                                         ? jadwalSettingsDraft.jadwal_pdf_background_color ||
-                                          "#ffffff"
+                                        "#ffffff"
                                         : `${jadwalSettingsDraft.jadwal_pdf_background_color || "#ffffff"}f2`,
                                   }}
                                 >
@@ -33915,13 +33984,13 @@ function AdminPortal({
                         defaultValue={
                           reportSettingsObject?.live_at
                             ? new Date(
-                                new Date(
-                                  reportSettingsObject.live_at,
-                                ).getTime() -
-                                  new Date().getTimezoneOffset() * 60000,
-                              )
-                                .toISOString()
-                                .slice(0, 16)
+                              new Date(
+                                reportSettingsObject.live_at,
+                              ).getTime() -
+                              new Date().getTimezoneOffset() * 60000,
+                            )
+                              .toISOString()
+                              .slice(0, 16)
                             : ""
                         }
                         className="premium-input"
@@ -34196,6 +34265,11 @@ function AdminPortal({
               handleManualWaSend={handleManualWaSend}
               students={students}
               teachers={typeof teacherProfiles !== "undefined" ? teacherProfiles : []}
+            />
+          ) : activePage === "Parents Portal Logs" ? (
+            <ParentPortalLogsPage
+              onShowAction={onShowAction || showAction}
+              portalRole={portalRole}
             />
           ) : activePage === "Announcements" ? (
             <div style={{ paddingBottom: "80px" }}>
@@ -34693,7 +34767,7 @@ function AdminPortal({
                     showAction(
                       "error",
                       "WhatsApp notifications failed: " +
-                        (err.message || "Unknown error"),
+                      (err.message || "Unknown error"),
                     );
                   }
                 }}
@@ -35300,27 +35374,27 @@ function TeacherPortal({
 
   const selectedFromM = Number(
     teacherForms.result.fatemi_from_month ||
-      currentFromInfo.m ||
-      currentFromInfo.month ||
-      1
+    currentFromInfo.m ||
+    currentFromInfo.month ||
+    1
   );
   const selectedFromD = Number(
     teacherForms.result.fatemi_from_date ||
-      currentFromInfo.d ||
-      currentFromInfo.date ||
-      1
+    currentFromInfo.d ||
+    currentFromInfo.date ||
+    1
   );
   const selectedTillM = Number(
     teacherForms.result.fatemi_till_month ||
-      currentTillInfo.m ||
-      currentTillInfo.month ||
-      selectedFromM
+    currentTillInfo.m ||
+    currentTillInfo.month ||
+    selectedFromM
   );
   const selectedTillD = Number(
     teacherForms.result.fatemi_till_date ||
-      currentTillInfo.d ||
-      currentTillInfo.date ||
-      Math.min(selectedFromD + 5, 30)
+    currentTillInfo.d ||
+    currentTillInfo.date ||
+    Math.min(selectedFromD + 5, 30)
   );
 
   // Auto-sync initial Fatemi date values into teacherForms.result if not yet present
@@ -35381,16 +35455,16 @@ function TeacherPortal({
         const tInfo = fatemiCal.gregToHijri[tillGreg] || getFatemiInfo(tillGreg);
         tM = Number(tInfo.m || tInfo.month || fM);
         tD = Number(tInfo.d || tInfo.date || (fD + 5));
-      } catch (_) {}
+      } catch (_) { }
 
       const tillMonthName = ARABIC_MONTHS[tM - 1] || "";
       const sId = teacherForms.result.student_id;
       const existing = sId
         ? (schoolData?.weeklyResults || []).find(
-            (r) =>
-              String(r.student_id) === String(sId) &&
-              String(r.week_date) === String(tillGreg),
-          )
+          (r) =>
+            String(r.student_id) === String(sId) &&
+            String(r.week_date) === String(tillGreg),
+        )
         : null;
 
       if (existing) {
@@ -35458,10 +35532,10 @@ function TeacherPortal({
       const sId = teacherForms.result.student_id;
       const existing = sId
         ? (schoolData?.weeklyResults || []).find(
-            (r) =>
-              String(r.student_id) === String(sId) &&
-              String(r.week_date) === String(tillGreg),
-          )
+          (r) =>
+            String(r.student_id) === String(sId) &&
+            String(r.week_date) === String(tillGreg),
+        )
         : null;
 
       if (existing) {
@@ -35767,9 +35841,9 @@ function TeacherPortal({
       const signalRef = doc(db, "tahfeez_signals", roomId);
       await setDoc(signalRef, { status: "ended" }, { merge: true });
       setTimeout(() => {
-        deleteDoc(signalRef).catch(() => {});
+        deleteDoc(signalRef).catch(() => { });
       }, 2000);
-    } catch (_) {}
+    } catch (_) { }
     if (onShowAction)
       onShowAction("success", "Class session ended successfully.");
   };
@@ -35978,14 +36052,12 @@ function TeacherPortal({
   const [histFromDate, setHistFromDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 27);
-    return d.toISOString().slice(0, 10);
+    return getLocalDateKey(d);
   });
   const [histTillDate, setHistTillDate] = useState(() => {
-    return new Date().toISOString().slice(0, 10);
+    return getLocalDateKey();
   });
-  const [histDate, setHistDate] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [histDate, setHistDate] = useState(() => getLocalDateKey());
   const [histStatus, setHistStatus] = useState(null);
   const [histLoading, setHistLoading] = useState(false);
   const [histRecords, setHistRecords] = useState({});
@@ -36024,6 +36096,7 @@ function TeacherPortal({
   const [badalTabsAttendance, setBadalTabsAttendance] = useState({});
   const [badalHistoryAttendance, setBadalHistoryAttendance] = useState({});
   const [badalTabLoading, setBadalTabLoading] = useState(false);
+  const [badalStudentWusoolMap, setBadalStudentWusoolMap] = useState({});
   const [allSchoolStudents, setAllSchoolStudents] = useState([]);
   const universalStudents =
     allSchoolStudents.length > 0
@@ -36094,42 +36167,6 @@ function TeacherPortal({
     currentDate,
   ]);
 
-  const [trackedDays, setTrackedDays] = useState([]);
-  const [trackCount, setTrackCount] = useState(0);
-  const [trackLoading, setTrackLoading] = useState(true);
-  useEffect(() => {
-    const fetchTracking = async () => {
-      if (!user) return;
-      try {
-        setTrackLoading(true);
-        const { data, error } = await supabase
-          .from("elearning_tracking")
-          .select("tracked_date")
-          .eq("user_id", user.id);
-        if (error) throw error;
-        if (data) {
-          const dbDays = data.map((row) => row.tracked_date);
-          const localDays = loadTrackedDays(user.id);
-          const mergedDays = Array.from(new Set([...dbDays, ...localDays]));
-          setTrackedDays(mergedDays);
-          setTrackCount(mergedDays.length);
-          localStorage.setItem(
-            `mauze-hifz-tracked-days-${user.id}`,
-            JSON.stringify(mergedDays),
-          );
-        }
-      } catch (err) {
-        console.error("Error fetching tracking data:", err);
-        const localDays = loadTrackedDays(user.id);
-        setTrackedDays(localDays);
-        setTrackCount(localDays.length);
-      } finally {
-        setTrackLoading(false);
-      }
-    };
-    fetchTracking();
-  }, [user]);
-
   const [showChildSelect, setShowChildSelect] = useState(false);
   const [quickActionStatuses, setQuickActionStatuses] = useState(() => {
     try {
@@ -36138,7 +36175,7 @@ function TeacherPortal({
         const parsed = JSON.parse(saved);
         if (parsed.date === getLocalDateKey()) return parsed.statuses;
       }
-    } catch {}
+    } catch { }
     return {};
   });
   useEffect(() => {
@@ -36156,29 +36193,6 @@ function TeacherPortal({
       ...prev,
       [key]: { type, message, time: new Date().toLocaleTimeString() },
     }));
-  };
-
-  const handleElearningClick = () => {
-    const today = getLocalDateKey();
-    if (!trackedDays.includes(today)) {
-      const nextDays = [...trackedDays, today];
-      setTrackedDays(nextDays);
-      setTrackCount(nextDays.length);
-      localStorage.setItem(
-        `mauze-hifz-tracked-days-${user.id}`,
-        JSON.stringify(nextDays),
-      );
-      supabase
-        .from("elearning_tracking")
-        .insert([{ user_id: user.id, tracked_date: today }])
-        .then(({ error }) => {
-          if (error && error.code !== "23505")
-            console.error("Supabase sync failed:", error);
-        })
-        .catch((err) => console.error("Backend tracking failed:", err));
-    }
-    window.open(ELEARNING_URL, "_blank", "noopener,noreferrer");
-    setActionStatus("elearning", "success", "Elearning opened successfully");
   };
 
   const handleQuickMarkAllAttendance = async (status) => {
@@ -36276,51 +36290,7 @@ function TeacherPortal({
       );
     });
 
-    /* OLD APPROACH: Also check the old badal_assignments table */
-    if (badalAssignments.length === 0) return fromBadalColumn;
-    /* Reuse variables from above - they are already declared in this scope */
-    matchedIds.length = 0;
-    if (rawId) matchedIds.push(String(rawId));
-    if (
-      user?.id &&
-      teacherIdentity &&
-      String(user.id) !== String(teacherIdentity)
-    )
-      matchedIds.push(String(teacherIdentity));
-    (Array.isArray(schoolData?.portalAccessList)
-      ? schoolData.portalAccessList
-      : []
-    )
-      .filter((a) => {
-        const m =
-          String(a.user_id) === String(rawId) ||
-          (a.full_name &&
-            teacherIdentity &&
-            normalizeText(a.full_name) === normalizeText(teacherIdentity));
-        return m && a.user_id;
-      })
-      .forEach((a) => {
-        if (!matchedIds.includes(String(a.user_id)))
-          matchedIds.push(String(a.user_id));
-      });
-    (Array.isArray(teacherProfiles) ? teacherProfiles : [])
-      .filter((p) => {
-        const m =
-          String(p.user_id) === String(rawId) ||
-          (p.full_name &&
-            teacherIdentity &&
-            normalizeText(p.full_name) === normalizeText(teacherIdentity));
-        return m && p.user_id;
-      })
-      .forEach((p) => {
-        if (!matchedIds.includes(String(p.user_id)))
-          matchedIds.push(String(p.user_id));
-      });
-    existingIds.clear();
-    filteredStudents.forEach((s) =>
-      existingIds.add(String(s.student_id).trim().toLowerCase()),
-    );
-    return badalAssignments
+    const fromAssignments = (badalAssignments || [])
       .filter(
         (a) =>
           a.status === "active" &&
@@ -36335,12 +36305,21 @@ function TeacherPortal({
         const fromSchool = allSchoolStudents.find(
           (s) => String(s.student_id) === sid,
         );
-        const fromProfiles = badalStudentProfiles.find(
+        const fromProfiles = (badalStudentProfiles || []).find(
           (s) => String(s.student_id) === sid,
         );
         return fromSchool || fromProfiles;
       })
       .filter(Boolean);
+
+    const combinedBadal = [...fromBadalColumn, ...fromAssignments];
+    const seenBadalIds = new Set();
+    return combinedBadal.filter((s) => {
+      const sid = String(s.student_id).trim().toLowerCase();
+      if (!sid || existingIds.has(sid) || seenBadalIds.has(sid)) return false;
+      seenBadalIds.add(sid);
+      return true;
+    });
   }, [
     badalAssignments,
     badalStudentProfiles,
@@ -36428,7 +36407,16 @@ function TeacherPortal({
   }, [filteredStudents, currentTeacherIds]);
 
   const overviewStudents = useMemo(() => {
-    return [...visibleStudents, ...badalOverviewStudents];
+    const seen = new Set();
+    const result = [];
+    [...visibleStudents, ...badalOverviewStudents].forEach((s) => {
+      const sid = String(s.student_id || s.id || "").trim().toLowerCase();
+      if (sid && !seen.has(sid)) {
+        seen.add(sid);
+        result.push(s);
+      }
+    });
+    return result;
   }, [visibleStudents, badalOverviewStudents]);
 
   const shiftedBadalStudents = useMemo(() => {
@@ -36600,12 +36588,15 @@ function TeacherPortal({
     setHistLoading(true);
     const startDate =
       histFromDate ||
-      new Date(Date.now() - 28 * 86400000).toISOString().slice(0, 10);
-    const endDate = histTillDate || new Date().toISOString().slice(0, 10);
+      getLocalDateKey(new Date(Date.now() - 28 * 86400000));
+    const endDate = histTillDate || getLocalDateKey();
     const minD = startDate <= endDate ? startDate : endDate;
     const maxD = startDate <= endDate ? endDate : startDate;
+    const attTableName = (typeof getSectionScope === "function" && getSectionScope() === "kibar")
+      ? "kibar_student_daily_attendance"
+      : "student_daily_attendance";
     supabase
-      .from("student_daily_attendance")
+      .from(attTableName)
       .select("*")
       .eq("student_id", String(histStudentId))
       .gte("attendance_date", minD)
@@ -36620,7 +36611,7 @@ function TeacherPortal({
         setHistRecords(map);
         setHistLoading(false);
       });
-  }, [histStudentId, histFromDate, histTillDate]);
+  }, [histStudentId, histFromDate, histTillDate, activePage]);
 
   useEffect(() => {
     if (overviewStudents.length > 0 && !histStudentId) {
@@ -36824,11 +36815,11 @@ function TeacherPortal({
             (teacherIdentity &&
               cp.teacher_name &&
               normalizeText(cp.teacher_name) ===
-                normalizeText(teacherIdentity)) ||
+              normalizeText(teacherIdentity)) ||
             (teacherIdentity &&
               cp.muhaffiz_name &&
               normalizeText(cp.muhaffiz_name) ===
-                normalizeText(teacherIdentity));
+              normalizeText(teacherIdentity));
 
           const isSub = isMatch(cp.badal_teacher_id);
 
@@ -36880,7 +36871,7 @@ function TeacherPortal({
                 .from(CHILD_PROFILES_TABLE)
                 .update({ badal_teacher_id: lb.badal_teacher_id })
                 .eq("student_id", sid)
-                .catch(() => {});
+                .catch(() => { });
             }
           }
         });
@@ -36902,7 +36893,7 @@ function TeacherPortal({
               .then(({ data: pData }) => {
                 if (pData) setBadalProgress(pData);
               })
-              .catch(() => {});
+              .catch(() => { });
           }
 
           supabase
@@ -36919,7 +36910,7 @@ function TeacherPortal({
                 );
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       })
       .catch((err) => {
@@ -37039,44 +37030,6 @@ function TeacherPortal({
     if (error) {
       if (onShowAction) onShowAction("error", error.message);
     } else {
-      /* Auto-set badal_teacher_id on child_profiles so both teachers see the correct tabs */
-      try {
-        const currentTeacherId = String(teacherId);
-        const sid = String(studentId);
-        const studentCheck =
-          (badalStudentProfiles || []).find(
-            (s) => String(s.student_id) === sid,
-          ) ||
-          (typeof filteredStudents !== "undefined"
-            ? filteredStudents.find((s) => String(s.student_id) === sid)
-            : null) ||
-          (schoolData?.students || []).find(
-            (s) => String(s.student_id) === sid,
-          );
-        const isAlreadyBadal =
-          studentCheck?.badal_teacher_id &&
-          String(studentCheck.badal_teacher_id) === currentTeacherId;
-        const isOriginal =
-          studentCheck &&
-          String(
-            studentCheck.original_teacher_id || studentCheck.muhaffiz_id || "",
-          ) === currentTeacherId;
-        if (!isAlreadyBadal && !isOriginal) {
-          const CHILD_TABLE = sectionKibar
-            ? "kibar_child_profiles"
-            : "child_profiles";
-          await supabase
-            .from(CHILD_TABLE)
-            .update({ badal_teacher_id: currentTeacherId })
-            .eq("student_id", sid);
-          if (sectionKibar) {
-            await supabase
-              .from("child_profiles")
-              .update({ badal_teacher_id: currentTeacherId })
-              .eq("student_id", sid);
-          }
-        }
-      } catch (_) {}
       if (onShowAction) onShowAction("success", "Badal progress saved!");
       setBadalProgress((prev) => {
         const newEntry = {
@@ -37087,7 +37040,7 @@ function TeacherPortal({
         if (existing) {
           return prev.map((p) =>
             String(p.student_id) === String(studentId) &&
-            String(p.week_date) === weekDate
+              String(p.week_date) === weekDate
               ? newEntry
               : p,
           );
@@ -37281,7 +37234,7 @@ function TeacherPortal({
     try {
       localStorage.setItem(`mauze_att_time_${studentId}_${date}`, nowTime);
       localStorage.setItem(`mauze_att_time_${sid}_${date}`, nowTime);
-    } catch (_) {}
+    } catch (_) { }
 
     const attTableName = sectionKibar
       ? "kibar_student_daily_attendance"
@@ -37325,6 +37278,9 @@ function TeacherPortal({
       next[sid] = { ...next[sid], [date]: status };
       return next;
     });
+    if (String(studentId) === String(histStudentId)) {
+      setHistRecords((prev) => ({ ...prev, [date]: status }));
+    }
     // Only push the count into the live result when marking on Friday (week-end),
     // so mid-week daily marks don't disturb the result rank.
     if (isFriday(date)) {
@@ -37377,33 +37333,33 @@ function TeacherPortal({
         date,
       },
     ).catch((err) => console.warn("Attendance notification note:", err));
-      // Also notify the child's own teacher (if different from current user)
-      const teacherIdField =
-        attStudent.muhaffiz_id || attStudent.original_teacher_id;
-      const currentUserId = user?.id || teacherIdentity;
+    // Also notify the child's own teacher (if different from current user)
+    const teacherIdField =
+      attStudent.muhaffiz_id || attStudent.original_teacher_id;
+    const currentUserId = user?.id || teacherIdentity;
+    if (
+      teacherIdField &&
+      typeof teacherProfiles !== "undefined" &&
+      teacherProfiles?.length > 0
+    ) {
+      const teacherMatch = teacherProfiles.find(
+        (t) =>
+          String(t.id) === String(teacherIdField) ||
+          String(t.user_id) === String(teacherIdField),
+      );
       if (
-        teacherIdField &&
-        typeof teacherProfiles !== "undefined" &&
-        teacherProfiles?.length > 0
+        teacherMatch?.user_id &&
+        String(teacherMatch.user_id) !== String(currentUserId)
       ) {
-        const teacherMatch = teacherProfiles.find(
-          (t) =>
-            String(t.id) === String(teacherIdField) ||
-            String(t.user_id) === String(teacherIdField),
+        broadcastNotification(
+          "Attendance Updated",
+          `${attStudent.name || "Your child"} was marked ${status} on ${date}.`,
+          "user",
+          teacherMatch.user_id,
+          "Attendance",
         );
-        if (
-          teacherMatch?.user_id &&
-          String(teacherMatch.user_id) !== String(currentUserId)
-        ) {
-          broadcastNotification(
-            "Attendance Updated",
-            `${attStudent.name || "Your child"} was marked ${status} on ${date}.`,
-            "user",
-            teacherMatch.user_id,
-            "Attendance",
-          );
-        }
       }
+    }
   };
 
   const handleMarkAllAttendance = async (date, status) => {
@@ -37423,7 +37379,7 @@ function TeacherPortal({
         localStorage.setItem(`mauze_att_time_${s.student_id}_${date}`, nowTime);
         localStorage.setItem(`mauze_att_time_${sid}_${date}`, nowTime);
       });
-    } catch (_) {}
+    } catch (_) { }
 
     const attTableName = sectionKibar
       ? "kibar_student_daily_attendance"
@@ -37456,6 +37412,7 @@ function TeacherPortal({
       });
       return next;
     });
+    setHistRecords((prev) => ({ ...prev, [date]: status }));
     // Only push the count into the live result when marking on Friday (week-end),
     // so mid-week daily marks don't disturb the result rank.
     if (isFriday(date)) {
@@ -37611,8 +37568,8 @@ function TeacherPortal({
     );
     return results.length > 0
       ? results.sort(
-          (a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0),
-        )[0]
+        (a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0),
+      )[0]
       : null;
   }, [schoolData.weeklyResults, teacherForms.result.student_id]);
   const selectedResultLocked = isTeacherResultLocked(reportSettingsObject);
@@ -37966,11 +37923,11 @@ function TeacherPortal({
       console.error("Auto-save error:", error);
       setSaveErrorDetails(
         "[" +
-          (error.code || "UNKNOWN") +
-          "] " +
-          (error.message || "Unknown error") +
-          " " +
-          (error.details || ""),
+        (error.code || "UNKNOWN") +
+        "] " +
+        (error.message || "Unknown error") +
+        " " +
+        (error.details || ""),
       );
       setSaveStatus("error");
       setTimeout(() => {
@@ -37983,31 +37940,39 @@ function TeacherPortal({
     setTimeout(() => setSaveStatus(""), 2000);
     if (numericId) setStudentCleared(numericId, false);
 
-    // Auto-update child's current Juz in child_profiles when wusool_juz is saved
+    // Auto-update child's current Juz & Surat in child_profiles when wusool_juz / wusool_surah is saved
     const newWusoolJuz = data?.wusool_juz || teacherForms.result.wusool_juz;
+    const newWusoolSurah = data?.wusool_surah || teacherForms.result.wusool_surah;
+    const wusoolUpdates = {};
     if (newWusoolJuz && String(newWusoolJuz).trim() !== "" && numericId) {
       const juzNum = parseInt(newWusoolJuz, 10);
       if (!isNaN(juzNum) && juzNum >= 1 && juzNum <= 30) {
-        supabase
-          .from("child_profiles")
-          .update({ juz: String(juzNum) })
-          .eq("student_id", numericId)
-          .then(({ error: juzError }) => {
-            if (juzError) {
-              console.warn("Failed to update child juz:", juzError.message);
-            } else {
-              // Also update local state so parent portal reflects it immediately
-              setSchoolData((prev) => ({
-                ...prev,
-                students: prev.students.map((s) =>
-                  String(s.student_id) === String(numericId)
-                    ? { ...s, juz: String(juzNum) }
-                    : s,
-                ),
-              }));
-            }
-          });
+        wusoolUpdates.juz = String(juzNum);
       }
+    }
+    if (newWusoolSurah && String(newWusoolSurah).trim() !== "" && numericId) {
+      wusoolUpdates.surat = String(newWusoolSurah).trim();
+    }
+    if (Object.keys(wusoolUpdates).length > 0 && numericId) {
+      supabase
+        .from("child_profiles")
+        .update(wusoolUpdates)
+        .eq("student_id", numericId)
+        .then(({ error: syncErr }) => {
+          if (syncErr) {
+            console.warn("Failed to update child juz/surat:", syncErr.message);
+          } else {
+            // Also update local state so parent portal reflects it immediately
+            setSchoolData((prev) => ({
+              ...prev,
+              students: prev.students.map((s) =>
+                String(s.student_id) === String(numericId)
+                  ? { ...s, ...wusoolUpdates }
+                  : s,
+              ),
+            }));
+          }
+        });
     }
 
     setSchoolData((current) => {
@@ -38045,7 +38010,7 @@ function TeacherPortal({
         { ...payload, ...(data || {}) }
       );
       autoMarhalaRank = rankInfo?.rank || targetAutoStudent?.marhalaRank || "";
-    } catch (_e) {}
+    } catch (_e) { }
 
     syncStudentResultToGoogleSheets({
       student: targetAutoStudent,
@@ -38158,9 +38123,9 @@ function TeacherPortal({
               rank: autoMarhalaRank,
             },
           }),
-        }).catch(() => {});
-      } catch (_) {}
-    } catch (_liveErr) {}
+        }).catch(() => { });
+      } catch (_) { }
+    } catch (_liveErr) { }
   }, [
     canTeacherFillProgress,
     reportSettingsObject,
@@ -38325,10 +38290,10 @@ function TeacherPortal({
               (teacherIdentity ? teacherIdentity.match(/\d{6,8}/)?.[0] : "") ||
               (typeof localStorage !== "undefined"
                 ? localStorage.getItem("mauze_teacher_its") ||
-                  localStorage.getItem("mauze_user_its") ||
-                  localStorage.getItem("portal_its") ||
-                  localStorage.getItem("its") ||
-                  ""
+                localStorage.getItem("mauze_user_its") ||
+                localStorage.getItem("portal_its") ||
+                localStorage.getItem("its") ||
+                ""
                 : "");
 
             const isMurtaza =
@@ -38351,9 +38316,9 @@ function TeacherPortal({
             const cachedPhoto =
               typeof localStorage !== "undefined"
                 ? localStorage.getItem(`mauze_teacher_photo_${tId}`) ||
-                  localStorage.getItem(`mauze_photo_${tId}`) ||
-                  localStorage.getItem("mauze_my_teacher_photo") ||
-                  ""
+                localStorage.getItem(`mauze_photo_${tId}`) ||
+                localStorage.getItem("mauze_my_teacher_photo") ||
+                ""
                 : "";
             const rawPhoto =
               matchedTeacher?.photo_url ||
@@ -38463,7 +38428,7 @@ function TeacherPortal({
                 ) || {};
               try {
                 accessList = JSON.parse(row.teacher_admin_access || "[]");
-              } catch (_) {}
+              } catch (_) { }
             }
             const hasAdminAccess =
               user?.email &&
@@ -38516,9 +38481,9 @@ function TeacherPortal({
                 );
                 const uId = String(
                   user?.id ||
-                    matchedTeacher?.user_id ||
-                    matchedTeacher?.id ||
-                    "",
+                  matchedTeacher?.user_id ||
+                  matchedTeacher?.id ||
+                  "",
                 );
                 const cachedPhoto =
                   typeof localStorage !== "undefined" && uId
@@ -38526,11 +38491,11 @@ function TeacherPortal({
                     : "";
                 const photo = cleanPhotoUrl(
                   cachedPhoto ||
-                    matchedTeacher?.photo_url ||
-                    portalAccess?.photo_url ||
-                    user?.user_metadata?.avatar_url ||
-                    user?.user_metadata?.photo_url ||
-                    "",
+                  matchedTeacher?.photo_url ||
+                  portalAccess?.photo_url ||
+                  user?.user_metadata?.avatar_url ||
+                  user?.user_metadata?.photo_url ||
+                  "",
                 );
                 const teacherName =
                   portalAccess?.full_name ||
@@ -38653,18 +38618,18 @@ function TeacherPortal({
           {(activePage === "My Group" ||
             activePage === "Fill Result" ||
             activePage === "Overview") && (
-            <QuickSearch
-              pages={[
-                { label: "Student List", value: "My Group" },
-                { label: "Mark Progress (Result)", value: "Fill Result" },
-                { label: "Performance Overview", value: "Overview" },
-                { label: "Announcements", value: "Announcements" },
-                { label: "My Profile", value: "Profile" },
-                { label: "Self Jadwal", value: "Self Jadwal" },
-              ]}
-              onSelect={onSearchSelect}
-            />
-          )}
+              <QuickSearch
+                pages={[
+                  { label: "Student List", value: "My Group" },
+                  { label: "Mark Progress (Result)", value: "Fill Result" },
+                  { label: "Performance Overview", value: "Overview" },
+                  { label: "Announcements", value: "Announcements" },
+                  { label: "My Profile", value: "Profile" },
+                  { label: "Self Jadwal", value: "Self Jadwal" },
+                ]}
+                onSelect={onSearchSelect}
+              />
+            )}
           {actionMessage && (
             <div className={`status-banner ${actionMessage.type}`}>
               {actionMessage.text}
@@ -38731,7 +38696,7 @@ function TeacherPortal({
                       Math.round(
                         (overviewStudents.filter((s) => s.latestResult).length /
                           Math.max(overviewStudents.length, 1)) *
-                          100,
+                        100,
                       ) || 0,
                     showTrendBadge: true,
                     trendDirection: "up",
@@ -38741,29 +38706,29 @@ function TeacherPortal({
                     value:
                       overviewStudents.length > 0
                         ? Math.round(
-                            overviewStudents.reduce(
-                              (sum, s) =>
-                                sum +
-                                (Number(s.latestResult?.total_score) || 0),
-                              0,
-                            ) / overviewStudents.length,
-                          )
+                          overviewStudents.reduce(
+                            (sum, s) =>
+                              sum +
+                              (Number(s.latestResult?.total_score) || 0),
+                            0,
+                          ) / overviewStudents.length,
+                        )
                         : "--",
                     sub: "This week",
                     icon: "TrendingUp",
                     pct:
                       overviewStudents.length > 0
                         ? Math.min(
-                            Math.round(
-                              overviewStudents.reduce(
-                                (sum, s) =>
-                                  sum +
-                                  (Number(s.latestResult?.total_score) || 0),
-                                0,
-                              ) / overviewStudents.length,
-                            ),
-                            100,
-                          )
+                          Math.round(
+                            overviewStudents.reduce(
+                              (sum, s) =>
+                                sum +
+                                (Number(s.latestResult?.total_score) || 0),
+                              0,
+                            ) / overviewStudents.length,
+                          ),
+                          100,
+                        )
                         : 100,
                     showTrendBadge: true,
                     trendDirection: "up",
@@ -38775,28 +38740,28 @@ function TeacherPortal({
                     icon: "Eye",
                     pct: overviewStudents.length
                       ? Math.round(
-                          (parentViewedCount / overviewStudents.length) * 100,
-                        )
+                        (parentViewedCount / overviewStudents.length) * 100,
+                      )
                       : 0,
                     showTrendBadge: true,
                     trendDirection:
                       overviewStudents.length &&
-                      parentViewedCount / overviewStudents.length >= 0.5
+                        parentViewedCount / overviewStudents.length >= 0.5
                         ? "up"
                         : "down",
                   },
                   ...(monthlySalary?.showCard
                     ? [
-                        {
-                          label: "Minutes",
-                          value: `${monthlySalary.totalMinutes || "0"}`,
-                          sub: "This month",
-                          icon: "Clock",
-                          pct: Math.min(monthlySalary.totalMinutes / 100, 100),
-                          showTrendBadge: true,
-                          trendDirection: "up",
-                        },
-                      ]
+                      {
+                        label: "Minutes",
+                        value: `${monthlySalary.totalMinutes || "0"}`,
+                        sub: "This month",
+                        icon: "Clock",
+                        pct: Math.min(monthlySalary.totalMinutes / 100, 100),
+                        showTrendBadge: true,
+                        trendDirection: "up",
+                      },
+                    ]
                     : []),
                 ].map((stat) => {
                   const isFrac = stat.label === "Parent Views";
@@ -38891,7 +38856,7 @@ function TeacherPortal({
                               !dismissedNotifs.includes(n.id) &&
                               !dismissedHomeNotifs.includes(n.id) &&
                               new Date(n.created_at).toDateString() ===
-                                new Date().toDateString(),
+                              new Date().toDateString(),
                           ).length
                         }{" "}
                         unread
@@ -38936,7 +38901,7 @@ function TeacherPortal({
                         !dismissedNotifs.includes(n.id) &&
                         !dismissedHomeNotifs.includes(n.id) &&
                         new Date(n.created_at).toDateString() ===
-                          new Date().toDateString(),
+                        new Date().toDateString(),
                     )
                     .slice(0, 1);
                   if (activeNotifs.length === 0) {
@@ -39140,12 +39105,12 @@ function TeacherPortal({
                                         transition: "transform 0.15s",
                                       }}
                                       onMouseEnter={(e) =>
-                                        (e.currentTarget.style.transform =
-                                          "scale(1.04)")
+                                      (e.currentTarget.style.transform =
+                                        "scale(1.04)")
                                       }
                                       onMouseLeave={(e) =>
-                                        (e.currentTarget.style.transform =
-                                          "scale(1)")
+                                      (e.currentTarget.style.transform =
+                                        "scale(1)")
                                       }
                                     >
                                       <svg
@@ -39168,10 +39133,10 @@ function TeacherPortal({
                                           notif.title
                                             .toLowerCase()
                                             .includes("tahfeez")) ||
-                                        (notif.body &&
-                                          notif.body
-                                            .toLowerCase()
-                                            .includes("joined"))
+                                          (notif.body &&
+                                            notif.body
+                                              .toLowerCase()
+                                              .includes("joined"))
                                           ? "Online Tahfeez"
                                           : "");
                                       if (!rawRedirect) return null;
@@ -39191,7 +39156,7 @@ function TeacherPortal({
                                                     .split("redirectPage=")[1]
                                                     .split("&")[0],
                                                 );
-                                              } catch (_) {}
+                                              } catch (_) { }
                                             }
                                             targetPage = targetPage
                                               .replace(/^\/+/, "")
@@ -39213,8 +39178,8 @@ function TeacherPortal({
                                             ) {
                                               setActiveStudentId(
                                                 notif.student_id ||
-                                                  notif.studentId ||
-                                                  notif.data?.student_id,
+                                                notif.studentId ||
+                                                notif.data?.student_id,
                                               );
                                             }
                                             const resolved =
@@ -39240,12 +39205,12 @@ function TeacherPortal({
                                             transition: "background 0.15s",
                                           }}
                                           onMouseEnter={(e) =>
-                                            (e.currentTarget.style.background =
-                                              "rgba(212,175,55,0.12)")
+                                          (e.currentTarget.style.background =
+                                            "rgba(212,175,55,0.12)")
                                           }
                                           onMouseLeave={(e) =>
-                                            (e.currentTarget.style.background =
-                                              "rgba(0,0,0,0.04)")
+                                          (e.currentTarget.style.background =
+                                            "rgba(0,0,0,0.04)")
                                           }
                                           title="Go to page"
                                         >
@@ -39292,21 +39257,18 @@ function TeacherPortal({
 
               {/* Badal Resume & Class Status Card — Permanently anchored after Active Notification Card */}
               <div
-                className={`badal-home-banner ${
-                  shiftedBadalStudents.length === 0 ? "status-regular" : ""
-                }`}
+                className={`badal-home-banner ${shiftedBadalStudents.length === 0 ? "status-regular" : ""
+                  }`}
               >
                 <div
-                  className={`badal-home-banner-topbar ${
-                    shiftedBadalStudents.length === 0 ? "topbar-regular" : ""
-                  }`}
+                  className={`badal-home-banner-topbar ${shiftedBadalStudents.length === 0 ? "topbar-regular" : ""
+                    }`}
                 />
                 <div className="badal-home-banner-body">
                   <div className="badal-home-banner-left">
                     <div
-                      className={`badal-home-icon-box ${
-                        shiftedBadalStudents.length === 0 ? "icon-regular" : ""
-                      }`}
+                      className={`badal-home-icon-box ${shiftedBadalStudents.length === 0 ? "icon-regular" : ""
+                        }`}
                     >
                       {shiftedBadalStudents.length > 0 ? (
                         <>
@@ -39327,17 +39289,15 @@ function TeacherPortal({
                             : "Class Status — Regular Class Active"}
                         </h4>
                         <span
-                          className={`badal-home-pill ${
-                            shiftedBadalStudents.length === 0
+                          className={`badal-home-pill ${shiftedBadalStudents.length === 0
                               ? "pill-regular"
                               : ""
-                          }`}
+                            }`}
                         >
                           {shiftedBadalStudents.length > 0 ? (
-                            `${shiftedBadalStudents.length} ${
-                              shiftedBadalStudents.length === 1
-                                ? "Student Shifted"
-                                : "Students Shifted"
+                            `${shiftedBadalStudents.length} ${shiftedBadalStudents.length === 1
+                              ? "Student Shifted"
+                              : "Students Shifted"
                             }`
                           ) : (
                             <>
@@ -39355,17 +39315,15 @@ function TeacherPortal({
                           ? shiftedBadalStudents.length === 1
                             ? `${shiftedBadalStudents[0].name} is currently with a substitute teacher. Tap to review and resume.`
                             : `${shiftedBadalStudents.length} students are currently with substitute teachers. Tap to review and resume.`
-                          : `All ${
-                              overviewStudents.length || 5
-                            } students are attending your regular class. No substitute shifts currently active.`}
+                          : `All ${overviewStudents.length || 5
+                          } students are attending your regular class. No substitute shifts currently active.`}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    className={`badal-home-action-btn ${
-                      shiftedBadalStudents.length === 0 ? "btn-regular" : ""
-                    }`}
+                    className={`badal-home-action-btn ${shiftedBadalStudents.length === 0 ? "btn-regular" : ""
+                      }`}
                     onClick={() => setShowBadalResumeModal(true)}
                   >
                     {shiftedBadalStudents.length > 0 ? (
@@ -39395,18 +39353,16 @@ function TeacherPortal({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div
-                      className={`badal-home-banner-topbar ${
-                        shiftedBadalStudents.length === 0 ? "topbar-regular" : ""
-                      }`}
+                      className={`badal-home-banner-topbar ${shiftedBadalStudents.length === 0 ? "topbar-regular" : ""
+                        }`}
                     />
                     <div className="badal-modal-header">
                       <div className="badal-modal-header-left">
                         <div
-                          className={`badal-modal-icon-bubble ${
-                            shiftedBadalStudents.length === 0
+                          className={`badal-modal-icon-bubble ${shiftedBadalStudents.length === 0
                               ? "bubble-regular"
                               : ""
-                          }`}
+                            }`}
                         >
                           {shiftedBadalStudents.length > 0 ? (
                             <Users size={20} />
@@ -39428,14 +39384,12 @@ function TeacherPortal({
                             }}
                           >
                             {shiftedBadalStudents.length > 0
-                              ? `${shiftedBadalStudents.length} ${
-                                  shiftedBadalStudents.length === 1
-                                    ? "Student"
-                                    : "Students"
-                                } with Badal teachers`
-                              : `All ${
-                                  overviewStudents.length || 5
-                                } Students in Regular Class`}
+                              ? `${shiftedBadalStudents.length} ${shiftedBadalStudents.length === 1
+                                ? "Student"
+                                : "Students"
+                              } with Badal teachers`
+                              : `All ${overviewStudents.length || 5
+                              } Students in Regular Class`}
                           </span>
                         </div>
                       </div>
@@ -39468,9 +39422,9 @@ function TeacherPortal({
                             const badalTeacher = (teacherProfiles || []).find(
                               (p) =>
                                 String(p.id) ===
-                                  String(child.badal_teacher_id) ||
+                                String(child.badal_teacher_id) ||
                                 String(p.user_id) ===
-                                  String(child.badal_teacher_id),
+                                String(child.badal_teacher_id),
                             );
                             const badalName =
                               badalTeacher?.full_name || "Badal Teacher";
@@ -39498,10 +39452,10 @@ function TeacherPortal({
                                     {(() => {
                                       const cPhoto = cleanPhotoUrl(
                                         child.photoUrl ||
-                                          child.photo_url ||
-                                          child.avatar_url ||
-                                          child.photo ||
-                                          "",
+                                        child.photo_url ||
+                                        child.avatar_url ||
+                                        child.photo ||
+                                        "",
                                       );
                                       return cPhoto ? (
                                         <img
@@ -39519,10 +39473,10 @@ function TeacherPortal({
                                       style={{
                                         display: cleanPhotoUrl(
                                           child.photoUrl ||
-                                            child.photo_url ||
-                                            child.avatar_url ||
-                                            child.photo ||
-                                            "",
+                                          child.photo_url ||
+                                          child.avatar_url ||
+                                          child.photo ||
+                                          "",
                                         )
                                           ? "none"
                                           : "flex",
@@ -39781,52 +39735,6 @@ function TeacherPortal({
                 </div>
                 <div className="quick-panel-body">
                   <div className="quick-panel-table">
-                    <div className="quick-panel-row">
-                      <div className="quick-panel-btn-col">
-                        <button
-                          className="quick-action-btn elearning-btn"
-                          onClick={handleElearningClick}
-                        >
-                          <BookOpen size={20} />
-                          <span className="q-btn-label">Elearning</span>
-                          <div className="q-btn-track">
-                            <span className="q-track-count">
-                              {trackLoading ? "..." : trackCount}
-                            </span>
-                            <span className="q-track-label">days</span>
-                          </div>
-                          <ArrowRight size={16} className="q-btn-arrow" />
-                        </button>
-                      </div>
-                      <div className="quick-panel-status-col">
-                        {quickActionStatuses["elearning"] ? (
-                          <div
-                            className={`q-status ${quickActionStatuses["elearning"].type}`}
-                          >
-                            {quickActionStatuses["elearning"].type ===
-                            "success" ? (
-                              <CheckCircle size={16} />
-                            ) : quickActionStatuses["elearning"].type ===
-                              "error" ? (
-                              <XCircle size={16} />
-                            ) : (
-                              <AlertCircle size={16} />
-                            )}
-                            <span className="q-status-msg">
-                              {quickActionStatuses["elearning"].message}
-                            </span>
-                            <span className="q-status-time">
-                              {quickActionStatuses["elearning"].time}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="q-status idle">
-                            <Clock size={14} />
-                            <span>Ready</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
 
                     <div className="quick-panel-row">
                       <div className="quick-panel-btn-col">
@@ -39869,7 +39777,7 @@ function TeacherPortal({
                             className={`q-status ${quickActionStatuses["attendance"].type}`}
                           >
                             {quickActionStatuses["attendance"].type ===
-                            "success" ? (
+                              "success" ? (
                               <CheckCircle size={16} />
                             ) : quickActionStatuses["attendance"].type ===
                               "error" ? (
@@ -39916,7 +39824,7 @@ function TeacherPortal({
                             className={`q-status ${quickActionStatuses["students"].type}`}
                           >
                             {quickActionStatuses["students"].type ===
-                            "success" ? (
+                              "success" ? (
                               <CheckCircle size={16} />
                             ) : quickActionStatuses["students"].type ===
                               "error" ? (
@@ -39963,7 +39871,7 @@ function TeacherPortal({
                             className={`q-status ${quickActionStatuses["badalUpdate"].type}`}
                           >
                             {quickActionStatuses["badalUpdate"].type ===
-                            "success" ? (
+                              "success" ? (
                               <CheckCircle size={16} />
                             ) : quickActionStatuses["badalUpdate"].type ===
                               "error" ? (
@@ -40304,11 +40212,11 @@ function TeacherPortal({
                     ) === String(currentUserId);
                   const badalTeacherInfo = hasBadal
                     ? teacherProfiles.find(
-                        (p) => p.user_id === student.badal_teacher_id,
-                      ) ||
-                      (schoolData?.portalAccessList || []).find(
-                        (p) => p.user_id === student.badal_teacher_id,
-                      )
+                      (p) => p.user_id === student.badal_teacher_id,
+                    ) ||
+                    (schoolData?.portalAccessList || []).find(
+                      (p) => p.user_id === student.badal_teacher_id,
+                    )
                     : null;
                   const badalProgressData = badalProgress
                     .filter((p) => String(p.student_id) === sid)
@@ -40527,37 +40435,37 @@ function TeacherPortal({
                                     {String(
                                       student.gender || "",
                                     ).toLowerCase() === "female" && (
-                                      <button
-                                        className={`att-btn uzur ${todayStatus === "uzur" ? "active" : ""}`}
-                                        onClick={() =>
-                                          handleMarkAttendance(
-                                            student.student_id,
-                                            currentDate,
-                                            "uzur",
-                                          )
-                                        }
-                                        disabled={attendanceLoading}
-                                      >
-                                        {todayStatus === "uzur" ? (
-                                          <span
-                                            style={{
-                                              background:
-                                                "linear-gradient(135deg,#d4af37,#b8860b)",
-                                              WebkitBackgroundClip: "text",
-                                              backgroundClip: "text",
-                                              color: "transparent",
-                                              fontWeight: 900,
-                                              fontSize: "1.05em",
-                                            }}
-                                          >
-                                            U
-                                          </span>
-                                        ) : (
-                                          ""
-                                        )}{" "}
-                                        Uzur
-                                      </button>
-                                    )}
+                                        <button
+                                          className={`att-btn uzur ${todayStatus === "uzur" ? "active" : ""}`}
+                                          onClick={() =>
+                                            handleMarkAttendance(
+                                              student.student_id,
+                                              currentDate,
+                                              "uzur",
+                                            )
+                                          }
+                                          disabled={attendanceLoading}
+                                        >
+                                          {todayStatus === "uzur" ? (
+                                            <span
+                                              style={{
+                                                background:
+                                                  "linear-gradient(135deg,#d4af37,#b8860b)",
+                                                WebkitBackgroundClip: "text",
+                                                backgroundClip: "text",
+                                                color: "transparent",
+                                                fontWeight: 900,
+                                                fontSize: "1.05em",
+                                              }}
+                                            >
+                                              U
+                                            </span>
+                                          ) : (
+                                            ""
+                                          )}{" "}
+                                          Uzur
+                                        </button>
+                                      )}
                                   </>
                                 )}
                               </div>
@@ -40657,9 +40565,9 @@ function TeacherPortal({
                           ).find(
                             (r) =>
                               String(r.student_id) ===
-                                String(student.student_id) &&
+                              String(student.student_id) &&
                               String(r.week_date) ===
-                                String(teacherForms.result.week_date),
+                              String(teacherForms.result.week_date),
                           );
                           return (
                             <option
@@ -41724,1084 +41632,1065 @@ function TeacherPortal({
               </div>
               {selectedUniversalStudent
                 ? (() => {
-                    const sid = selectedUniversalStudent;
-                    const student = universalStudents.find(
-                      (s) => String(s.student_id) === sid,
+                  const sid = selectedUniversalStudent;
+                  const student = universalStudents.find(
+                    (s) => String(s.student_id) === sid,
+                  );
+                  if (!student) return null;
+                  const isGirl =
+                    String(student.gender || "").toLowerCase() === "female";
+                  const attKey = String(sid).trim().toLowerCase();
+                  const todayAttStatus =
+                    studentAttendance[attKey]?.[currentDate] || null;
+                  const markBadalAttendance = (status) => {
+                    handleMarkAttendance(
+                      student.student_id,
+                      currentDate,
+                      status,
                     );
-                    if (!student) return null;
-                    const isGirl =
-                      String(student.gender || "").toLowerCase() === "female";
-                    const attKey = String(sid).trim().toLowerCase();
-                    const todayAttStatus =
-                      studentAttendance[attKey]?.[currentDate] || null;
-                    const markBadalAttendance = (status) => {
-                      handleMarkAttendance(
-                        student.student_id,
-                        currentDate,
-                        status,
+                    if (onShowAction)
+                      onShowAction(
+                        "success",
+                        `${student.name} marked ${status === "present" ? "present" : status === "absent" ? "absent" : "uzur (excused)"}`,
                       );
-                      if (onShowAction)
-                        onShowAction(
-                          "success",
-                          `${student.name} marked ${status === "present" ? "present" : status === "absent" ? "absent" : "uzur (excused)"}`,
-                        );
-                    };
-                    const latestProgress = badalProgress
-                      .filter((p) => String(p.student_id) === sid)
-                      .sort(
-                        (a, b) =>
-                          new Date(b.created_at) - new Date(a.created_at),
-                      );
-                    const existing = badalProgressDraft[sid] || {};
-                    const latest = latestProgress[0];
-                    const safeParse = (v) => {
-                      if (!v) return {};
-                      try {
-                        return JSON.parse(v);
-                      } catch {
-                        return {};
-                      }
-                    };
-                    const draft = {
-                      juz: existing.juz || safeParse(latest?.juz),
-                      juzHali: existing.juzHali || safeParse(latest?.juz_hali),
-                      jadeed:
-                        existing.jadeed || safeParse(latest?.jadeed_surah_ayat),
-                      notes: existing.notes ?? latest?.notes ?? "",
-                    };
-                    const juzNums = Array.from({ length: 30 }, (_, i) =>
-                      String(i + 1),
+                  };
+                  const latestProgress = badalProgress
+                    .filter((p) => String(p.student_id) === sid)
+                    .sort(
+                      (a, b) =>
+                        new Date(b.created_at) - new Date(a.created_at),
                     );
-                    // Marks are out of 10: block anything below 0 or above 10, keep decimals (e.g. 8.5, 9.75).
-                    const clampMarks10 = (val) => {
-                      if (val === "" || val === null || val === undefined)
-                        return "";
-                      const raw = String(val);
-                      const num = Number(raw);
-                      if (!Number.isFinite(num)) return "";
-                      if (num < 0) return "0";
-                      if (num > 10) return "10";
-                      // Keep in-progress decimals like "8." so teachers can type 8.5 naturally
-                      if (raw.endsWith(".")) return raw;
-                      return String(Math.round(num * 100) / 100);
-                    };
-                    const setDraft = (path, val) =>
-                      setBadalProgressDraft((prev) => ({
-                        ...prev,
-                        [sid]: { ...prev[sid], [path]: val },
-                      }));
-                    const draftJuz = Array.isArray(draft.juz)
-                      ? draft.juz.map((s) => ({ ...s }))
-                      : draft.juz && draft.juz.value
-                        ? [draft.juz]
-                        : [];
-                    while (draftJuz.length < 3) draftJuz.push({});
-                    const setJuzSlot = (i, field, val) => {
-                      const cleanVal =
-                        field === "marks" ? clampMarks10(val) : val;
-                      const arr = draftJuz.map((s, idx) =>
-                        idx === i ? { ...s, [field]: cleanVal } : { ...s },
-                      );
-                      setDraft("juz", arr);
-                    };
-                    const jadeedIsNo = draft.jadeed?.type === "no";
-                    const jadeedSurahNum =
-                      draft.jadeed?.surah &&
+                  const existing = badalProgressDraft[sid] || {};
+                  const latest = latestProgress[0];
+                  const safeParse = (v) => {
+                    if (!v) return {};
+                    try {
+                      return JSON.parse(v);
+                    } catch {
+                      return {};
+                    }
+                  };
+                  const draft = {
+                    juz: existing.juz || safeParse(latest?.juz),
+                    juzHali: existing.juzHali || safeParse(latest?.juz_hali),
+                    jadeed:
+                      existing.jadeed || safeParse(latest?.jadeed_surah_ayat),
+                    notes: existing.notes ?? latest?.notes ?? "",
+                  };
+                  const juzNums = Array.from({ length: 30 }, (_, i) =>
+                    String(i + 1),
+                  );
+                  // Marks are out of 10: block anything below 0 or above 10, keep decimals (e.g. 8.5, 9.75).
+                  const clampMarks10 = (val) => {
+                    if (val === "" || val === null || val === undefined)
+                      return "";
+                    const raw = String(val);
+                    const num = Number(raw);
+                    if (!Number.isFinite(num)) return "";
+                    if (num < 0) return "0";
+                    if (num > 10) return "10";
+                    // Keep in-progress decimals like "8." so teachers can type 8.5 naturally
+                    if (raw.endsWith(".")) return raw;
+                    return String(Math.round(num * 100) / 100);
+                  };
+                  const setDraft = (path, val) =>
+                    setBadalProgressDraft((prev) => ({
+                      ...prev,
+                      [sid]: { ...prev[sid], [path]: val },
+                    }));
+                  const draftJuz = Array.isArray(draft.juz)
+                    ? draft.juz.map((s) => ({ ...s }))
+                    : draft.juz && draft.juz.value
+                      ? [draft.juz]
+                      : [];
+                  while (draftJuz.length < 3) draftJuz.push({});
+                  const setJuzSlot = (i, field, val) => {
+                    const cleanVal =
+                      field === "marks" ? clampMarks10(val) : val;
+                    const arr = draftJuz.map((s, idx) =>
+                      idx === i ? { ...s, [field]: cleanVal } : { ...s },
+                    );
+                    setDraft("juz", arr);
+                  };
+                  const jadeedIsNo = draft.jadeed?.type === "no";
+                  const jadeedSurahNum =
+                    draft.jadeed?.surah &&
                       /^\d+$/.test(String(draft.jadeed.surah))
-                        ? Number(draft.jadeed.surah)
-                        : 0;
-                    const jadeedAyahFirst = String(draft.jadeed?.ayat || "")
-                      .split("-")[0]
-                      .trim();
-                    const jadeedAyahNum = jadeedAyahFirst
-                      ? Number(jadeedAyahFirst)
+                      ? Number(draft.jadeed.surah)
                       : 0;
-                    const jadeedPage =
-                      jadeedSurahNum && jadeedAyahNum
-                        ? getAyahPage(jadeedSurahNum, jadeedAyahNum)
-                        : 0;
-                    const jadeedJuz = jadeedPage
-                      ? getJuzFromPage(jadeedPage)
+                  const jadeedAyahFirst = String(draft.jadeed?.ayat || "")
+                    .split("-")[0]
+                    .trim();
+                  const jadeedAyahNum = jadeedAyahFirst
+                    ? Number(jadeedAyahFirst)
+                    : 0;
+                  const jadeedPage =
+                    jadeedSurahNum && jadeedAyahNum
+                      ? getAyahPage(jadeedSurahNum, jadeedAyahNum)
                       : 0;
-                    /* Wusool tracker — shown when Jadeed = NO (student recited Juz Hali, not Jadeed) */
-                    const wusoolJuz = draft.jadeed?.wusoolJuz || "";
-                    const wusoolSurah = draft.jadeed?.wusoolSurah || "";
-                    const wusoolAyah = draft.jadeed?.wusoolAyah || "";
-                    const wusoolPageTyped = draft.jadeed?.wusoolPage || "";
-                    const wusoolSurahNum =
-                      wusoolSurah && /^\d+$/.test(String(wusoolSurah))
-                        ? Number(wusoolSurah)
-                        : 0;
-                    const wusoolAyahNum = wusoolAyah
-                      ? Number(String(wusoolAyah).split("-")[0])
+                  const jadeedJuz = jadeedPage
+                    ? getJuzFromPage(jadeedPage)
+                    : 0;
+                  /* Wusool tracker — shown when Jadeed = NO (student recited Juz Hali, not Jadeed) */
+                  const wusoolJuz = draft.jadeed?.wusoolJuz || "";
+                  const wusoolSurah = draft.jadeed?.wusoolSurah || "";
+                  const wusoolAyah = draft.jadeed?.wusoolAyah || "";
+                  const wusoolPageTyped = draft.jadeed?.wusoolPage || "";
+                  const wusoolSurahNum =
+                    wusoolSurah && /^\d+$/.test(String(wusoolSurah))
+                      ? Number(wusoolSurah)
                       : 0;
-                    const wusoolPage =
-                      (wusoolSurahNum && wusoolAyahNum
-                        ? getAyahPage(wusoolSurahNum, wusoolAyahNum)
+                  const wusoolAyahNum = wusoolAyah
+                    ? Number(String(wusoolAyah).split("-")[0])
+                    : 0;
+                  const wusoolPage =
+                    (wusoolSurahNum && wusoolAyahNum
+                      ? getAyahPage(wusoolSurahNum, wusoolAyahNum)
+                      : 0) ||
+                    Number(wusoolPageTyped) ||
+                    0;
+                  /* Anchor page drives the Juz Hali 10-page range (Jadeed page normally; Wusool page when Jadeed = NO) */
+                  const anchorPage = jadeedIsNo ? wusoolPage : jadeedPage;
+                  const anchorJuz = anchorPage
+                    ? getJuzFromPage(anchorPage)
+                    : 0;
+                  const isLastFiveJuz = anchorJuz >= 26;
+                  const juzhaliRangeStart = anchorPage
+                    ? isLastFiveJuz
+                      ? Math.min(604, anchorPage + 1)
+                      : Math.max(1, anchorPage - 10)
+                    : 0;
+                  const juzhaliRangeEnd = anchorPage
+                    ? isLastFiveJuz
+                      ? Math.min(604, anchorPage + 10)
+                      : Math.max(1, anchorPage - 1)
+                    : 0;
+                  const juzhaliPages = [];
+                  for (
+                    let p = juzhaliRangeStart;
+                    p <= juzhaliRangeEnd && p <= 604;
+                    p++
+                  )
+                    juzhaliPages.push(p);
+                  const fillJuzhaliRange = (pg) => {
+                    if (!pg) return;
+                    /* Never auto-clobber an explicit Juz Hali NO */
+                    if (draft.juzHali?.type === "no") return;
+                    const jz = getJuzFromPage(pg);
+                    const last5 = jz >= 26;
+                    const s = last5
+                      ? Math.min(604, pg + 1)
+                      : Math.max(1, pg - 10);
+                    const e = last5
+                      ? Math.min(604, pg + 10)
+                      : Math.max(1, pg - 1);
+                    setDraft("juzHali", {
+                      type: "pages",
+                      from: String(s),
+                      till: String(e),
+                      marks: draft.juzHali?.marks || "",
+                    });
+                  };
+                  const autoFillJuzhali = (surahNum, ayatNum) => {
+                    const pg = getAyahPage(
+                      Number(surahNum),
+                      Number(String(ayatNum).split("-")[0]),
+                    );
+                    if (!pg) return;
+                    fillJuzhaliRange(pg);
+                  };
+                  const handleJadeedSurah = (num) => {
+                    setDraft("jadeed", {
+                      ...draft.jadeed,
+                      type: "surah_ayat",
+                      surah: num,
+                    });
+                    if (num && draft.jadeed?.ayat)
+                      autoFillJuzhali(num, draft.jadeed.ayat);
+                    else if (!num)
+                      setDraft("juzHali", {
+                        ...draft.juzHali,
+                        from: "",
+                        till: "",
+                      });
+                  };
+                  const handleJadeedAyat = (ay) => {
+                    setDraft("jadeed", {
+                      ...draft.jadeed,
+                      type: "surah_ayat",
+                      ayat: ay,
+                    });
+                    if (draft.jadeed?.surah && ay)
+                      autoFillJuzhali(draft.jadeed.surah, ay);
+                    else if (!ay)
+                      setDraft("juzHali", {
+                        ...draft.juzHali,
+                        from: "",
+                        till: "",
+                      });
+                  };
+                  /* NO toggles + Wusool tracking handlers */
+                  /* Wusool is AUTO-tracked from the child's latest Mark Progress (weekly_results the teacher filled) */
+                  const studentWeeklyResults = (
+                    schoolData.weeklyResults || []
+                  )
+                    .filter((r) => String(r.student_id) === String(sid))
+                    .sort(
+                      (a, b) =>
+                        new Date(b.week_date || 0) -
+                        new Date(a.week_date || 0),
+                    );
+                  const latestMarkProgress =
+                    studentWeeklyResults.find(
+                      (r) => r.wusool_juz || r.wusool_surah || r.wusool_page,
+                    ) ||
+                    studentWeeklyResults[0] ||
+                    {};
+                  const latestWusoolJuz =
+                    latestMarkProgress.wusool_juz ||
+                    student?.latestResult?.wusool_juz ||
+                    student?.hifz?.juz ||
+                    "";
+                  const latestWusoolSurahName =
+                    latestMarkProgress.wusool_surah ||
+                    student?.latestResult?.wusool_surah ||
+                    student?.hifz?.surat ||
+                    "";
+                  const latestWusoolSurahNum =
+                    latestWusoolSurahName &&
+                      SURAH_NAMES_AR.indexOf(latestWusoolSurahName) >= 0
+                      ? String(
+                        SURAH_NAMES_AR.indexOf(latestWusoolSurahName) + 1,
+                      )
+                      : /^\d+$/.test(String(latestWusoolSurahName))
+                        ? String(Number(latestWusoolSurahName))
+                        : "";
+                  const latestWusoolPage =
+                    latestMarkProgress.wusool_page ||
+                    student?.latestResult?.wusool_page ||
+                    "";
+                  const handleJadeedNo = () => {
+                    if (jadeedIsNo) {
+                      setDraft("jadeed", {
+                        type: "surah_ayat",
+                        surah: "",
+                        ayat: "",
+                      });
+                      return;
+                    }
+                    const next = {
+                      type: "no",
+                      wusoolJuz: latestWusoolJuz || "",
+                      wusoolSurah: latestWusoolSurahNum || "",
+                      wusoolAyah: "",
+                      wusoolPage: latestWusoolPage || "",
+                    };
+                    setDraft("jadeed", next);
+                    const pg =
+                      (next.wusoolSurah
+                        ? getAyahPage(Number(next.wusoolSurah), 1)
                         : 0) ||
-                      Number(wusoolPageTyped) ||
+                      Number(next.wusoolPage) ||
                       0;
-                    /* Anchor page drives the Juz Hali 10-page range (Jadeed page normally; Wusool page when Jadeed = NO) */
-                    const anchorPage = jadeedIsNo ? wusoolPage : jadeedPage;
-                    const anchorJuz = anchorPage
-                      ? getJuzFromPage(anchorPage)
-                      : 0;
-                    const isLastFiveJuz = anchorJuz >= 26;
-                    const juzhaliRangeStart = anchorPage
-                      ? isLastFiveJuz
-                        ? Math.min(604, anchorPage + 1)
-                        : Math.max(1, anchorPage - 10)
-                      : 0;
-                    const juzhaliRangeEnd = anchorPage
-                      ? isLastFiveJuz
-                        ? Math.min(604, anchorPage + 10)
-                        : Math.max(1, anchorPage - 1)
-                      : 0;
-                    const juzhaliPages = [];
-                    for (
-                      let p = juzhaliRangeStart;
-                      p <= juzhaliRangeEnd && p <= 604;
-                      p++
-                    )
-                      juzhaliPages.push(p);
-                    const fillJuzhaliRange = (pg) => {
-                      if (!pg) return;
-                      /* Never auto-clobber an explicit Juz Hali NO */
-                      if (draft.juzHali?.type === "no") return;
-                      const jz = getJuzFromPage(pg);
-                      const last5 = jz >= 26;
-                      const s = last5
-                        ? Math.min(604, pg + 1)
-                        : Math.max(1, pg - 10);
-                      const e = last5
-                        ? Math.min(604, pg + 10)
-                        : Math.max(1, pg - 1);
+                    if (pg) fillJuzhaliRange(pg);
+                    else
+                      setDraft("juzHali", {
+                        ...draft.juzHali,
+                        from: "",
+                        till: "",
+                      });
+                  };
+                  const handleWusoolJuz = (v) =>
+                    setDraft("jadeed", {
+                      ...draft.jadeed,
+                      type: "no",
+                      wusoolJuz: v,
+                    });
+                  const handleWusoolSurah = (v) => {
+                    const next = {
+                      ...draft.jadeed,
+                      type: "no",
+                      wusoolSurah: v,
+                    };
+                    setDraft("jadeed", next);
+                    if (v) {
+                      const pg = getAyahPage(
+                        Number(v),
+                        Number(String(next.wusoolAyah || "1").split("-")[0]),
+                      );
+                      if (pg) fillJuzhaliRange(pg);
+                    }
+                  };
+                  const handleWusoolAyah = (v) => {
+                    const next = {
+                      ...draft.jadeed,
+                      type: "no",
+                      wusoolAyah: v,
+                    };
+                    setDraft("jadeed", next);
+                    if (wusoolSurahNum && v) {
+                      const pg = getAyahPage(
+                        wusoolSurahNum,
+                        Number(String(v).split("-")[0]),
+                      );
+                      if (pg) fillJuzhaliRange(pg);
+                    }
+                  };
+                  const handleWusoolPage = (v) => {
+                    const next = {
+                      ...draft.jadeed,
+                      type: "no",
+                      wusoolPage: v,
+                    };
+                    setDraft("jadeed", next);
+                    if (v && Number(v) > 0) fillJuzhaliRange(Number(v));
+                  };
+                  const juzHaliIsNo = draft.juzHali?.type === "no";
+                  const handleJuzHaliNo = () => {
+                    if (juzHaliIsNo)
                       setDraft("juzHali", {
                         type: "pages",
-                        from: String(s),
-                        till: String(e),
-                        marks: draft.juzHali?.marks || "",
+                        from: "",
+                        till: "",
+                        marks: "",
                       });
-                    };
-                    const autoFillJuzhali = (surahNum, ayatNum) => {
-                      const pg = getAyahPage(
-                        Number(surahNum),
-                        Number(String(ayatNum).split("-")[0]),
-                      );
-                      if (!pg) return;
-                      fillJuzhaliRange(pg);
-                    };
-                    const handleJadeedSurah = (num) => {
-                      setDraft("jadeed", {
-                        ...draft.jadeed,
-                        type: "surah_ayat",
-                        surah: num,
-                      });
-                      if (num && draft.jadeed?.ayat)
-                        autoFillJuzhali(num, draft.jadeed.ayat);
-                      else if (!num)
-                        setDraft("juzHali", {
-                          ...draft.juzHali,
-                          from: "",
-                          till: "",
-                        });
-                    };
-                    const handleJadeedAyat = (ay) => {
-                      setDraft("jadeed", {
-                        ...draft.jadeed,
-                        type: "surah_ayat",
-                        ayat: ay,
-                      });
-                      if (draft.jadeed?.surah && ay)
-                        autoFillJuzhali(draft.jadeed.surah, ay);
-                      else if (!ay)
-                        setDraft("juzHali", {
-                          ...draft.juzHali,
-                          from: "",
-                          till: "",
-                        });
-                    };
-                    /* NO toggles + Wusool tracking handlers */
-                    /* Wusool is AUTO-tracked from the child's latest Mark Progress (weekly_results the teacher filled) */
-                    const studentWeeklyResults = (
-                      schoolData.weeklyResults || []
+                    else setDraft("juzHali", { type: "no" });
+                  };
+                  const rawId = user?.id || teacherIdentity;
+                  const myHistoryEntries = badalProgress
+                    .filter(
+                      (p) =>
+                        String(p.student_id) === sid &&
+                        String(p.teacher_id) === String(rawId),
                     )
-                      .filter((r) => String(r.student_id) === String(sid))
-                      .sort(
-                        (a, b) =>
-                          new Date(b.week_date || 0) -
-                          new Date(a.week_date || 0),
-                      );
-                    const latestMarkProgress =
-                      studentWeeklyResults.find(
-                        (r) => r.wusool_juz || r.wusool_surah || r.wusool_page,
-                      ) ||
-                      studentWeeklyResults[0] ||
-                      {};
-                    const latestWusoolJuz =
-                      latestMarkProgress.wusool_juz ||
-                      student?.latestResult?.wusool_juz ||
-                      student?.hifz?.juz ||
-                      "";
-                    const latestWusoolSurahName =
-                      latestMarkProgress.wusool_surah ||
-                      student?.latestResult?.wusool_surah ||
-                      student?.hifz?.surat ||
-                      "";
-                    const latestWusoolSurahNum =
-                      latestWusoolSurahName &&
-                      SURAH_NAMES_AR.indexOf(latestWusoolSurahName) >= 0
-                        ? String(
-                            SURAH_NAMES_AR.indexOf(latestWusoolSurahName) + 1,
-                          )
-                        : /^\d+$/.test(String(latestWusoolSurahName))
-                          ? String(Number(latestWusoolSurahName))
-                          : "";
-                    const latestWusoolPage =
-                      latestMarkProgress.wusool_page ||
-                      student?.latestResult?.wusool_page ||
-                      "";
-                    const handleJadeedNo = () => {
-                      if (jadeedIsNo) {
-                        setDraft("jadeed", {
-                          type: "surah_ayat",
-                          surah: "",
-                          ayat: "",
-                        });
-                        return;
-                      }
-                      const next = {
-                        type: "no",
-                        wusoolJuz: latestWusoolJuz || "",
-                        wusoolSurah: latestWusoolSurahNum || "",
-                        wusoolAyah: "",
-                        wusoolPage: latestWusoolPage || "",
-                      };
-                      setDraft("jadeed", next);
-                      const pg =
-                        (next.wusoolSurah
-                          ? getAyahPage(Number(next.wusoolSurah), 1)
-                          : 0) ||
-                        Number(next.wusoolPage) ||
-                        0;
-                      if (pg) fillJuzhaliRange(pg);
-                      else
-                        setDraft("juzHali", {
-                          ...draft.juzHali,
-                          from: "",
-                          till: "",
-                        });
-                    };
-                    const handleWusoolJuz = (v) =>
-                      setDraft("jadeed", {
-                        ...draft.jadeed,
-                        type: "no",
-                        wusoolJuz: v,
-                      });
-                    const handleWusoolSurah = (v) => {
-                      const next = {
-                        ...draft.jadeed,
-                        type: "no",
-                        wusoolSurah: v,
-                      };
-                      setDraft("jadeed", next);
-                      if (v) {
-                        const pg = getAyahPage(
-                          Number(v),
-                          Number(String(next.wusoolAyah || "1").split("-")[0]),
-                        );
-                        if (pg) fillJuzhaliRange(pg);
-                      }
-                    };
-                    const handleWusoolAyah = (v) => {
-                      const next = {
-                        ...draft.jadeed,
-                        type: "no",
-                        wusoolAyah: v,
-                      };
-                      setDraft("jadeed", next);
-                      if (wusoolSurahNum && v) {
-                        const pg = getAyahPage(
-                          wusoolSurahNum,
-                          Number(String(v).split("-")[0]),
-                        );
-                        if (pg) fillJuzhaliRange(pg);
-                      }
-                    };
-                    const handleWusoolPage = (v) => {
-                      const next = {
-                        ...draft.jadeed,
-                        type: "no",
-                        wusoolPage: v,
-                      };
-                      setDraft("jadeed", next);
-                      if (v && Number(v) > 0) fillJuzhaliRange(Number(v));
-                    };
-                    const juzHaliIsNo = draft.juzHali?.type === "no";
-                    const handleJuzHaliNo = () => {
-                      if (juzHaliIsNo)
-                        setDraft("juzHali", {
-                          type: "pages",
-                          from: "",
-                          till: "",
-                          marks: "",
-                        });
-                      else setDraft("juzHali", { type: "no" });
-                    };
-                    const rawId = user?.id || teacherIdentity;
-                    const myHistoryEntries = badalProgress
-                      .filter(
-                        (p) =>
-                          String(p.student_id) === sid &&
-                          String(p.teacher_id) === String(rawId),
-                      )
-                      .sort(
-                        (a, b) =>
-                          new Date(b.created_at) - new Date(a.created_at),
-                      );
-                    const historyOpen = selectedBadalHistory === sid;
-                    return (
-                      <>
-                        <article
-                          key={`uni-${sid}`}
-                          className="badal-student-card badal-universal-card"
-                        >
-                          <div className="badal-card-header">
-                            <StudentAvatar student={student} size="small" />
-                            <div>
-                              <h4>{student.name}</h4>
-                              {student.arabic_name && (
+                    .sort(
+                      (a, b) =>
+                        new Date(b.created_at) - new Date(a.created_at),
+                    );
+                  const historyOpen = selectedBadalHistory === sid;
+                  return (
+                    <>
+                      <article
+                        key={`uni-${sid}`}
+                        className="badal-student-card badal-universal-card"
+                      >
+                        <div className="badal-card-header">
+                          <StudentAvatar student={student} size="small" />
+                          <div>
+                            <h4>{student.name}</h4>
+                            {student.arabic_name && (
+                              <span
+                                className="arabic-kanz"
+                                style={{
+                                  fontSize: "1.05rem",
+                                  color: "var(--primary-gold)",
+                                }}
+                              >
+                                {student.arabic_name}
+                              </span>
+                            )}
+                          </div>
+                          {isGirl &&
+                            new Date(currentDate + "T00:00:00").getDay() !==
+                            0 && (
+                              <button
+                                type="button"
+                                className={`badal-info-uzur-btn${todayAttStatus === "uzur" ? " active" : ""}`}
+                                onClick={() => markBadalAttendance("uzur")}
+                                title="Mark Uzur (excused) — girl students"
+                              >
                                 <span
-                                  className="arabic-kanz"
                                   style={{
-                                    fontSize: "1.05rem",
-                                    color: "var(--primary-gold)",
+                                    background:
+                                      "linear-gradient(135deg,#d4af37,#b8860b)",
+                                    WebkitBackgroundClip: "text",
+                                    backgroundClip: "text",
+                                    color: "transparent",
+                                    fontWeight: 900,
+                                    fontSize: "1.05em",
                                   }}
                                 >
-                                  {student.arabic_name}
-                                </span>
-                              )}
-                            </div>
-                            {isGirl &&
-                              new Date(currentDate + "T00:00:00").getDay() !==
-                                0 && (
-                                <button
-                                  type="button"
-                                  className={`badal-info-uzur-btn${todayAttStatus === "uzur" ? " active" : ""}`}
-                                  onClick={() => markBadalAttendance("uzur")}
-                                  title="Mark Uzur (excused) — girl students"
-                                >
-                                  <span
-                                    style={{
-                                      background:
-                                        "linear-gradient(135deg,#d4af37,#b8860b)",
-                                      WebkitBackgroundClip: "text",
-                                      backgroundClip: "text",
-                                      color: "transparent",
-                                      fontWeight: 900,
-                                      fontSize: "1.05em",
-                                    }}
-                                  >
-                                    U
-                                  </span>{" "}
-                                  Uzur
-                                </button>
-                              )}
-                            <span className="badal-universal-badge">
-                              Quick Fill
+                                  U
+                                </span>{" "}
+                                Uzur
+                              </button>
+                            )}
+                          <span className="badal-universal-badge">
+                            Quick Fill
+                          </span>
+                        </div>
+                        <div className="badal-attendance-row card-appear">
+                          <div className="badal-attendance-head">
+                            <span className="badal-attendance-icon">
+                              <CalendarCheck size={15} />
+                            </span>
+                            <span className="badal-attendance-label">
+                              Today's Attendance
+                            </span>
+                            <span className="badal-attendance-date">
+                              {new Date(
+                                currentDate + "T00:00:00",
+                              ).toLocaleDateString("en-US", {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                              })}
                             </span>
                           </div>
-                          <div className="badal-attendance-row card-appear">
-                            <div className="badal-attendance-head">
-                              <span className="badal-attendance-icon">
-                                <CalendarCheck size={15} />
-                              </span>
-                              <span className="badal-attendance-label">
-                                Today's Attendance
-                              </span>
-                              <span className="badal-attendance-date">
-                                {new Date(
-                                  currentDate + "T00:00:00",
-                                ).toLocaleDateString("en-US", {
-                                  weekday: "short",
-                                  day: "numeric",
-                                  month: "short",
-                                })}
-                              </span>
-                            </div>
-                            <div className="badal-attendance-btns">
-                              {new Date(currentDate + "T00:00:00").getDay() ===
+                          <div className="badal-attendance-btns">
+                            {new Date(currentDate + "T00:00:00").getDay() ===
                               0 ? (
-                                <span
-                                  className="badal-att-btn holiday"
-                                  style={{ cursor: "default", opacity: 0.7 }}
+                              <span
+                                className="badal-att-btn holiday"
+                                style={{ cursor: "default", opacity: 0.7 }}
+                              >
+                                ☾ Sunday (Holiday)
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={`badal-att-btn present${todayAttStatus === "present" ? " active" : ""}`}
+                                  onClick={() =>
+                                    markBadalAttendance("present")
+                                  }
                                 >
-                                  ☾ Sunday (Holiday)
-                                </span>
-                              ) : (
-                                <>
+                                  <CheckCircle size={14} /> Present
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`badal-att-btn absent${todayAttStatus === "absent" ? " active" : ""}`}
+                                  onClick={() =>
+                                    markBadalAttendance("absent")
+                                  }
+                                >
+                                  <XCircle size={14} /> Absent
+                                </button>
+                                {isGirl && (
                                   <button
                                     type="button"
-                                    className={`badal-att-btn present${todayAttStatus === "present" ? " active" : ""}`}
+                                    className={`badal-att-btn uzur${todayAttStatus === "uzur" ? " active" : ""}`}
                                     onClick={() =>
-                                      markBadalAttendance("present")
+                                      markBadalAttendance("uzur")
                                     }
+                                    title="Excused — girl students only"
                                   >
-                                    <CheckCircle size={14} /> Present
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={`badal-att-btn absent${todayAttStatus === "absent" ? " active" : ""}`}
-                                    onClick={() =>
-                                      markBadalAttendance("absent")
-                                    }
-                                  >
-                                    <XCircle size={14} /> Absent
-                                  </button>
-                                  {isGirl && (
-                                    <button
-                                      type="button"
-                                      className={`badal-att-btn uzur${todayAttStatus === "uzur" ? " active" : ""}`}
-                                      onClick={() =>
-                                        markBadalAttendance("uzur")
-                                      }
-                                      title="Excused — girl students only"
+                                    <span
+                                      style={{
+                                        background:
+                                          "linear-gradient(135deg,#d4af37,#b8860b)",
+                                        WebkitBackgroundClip: "text",
+                                        backgroundClip: "text",
+                                        color: "transparent",
+                                        fontWeight: 900,
+                                        fontSize: "1.05em",
+                                      }}
                                     >
-                                      <span
-                                        style={{
-                                          background:
-                                            "linear-gradient(135deg,#d4af37,#b8860b)",
-                                          WebkitBackgroundClip: "text",
-                                          backgroundClip: "text",
-                                          color: "transparent",
-                                          fontWeight: 900,
-                                          fontSize: "1.05em",
-                                        }}
-                                      >
-                                        U
-                                      </span>{" "}
-                                      Uzur
-                                    </button>
-                                  )}
+                                      U
+                                    </span>{" "}
+                                    Uzur
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="badal-form-grid">
+                          <div className="badal-field-group full-width">
+                            <span className="badal-field-label">
+                              Juz <em className="badal-label-sub">3 slots</em>
+                            </span>
+                            <div className="badal-juz-slots">
+                              {[0, 1, 2].map((i) => (
+                                <div className="badal-juz-slot" key={i}>
+                                  <span className="badal-juz-slot-index">
+                                    {i + 1}
+                                  </span>
+                                  <select
+                                    className="badal-select"
+                                    style={{ flex: 1 }}
+                                    value={draftJuz[i]?.value || ""}
+                                    onChange={(e) =>
+                                      setJuzSlot(i, "value", e.target.value)
+                                    }
+                                  >
+                                    <option value="">—</option>
+                                    {juzNums.map((n) => (
+                                      <option key={n} value={n}>
+                                        {n}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    className="badal-marks-input"
+                                    style={{ width: "60px" }}
+                                    placeholder="Marks"
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    max="10"
+                                    value={draftJuz[i]?.marks ?? ""}
+                                    onChange={(e) =>
+                                      setJuzSlot(i, "marks", e.target.value)
+                                    }
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="badal-field-group full-width">
+                            <span className="badal-field-label">
+                              Jadeed{" "}
+                              <em className="badal-label-sub">
+                                {jadeedIsNo ? "NO" : "Surah & Ayat"}
+                              </em>
+                            </span>
+                            <div
+                              className="badal-field-row"
+                              style={{ flexWrap: "wrap" }}
+                            >
+                              <button
+                                type="button"
+                                className={`badal-no-toggle${jadeedIsNo ? " active" : ""}`}
+                                onClick={handleJadeedNo}
+                                title={
+                                  jadeedIsNo
+                                    ? "Clear NO — fill Jadeed"
+                                    : "Mark Jadeed as NO (student did not recite Jadeed today)"
+                                }
+                              >
+                                {jadeedIsNo ? "✕ NO" : "NO"}
+                              </button>
+                              {!jadeedIsNo && (
+                                <>
+                                  <select
+                                    className="badal-select"
+                                    style={{ flex: 1, minWidth: "150px" }}
+                                    value={String(draft.jadeed?.surah || "")}
+                                    onChange={(e) =>
+                                      handleJadeedSurah(e.target.value)
+                                    }
+                                  >
+                                    <option value="">Surah</option>
+                                    {SURAH_NAMES_AR.map((s, i) => (
+                                      <option key={i} value={String(i + 1)}>
+                                        {s}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    className="badal-premium-input"
+                                    style={{
+                                      width: "90px",
+                                      textAlign: "center",
+                                    }}
+                                    placeholder="Ayat"
+                                    value={draft.jadeed?.ayat || ""}
+                                    onChange={(e) =>
+                                      handleJadeedAyat(e.target.value)
+                                    }
+                                  />
+                                  <span
+                                    className={`badal-page-badge${jadeedPage ? "" : " empty"}`}
+                                  >
+                                    <BookOpen size={14} /> Page{" "}
+                                    {jadeedPage || "—"}
+                                  </span>
                                 </>
                               )}
                             </div>
-                          </div>
-                          <div className="badal-form-grid">
-                            <div className="badal-field-group full-width">
-                              <span className="badal-field-label">
-                                Juz <em className="badal-label-sub">3 slots</em>
-                              </span>
-                              <div className="badal-juz-slots">
-                                {[0, 1, 2].map((i) => (
-                                  <div className="badal-juz-slot" key={i}>
-                                    <span className="badal-juz-slot-index">
-                                      {i + 1}
-                                    </span>
-                                    <select
-                                      className="badal-select"
-                                      style={{ flex: 1 }}
-                                      value={draftJuz[i]?.value || ""}
-                                      onChange={(e) =>
-                                        setJuzSlot(i, "value", e.target.value)
-                                      }
-                                    >
-                                      <option value="">—</option>
-                                      {juzNums.map((n) => (
-                                        <option key={n} value={n}>
-                                          {n}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      className="badal-marks-input"
-                                      style={{ width: "60px" }}
-                                      placeholder="Marks"
-                                      type="number"
-                                      step="0.1"
-                                      min="0"
-                                      max="10"
-                                      value={draftJuz[i]?.marks ?? ""}
-                                      onChange={(e) =>
-                                        setJuzSlot(i, "marks", e.target.value)
-                                      }
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                            <div className="badal-field-group full-width">
-                              <span className="badal-field-label">
-                                Jadeed{" "}
-                                <em className="badal-label-sub">
-                                  {jadeedIsNo ? "NO" : "Surah & Ayat"}
-                                </em>
-                              </span>
-                              <div
-                                className="badal-field-row"
-                                style={{ flexWrap: "wrap" }}
-                              >
-                                <button
-                                  type="button"
-                                  className={`badal-no-toggle${jadeedIsNo ? " active" : ""}`}
-                                  onClick={handleJadeedNo}
-                                  title={
-                                    jadeedIsNo
-                                      ? "Clear NO — fill Jadeed"
-                                      : "Mark Jadeed as NO (student did not recite Jadeed today)"
-                                  }
+                            {jadeedIsNo && (
+                              <div className="badal-wusool-box">
+                                <span className="badal-wusool-title">
+                                  <BookMarked size={14} /> Wusool — where the
+                                  child has reached{" "}
+                                  <em className="badal-wusool-auto">
+                                    · auto from Mark Progress
+                                  </em>
+                                </span>
+                                <div
+                                  className="badal-field-row"
+                                  style={{ flexWrap: "wrap" }}
                                 >
-                                  {jadeedIsNo ? "✕ NO" : "NO"}
-                                </button>
-                                {!jadeedIsNo && (
-                                  <>
-                                    <select
-                                      className="badal-select"
-                                      style={{ flex: 1, minWidth: "150px" }}
-                                      value={String(draft.jadeed?.surah || "")}
-                                      onChange={(e) =>
-                                        handleJadeedSurah(e.target.value)
-                                      }
-                                    >
-                                      <option value="">Surah</option>
-                                      {SURAH_NAMES_AR.map((s, i) => (
-                                        <option key={i} value={String(i + 1)}>
-                                          {s}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      className="badal-premium-input"
-                                      style={{
-                                        width: "90px",
-                                        textAlign: "center",
-                                      }}
-                                      placeholder="Ayat"
-                                      value={draft.jadeed?.ayat || ""}
-                                      onChange={(e) =>
-                                        handleJadeedAyat(e.target.value)
-                                      }
-                                    />
-                                    <span
-                                      className={`badal-page-badge${jadeedPage ? "" : " empty"}`}
-                                    >
-                                      <BookOpen size={14} /> Page{" "}
-                                      {jadeedPage || "—"}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                              {jadeedIsNo && (
-                                <div className="badal-wusool-box">
-                                  <span className="badal-wusool-title">
-                                    <BookMarked size={14} /> Wusool — where the
-                                    child has reached{" "}
-                                    <em className="badal-wusool-auto">
-                                      · auto from Mark Progress
-                                    </em>
-                                  </span>
-                                  <div
-                                    className="badal-field-row"
-                                    style={{ flexWrap: "wrap" }}
+                                  <select
+                                    className="badal-select"
+                                    style={{ width: "80px" }}
+                                    value={wusoolJuz}
+                                    onChange={(e) =>
+                                      handleWusoolJuz(e.target.value)
+                                    }
                                   >
-                                    <select
-                                      className="badal-select"
-                                      style={{ width: "80px" }}
-                                      value={wusoolJuz}
-                                      onChange={(e) =>
-                                        handleWusoolJuz(e.target.value)
-                                      }
-                                    >
-                                      <option value="">Juz</option>
-                                      {juzNums.map((n) => (
-                                        <option key={n} value={n}>
-                                          {n}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <select
-                                      className="badal-select"
-                                      style={{ flex: 1, minWidth: "140px" }}
-                                      value={wusoolSurah}
-                                      onChange={(e) =>
-                                        handleWusoolSurah(e.target.value)
-                                      }
-                                    >
-                                      <option value="">Surah</option>
-                                      {SURAH_NAMES_AR.map((s, i) => (
-                                        <option key={i} value={String(i + 1)}>
-                                          {s}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      className="badal-premium-input"
-                                      style={{
-                                        width: "70px",
-                                        textAlign: "center",
-                                      }}
-                                      placeholder="Ayat"
-                                      value={wusoolAyah}
-                                      onChange={(e) =>
-                                        handleWusoolAyah(e.target.value)
-                                      }
-                                    />
-                                    <input
-                                      className="badal-premium-input"
-                                      style={{
-                                        width: "70px",
-                                        textAlign: "center",
-                                      }}
-                                      placeholder="Page"
-                                      value={wusoolPageTyped}
-                                      onChange={(e) =>
-                                        handleWusoolPage(e.target.value)
-                                      }
-                                    />
-                                    <span
-                                      className={`badal-page-badge${wusoolPage ? "" : " empty"}`}
-                                    >
-                                      <BookOpen size={14} /> Pg{" "}
-                                      {wusoolPage || "—"}
-                                    </span>
-                                  </div>
+                                    <option value="">Juz</option>
+                                    {juzNums.map((n) => (
+                                      <option key={n} value={n}>
+                                        {n}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <select
+                                    className="badal-select"
+                                    style={{ flex: 1, minWidth: "140px" }}
+                                    value={wusoolSurah}
+                                    onChange={(e) =>
+                                      handleWusoolSurah(e.target.value)
+                                    }
+                                  >
+                                    <option value="">Surah</option>
+                                    {SURAH_NAMES_AR.map((s, i) => (
+                                      <option key={i} value={String(i + 1)}>
+                                        {s}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    className="badal-premium-input"
+                                    style={{
+                                      width: "70px",
+                                      textAlign: "center",
+                                    }}
+                                    placeholder="Ayat"
+                                    value={wusoolAyah}
+                                    onChange={(e) =>
+                                      handleWusoolAyah(e.target.value)
+                                    }
+                                  />
+                                  <input
+                                    className="badal-premium-input"
+                                    style={{
+                                      width: "70px",
+                                      textAlign: "center",
+                                    }}
+                                    placeholder="Page"
+                                    value={wusoolPageTyped}
+                                    onChange={(e) =>
+                                      handleWusoolPage(e.target.value)
+                                    }
+                                  />
+                                  <span
+                                    className={`badal-page-badge${wusoolPage ? "" : " empty"}`}
+                                  >
+                                    <BookOpen size={14} /> Pg{" "}
+                                    {wusoolPage || "—"}
+                                  </span>
                                 </div>
-                              )}
-                            </div>
-                            <div className="badal-field-group full-width">
-                              <span className="badal-field-label">
-                                Juz Hali{" "}
-                                <em className="badal-label-sub">
-                                  {juzHaliIsNo ? "NO" : "pages"}
-                                </em>
-                              </span>
-                              <div
-                                className="badal-field-row"
-                                style={{ flexWrap: "wrap" }}
+                              </div>
+                            )}
+                          </div>
+                          <div className="badal-field-group full-width">
+                            <span className="badal-field-label">
+                              Juz Hali{" "}
+                              <em className="badal-label-sub">
+                                {juzHaliIsNo ? "NO" : "pages"}
+                              </em>
+                            </span>
+                            <div
+                              className="badal-field-row"
+                              style={{ flexWrap: "wrap" }}
+                            >
+                              <button
+                                type="button"
+                                className={`badal-no-toggle${juzHaliIsNo ? " active" : ""}`}
+                                onClick={handleJuzHaliNo}
+                                title={
+                                  juzHaliIsNo
+                                    ? "Clear NO — fill Juz Hali"
+                                    : "Mark Juz Hali as NO (student did not recite Juz Hali today)"
+                                }
                               >
-                                <button
-                                  type="button"
-                                  className={`badal-no-toggle${juzHaliIsNo ? " active" : ""}`}
-                                  onClick={handleJuzHaliNo}
-                                  title={
-                                    juzHaliIsNo
-                                      ? "Clear NO — fill Juz Hali"
-                                      : "Mark Juz Hali as NO (student did not recite Juz Hali today)"
-                                  }
-                                >
-                                  {juzHaliIsNo ? "✕ NO" : "NO"}
-                                </button>
-                                {!juzHaliIsNo && (
-                                  <>
-                                    <select
-                                      className="badal-select"
-                                      style={{ width: "110px" }}
-                                      value={draft.juzHali?.from || ""}
-                                      onChange={(e) =>
-                                        setDraft("juzHali", {
-                                          ...draft.juzHali,
-                                          type: "pages",
-                                          from: e.target.value,
-                                        })
-                                      }
-                                    >
-                                      <option value="">From</option>
-                                      {juzhaliPages.map((p) => (
+                                {juzHaliIsNo ? "✕ NO" : "NO"}
+                              </button>
+                              {!juzHaliIsNo && (
+                                <>
+                                  <select
+                                    className="badal-select"
+                                    style={{ width: "110px" }}
+                                    value={draft.juzHali?.from || ""}
+                                    onChange={(e) =>
+                                      setDraft("juzHali", {
+                                        ...draft.juzHali,
+                                        type: "pages",
+                                        from: e.target.value,
+                                      })
+                                    }
+                                  >
+                                    <option value="">From</option>
+                                    {juzhaliPages.map((p) => (
+                                      <option key={p} value={String(p)}>
+                                        {p} صــ
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <span className="badal-range-arrow">→</span>
+                                  <select
+                                    className="badal-select"
+                                    style={{ width: "110px" }}
+                                    value={draft.juzHali?.till || ""}
+                                    onChange={(e) =>
+                                      setDraft("juzHali", {
+                                        ...draft.juzHali,
+                                        type: "pages",
+                                        till: e.target.value,
+                                      })
+                                    }
+                                  >
+                                    <option value="">Till</option>
+                                    {juzhaliPages
+                                      .filter(
+                                        (p) =>
+                                          !draft.juzHali?.from ||
+                                          Number(p) >=
+                                          Number(draft.juzHali.from),
+                                      )
+                                      .map((p) => (
                                         <option key={p} value={String(p)}>
                                           {p} صــ
                                         </option>
                                       ))}
-                                    </select>
-                                    <span className="badal-range-arrow">→</span>
-                                    <select
-                                      className="badal-select"
-                                      style={{ width: "110px" }}
-                                      value={draft.juzHali?.till || ""}
-                                      onChange={(e) =>
-                                        setDraft("juzHali", {
-                                          ...draft.juzHali,
-                                          type: "pages",
-                                          till: e.target.value,
-                                        })
-                                      }
-                                    >
-                                      <option value="">Till</option>
-                                      {juzhaliPages
-                                        .filter(
-                                          (p) =>
-                                            !draft.juzHali?.from ||
-                                            Number(p) >=
-                                              Number(draft.juzHali.from),
-                                        )
-                                        .map((p) => (
-                                          <option key={p} value={String(p)}>
-                                            {p} صــ
-                                          </option>
-                                        ))}
-                                    </select>
-                                    <input
-                                      className="badal-marks-input"
-                                      style={{ width: "60px" }}
-                                      placeholder="Marks"
-                                      type="number"
-                                      step="0.1"
-                                      min="0"
-                                      max="10"
-                                      value={draft.juzHali?.marks ?? ""}
-                                      onChange={(e) =>
-                                        setDraft("juzHali", {
-                                          ...draft.juzHali,
-                                          marks: clampMarks10(e.target.value),
-                                        })
-                                      }
-                                    />
-                                  </>
-                                )}
-                              </div>
-                              {!juzHaliIsNo && (
-                                <span className="badal-range-hint">
-                                  {jadeedIsNo
-                                    ? wusoolPage
-                                      ? isLastFiveJuz
-                                        ? `Auto range: 10 pages after Wusool (Juz ${anchorJuz} 26–30)`
-                                        : `Auto range: 10 pages before Wusool page ${wusoolPage}`
-                                      : "Set Wusool Surah & Ayat (or Page) to auto-fill the range"
-                                    : jadeedPage
-                                      ? isLastFiveJuz
-                                        ? `Auto range: 10 pages after Jadeed (Juz ${jadeedJuz} 26–30)`
-                                        : `Auto range: 10 pages before Jadeed page ${jadeedPage}`
-                                      : "Pick Jadeed Surah & Ayat to auto-fill the page range"}
-                                </span>
+                                  </select>
+                                  <input
+                                    className="badal-marks-input"
+                                    style={{ width: "60px" }}
+                                    placeholder="Marks"
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    max="10"
+                                    value={draft.juzHali?.marks ?? ""}
+                                    onChange={(e) =>
+                                      setDraft("juzHali", {
+                                        ...draft.juzHali,
+                                        marks: clampMarks10(e.target.value),
+                                      })
+                                    }
+                                  />
+                                </>
                               )}
                             </div>
-                            <div className="badal-field-group full-width">
-                              <span className="badal-field-label">Notes</span>
-                              <input
-                                className="badal-notes-input"
-                                placeholder="Optional notes about today's progress"
-                                value={draft.notes ?? ""}
-                                onChange={(e) =>
-                                  setDraft("notes", e.target.value)
-                                }
-                              />
-                            </div>
-                          </div>
-                          <div className="badal-card-footer">
-                            <button
-                              className="badal-save-btn"
-                              onClick={() => handleSaveBadalProgress(sid)}
-                              disabled={savingBadal[sid]}
-                            >
-                              {savingBadal[sid]
-                                ? "Saving..."
-                                : latest
-                                  ? "Update Today's Record"
-                                  : "Save Progress"}
-                            </button>
-                          </div>
-                        </article>
-                        <div className="badal-entry-history-section">
-                          <div
-                            className="badal-premium-tabs"
-                            style={{ marginTop: "16px" }}
-                          >
-                            <button
-                              className={`badal-premium-tab${historyOpen ? " active" : ""}`}
-                              onClick={() => {
-                                if (historyOpen) {
-                                  setSelectedBadalHistory(null);
-                                  setBadalHistoryAttendance({});
-                                } else {
-                                  setSelectedBadalHistory(sid);
-                                  supabase
-                                    .from("badal_progress")
-                                    .select("*")
-                                    .eq("student_id", String(sid))
-                                    .eq("teacher_id", String(rawId))
-                                    .order("week_date", { ascending: false })
-                                    .then(({ data }) => {
-                                      if (data) setBadalStudentHistory(data);
-                                    });
-                                  supabase
-                                    .from("student_daily_attendance")
-                                    .select("*")
-                                    .eq("student_id", String(sid))
-                                    .then(({ data: attData }) => {
-                                      if (attData) {
-                                        const map = {};
-                                        attData.forEach((r) => {
-                                          map[r.attendance_date] = {
-                                            status: r.status,
-                                            teacher_id: r.teacher_id,
-                                          };
-                                        });
-                                        setBadalHistoryAttendance(map);
-                                      }
-                                    });
-                                }
-                              }}
-                            >
-                              <StudentAvatar student={student} size="small" />
-                              <span className="badal-tab-name">
-                                {student.name} — My History
+                            {!juzHaliIsNo && (
+                              <span className="badal-range-hint">
+                                {jadeedIsNo
+                                  ? wusoolPage
+                                    ? isLastFiveJuz
+                                      ? `Auto range: 10 pages after Wusool (Juz ${anchorJuz} 26–30)`
+                                      : `Auto range: 10 pages before Wusool page ${wusoolPage}`
+                                    : "Set Wusool Surah & Ayat (or Page) to auto-fill the range"
+                                  : jadeedPage
+                                    ? isLastFiveJuz
+                                      ? `Auto range: 10 pages after Jadeed (Juz ${jadeedJuz} 26–30)`
+                                      : `Auto range: 10 pages before Jadeed page ${jadeedPage}`
+                                    : "Pick Jadeed Surah & Ayat to auto-fill the page range"}
                               </span>
-                              {myHistoryEntries.length > 0 && (
-                                <span className="badal-entry-count">
-                                  {myHistoryEntries.length} entry
-                                  {myHistoryEntries.length !== 1 ? "s" : ""}
-                                </span>
-                              )}
-                            </button>
+                            )}
                           </div>
-                          {historyOpen && (
-                            <div
-                              className="badal-premium-popup-overlay"
-                              onClick={(e) => {
-                                if (e.target === e.currentTarget)
-                                  setSelectedBadalHistory(null);
-                              }}
-                            >
-                              <div className="badal-premium-popup">
-                                <div className="badal-premium-popup-header">
-                                  <div className="badal-popup-avatar-wrapper">
-                                    <StudentAvatar
-                                      student={student}
-                                      size="medium"
-                                    />
-                                    <span className="badal-popup-avatar-ring" />
-                                  </div>
-                                  <div className="badal-popup-student-info">
-                                    <h4 className="badal-popup-student-name">
-                                      {student.name}{" "}
-                                      <span className="badal-history-label kanz-font">
-                                        — سجل إدخالاتي
+                          <div className="badal-field-group full-width">
+                            <span className="badal-field-label">Notes</span>
+                            <input
+                              className="badal-notes-input"
+                              placeholder="Optional notes about today's progress"
+                              value={draft.notes ?? ""}
+                              onChange={(e) =>
+                                setDraft("notes", e.target.value)
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="badal-card-footer">
+                          <button
+                            className="badal-save-btn"
+                            onClick={() => handleSaveBadalProgress(sid)}
+                            disabled={savingBadal[sid]}
+                          >
+                            {savingBadal[sid]
+                              ? "Saving..."
+                              : latest
+                                ? "Update Today's Record"
+                                : "Save Progress"}
+                          </button>
+                        </div>
+                      </article>
+                      <div className="badal-entry-history-section">
+                        <div
+                          className="badal-premium-tabs"
+                          style={{ marginTop: "16px" }}
+                        >
+                          <button
+                            className={`badal-premium-tab${historyOpen ? " active" : ""}`}
+                            onClick={() => {
+                              if (historyOpen) {
+                                setSelectedBadalHistory(null);
+                                setBadalHistoryAttendance({});
+                              } else {
+                                setSelectedBadalHistory(sid);
+                                supabase
+                                  .from("badal_progress")
+                                  .select("*")
+                                  .eq("student_id", String(sid))
+                                  .eq("teacher_id", String(rawId))
+                                  .order("week_date", { ascending: false })
+                                  .then(({ data }) => {
+                                    if (data) setBadalStudentHistory(data);
+                                  });
+                                supabase
+                                  .from("student_daily_attendance")
+                                  .select("*")
+                                  .eq("student_id", String(sid))
+                                  .then(({ data: attData }) => {
+                                    if (attData) {
+                                      const map = {};
+                                      attData.forEach((r) => {
+                                        map[r.attendance_date] = {
+                                          status: r.status,
+                                          teacher_id: r.teacher_id,
+                                        };
+                                      });
+                                      setBadalHistoryAttendance(map);
+                                    }
+                                  });
+                              }
+                            }}
+                          >
+                            <StudentAvatar student={student} size="small" />
+                            <span className="badal-tab-name">
+                              {student.name} — My History
+                            </span>
+                            {myHistoryEntries.length > 0 && (
+                              <span className="badal-entry-count">
+                                {myHistoryEntries.length} entry
+                                {myHistoryEntries.length !== 1 ? "s" : ""}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                        {historyOpen && (
+                          <div
+                            className="badal-premium-popup-overlay"
+                            onClick={(e) => {
+                              if (e.target === e.currentTarget)
+                                setSelectedBadalHistory(null);
+                            }}
+                          >
+                            <div className="badal-premium-popup">
+                              <div className="badal-premium-popup-header">
+                                <div className="badal-popup-avatar-wrapper">
+                                  <StudentAvatar
+                                    student={student}
+                                    size="medium"
+                                  />
+                                  <span className="badal-popup-avatar-ring" />
+                                </div>
+                                <div className="badal-popup-student-info">
+                                  <h4 className="badal-popup-student-name">
+                                    {student.name}{" "}
+                                    <span className="badal-history-label kanz-font">
+                                      — سجل إدخالاتي
+                                    </span>
+                                  </h4>
+
+                                  <div className="badal-popup-meta-row">
+                                    <span className="badal-popup-meta-item">
+                                      <span className="badal-popup-meta-label">
+                                        Juz
                                       </span>
-                                    </h4>
-                                    {student.arabic_name && (
-                                      <span className="badal-popup-student-arabic kanz-font">
-                                        {student.arabic_name}
+                                      <span className="badal-popup-meta-value">
+                                        {student.juz || "—"}
                                       </span>
-                                    )}
-                                    <div className="badal-popup-meta-row">
-                                      <span className="badal-popup-meta-item">
-                                        <span className="badal-popup-meta-label">
-                                          Juz
-                                        </span>
-                                        <span className="badal-popup-meta-value">
-                                          {student.juz || "—"}
-                                        </span>
+                                    </span>
+                                    <span className="badal-popup-meta-divider" />
+                                    <span className="badal-popup-meta-item">
+                                      <span className="badal-popup-meta-label">
+                                        Surah
                                       </span>
-                                      <span className="badal-popup-meta-divider" />
-                                      <span className="badal-popup-meta-item">
-                                        <span className="badal-popup-meta-label">
-                                          Surah
-                                        </span>
-                                        <span className="badal-popup-meta-value arabic-text">
-                                          {student.surat || "—"}
-                                        </span>
+                                      <span className="badal-popup-meta-value arabic-text">
+                                        {student.surat || "—"}
                                       </span>
-                                      <span className="badal-popup-meta-divider" />
-                                      <span className="badal-popup-meta-item">
-                                        <span className="badal-popup-meta-label">
-                                          Page
-                                        </span>
-                                        <span className="badal-popup-meta-value">
-                                          {student.page || student.safa || "—"}
-                                        </span>
+                                    </span>
+                                    <span className="badal-popup-meta-divider" />
+                                    <span className="badal-popup-meta-item">
+                                      <span className="badal-popup-meta-label">
+                                        Page
                                       </span>
-                                    </div>
-                                  </div>
-                                  <div className="badal-popup-badges">
-                                    <span className="badal-popup-badge badal-badge-history">
-                                      <span className="badal-badge-icon">
-                                        📜
-                                      </span>
-                                      <span className="kanz-font">
-                                        تاريخ الإدخالات
-                                      </span>
-                                      <span className="badal-badge-count kanz-font">
-                                        {myHistoryEntries.length}
+                                      <span className="badal-popup-meta-value">
+                                        {student.page || student.safa || "—"}
                                       </span>
                                     </span>
                                   </div>
-                                  <button
-                                    className="badal-popup-close"
-                                    onClick={() =>
-                                      setSelectedBadalHistory(null)
-                                    }
-                                  >
-                                    <X size={18} />
-                                  </button>
                                 </div>
-                                {badalStudentHistory.length === 0 ? (
-                                  <div className="badal-popup-empty">
-                                    <FileText
-                                      size={32}
-                                      style={{
-                                        color: "var(--text-muted)",
-                                        marginBottom: "12px",
-                                        opacity: 0.5,
-                                      }}
-                                    />
-                                    <p className="badal-empty-title kanz-font">
-                                      لا توجد إدخالات بعد
-                                    </p>
-                                    <p className="badal-empty-subtitle kanz-font">
-                                      إدخالاتك لهذا الطالب ستظهر هنا
-                                    </p>
-                                  </div>
-                                ) : (
-                                  <div className="badal-table-wrap">
-                                    <table className="badal-premium-table">
-                                      <thead>
-                                        <tr>
-                                          <th className="kanz-font">
-                                            <span className="th-icon">📅</span>{" "}
-                                            التاريخ
-                                          </th>
-                                          <th className="kanz-font badal-th-att">
-                                            <span className="th-icon">📋</span>{" "}
-                                            الحضور
-                                          </th>
-                                          <th className="kanz-font">
-                                            <span className="th-icon">📖</span>{" "}
-                                            الجزء
-                                          </th>
-                                          <th className="kanz-font">
-                                            <span className="th-icon">📚</span>{" "}
-                                            الجزء الحالي
-                                          </th>
-                                          <th className="kanz-font">
-                                            <span className="th-icon">✨</span>{" "}
-                                            الجديد
-                                          </th>
-                                          <th className="kanz-font">
-                                            <span className="th-icon">📝</span>{" "}
-                                            الملاحظات
-                                          </th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {badalStudentHistory.map((entry, i) => {
-                                          const juz = safeParse(entry.juz);
-                                          const juzHali = safeParse(
-                                            entry.juz_hali,
-                                          );
-                                          const jadeed = safeParse(
-                                            entry.jadeed_surah_ayat,
-                                          );
-                                          const entryDate =
-                                            entry.week_date ||
-                                            (entry.created_at
-                                              ? entry.created_at.slice(0, 10)
-                                              : "");
-                                          const attRec =
-                                            badalHistoryAttendance[entryDate];
-                                          const attStatus =
-                                            entry.attendance ||
-                                            attRec?.status ||
-                                            studentAttendance[
-                                              String(sid).trim().toLowerCase()
-                                            ]?.[entryDate] ||
-                                            null;
-                                          const dateStr = new Date(
-                                            entry.created_at || entry.week_date,
-                                          ).toLocaleDateString("en-GB", {
-                                            day: "numeric",
-                                            month: "short",
-                                            year: "numeric",
-                                          });
-                                          const arabicDate = new Date(
-                                            entry.created_at || entry.week_date,
-                                          ).toLocaleDateString("ar-EG", {
-                                            day: "numeric",
-                                            month: "long",
-                                            year: "numeric",
-                                          });
-                                          return (
-                                            <tr key={entry.id || i}>
-                                              <td className="badal-table-date">
-                                                <span className="date-en">
-                                                  {dateStr}
-                                                </span>
-                                                <span className="date-ar kanz-font">
-                                                  {arabicDate}
-                                                </span>
-                                              </td>
-                                              <td className="badal-table-cell badal-table-att-cell">
-                                                {attStatus === "present" ? (
-                                                  <div
-                                                    className="badal-table-att-badge present"
-                                                    title="Present"
-                                                  >
-                                                    <CheckCircle size={13} />
-                                                    <span className="kanz-font">
-                                                      حاضر
-                                                    </span>
-                                                    <span className="badal-att-sub">
-                                                      Present
-                                                    </span>
-                                                  </div>
-                                                ) : attStatus === "absent" ? (
-                                                  <div
-                                                    className="badal-table-att-badge absent"
-                                                    title="Absent"
-                                                  >
-                                                    <XCircle size={13} />
-                                                    <span className="kanz-font">
-                                                      غائب
-                                                    </span>
-                                                    <span className="badal-att-sub">
-                                                      Absent
-                                                    </span>
-                                                  </div>
-                                                ) : attStatus === "uzur" ? (
-                                                  <div
-                                                    className="badal-table-att-badge uzur"
-                                                    title="Excused"
-                                                  >
-                                                    <Clock size={13} />
-                                                    <span className="kanz-font">
-                                                      عذر
-                                                    </span>
-                                                    <span className="badal-att-sub">
-                                                      Uzur
-                                                    </span>
-                                                  </div>
-                                                ) : (
-                                                  <span className="badal-table-att-none">
-                                                    —
-                                                  </span>
-                                                )}
-                                              </td>
-                                              <td className="badal-table-cell">
-                                                {badalFormatJuz(juz) || "—"}
-                                              </td>
-                                              <td className="badal-table-cell">
-                                                {badalFormatJuzHali(juzHali) ||
-                                                  "—"}
-                                              </td>
-                                              <td className="badal-table-cell">
-                                                {badalFormatJadeed(jadeed) ||
-                                                  "—"}
-                                              </td>
-                                              <td className="badal-table-cell">
-                                                {entry.notes || "—"}
-                                              </td>
-                                            </tr>
-                                          );
-                                        })}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                )}
+                                <div className="badal-popup-badges">
+                                  <span className="badal-popup-badge badal-badge-history">
+                                    <span className="badal-badge-icon">
+                                      📜
+                                    </span>
+                                    <span className="kanz-font">
+                                      تاريخ الإدخالات
+                                    </span>
+                                    <span className="badal-badge-count kanz-font">
+                                      {myHistoryEntries.length}
+                                    </span>
+                                  </span>
+                                </div>
+                                <button
+                                  className="badal-popup-close"
+                                  onClick={() =>
+                                    setSelectedBadalHistory(null)
+                                  }
+                                >
+                                  <X size={18} />
+                                </button>
                               </div>
+                              {badalStudentHistory.length === 0 ? (
+                                <div className="badal-popup-empty">
+                                  <FileText
+                                    size={32}
+                                    style={{
+                                      color: "var(--text-muted)",
+                                      marginBottom: "12px",
+                                      opacity: 0.5,
+                                    }}
+                                  />
+                                  <p className="badal-empty-title">
+                                    لا توجد إدخالات بعد
+                                  </p>
+                                  <p className="badal-empty-subtitle">
+                                    إدخالاتك لهذا الطالب ستظهر هنا
+                                  </p>
+                                </div>
+                              ) : (
+                                <div className="badal-table-wrap">
+                                  <table className="badal-premium-table">
+                                    <thead>
+                                      <tr>
+                                        <th className="kanz-font">
+                                          <span className="th-icon">📅</span>{" "}
+                                          التاريخ
+                                        </th>
+                                        <th className="kanz-font badal-th-att">
+                                          <span className="th-icon">📋</span>{" "}
+                                          الحضور
+                                        </th>
+                                        <th className="kanz-font">
+                                          <span className="th-icon">📖</span>{" "}
+                                          الجزء
+                                        </th>
+                                        <th className="kanz-font">
+                                          <span className="th-icon">📚</span>{" "}
+                                          الجزء الحالي
+                                        </th>
+                                        <th className="kanz-font">
+                                          <span className="th-icon">✨</span>{" "}
+                                          الجديد
+                                        </th>
+                                        <th className="kanz-font">
+                                          <span className="th-icon">📝</span>{" "}
+                                          الملاحظات
+                                        </th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {badalStudentHistory.map((entry, i) => {
+                                        const juz = safeParse(entry.juz);
+                                        const juzHali = safeParse(
+                                          entry.juz_hali,
+                                        );
+                                        const jadeed = safeParse(
+                                          entry.jadeed_surah_ayat,
+                                        );
+                                        const entryDate =
+                                          entry.week_date ||
+                                          (entry.created_at
+                                            ? entry.created_at.slice(0, 10)
+                                            : "");
+                                        const attRec =
+                                          badalHistoryAttendance[entryDate];
+                                        const attStatus =
+                                          entry.attendance ||
+                                          attRec?.status ||
+                                          studentAttendance[
+                                          String(sid).trim().toLowerCase()
+                                          ]?.[entryDate] ||
+                                          null;
+                                        const dateStr = new Date(
+                                          entry.created_at || entry.week_date,
+                                        ).toLocaleDateString("en-GB", {
+                                          day: "numeric",
+                                          month: "short",
+                                          year: "numeric",
+                                        });
+                                        const arabicDate = new Date(
+                                          entry.created_at || entry.week_date,
+                                        ).toLocaleDateString("ar-EG", {
+                                          day: "numeric",
+                                          month: "long",
+                                          year: "numeric",
+                                        });
+                                        return (
+                                          <tr key={entry.id || i}>
+                                            <td className="badal-table-date">
+                                              <span className="date-en">
+                                                {dateStr}
+                                              </span>
+                                              <span className="date-ar kanz-font">
+                                                {arabicDate}
+                                              </span>
+                                            </td>
+                                            <td className="badal-table-cell badal-table-att-cell">
+                                              {attStatus === "present" ? (
+                                                <div
+                                                  className="badal-table-att-badge present"
+                                                  title="Present"
+                                                >
+                                                  <CheckCircle size={13} />
+                                                  <span className="badal-att-sub">Present</span>
+                                                </div>
+                                              ) : attStatus === "absent" ? (
+                                                <div
+                                                  className="badal-table-att-badge absent"
+                                                  title="Absent"
+                                                >
+                                                  <XCircle size={13} />
+                                                  <span className="badal-att-sub">Absent</span>
+                                                </div>
+                                              ) : attStatus === "uzur" ? (
+                                                <div
+                                                  className="badal-table-att-badge uzur"
+                                                  title="Excused"
+                                                >
+                                                  <Clock size={13} />
+                                                  <span className="badal-att-sub">Excused</span>
+                                                </div>
+                                              ) : (
+                                                <span className="badal-table-att-none">
+                                                  —
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td className="badal-table-cell">
+                                              {badalFormatJuz(juz) || "—"}
+                                            </td>
+                                            <td className="badal-table-cell">
+                                              {badalFormatJuzHali(juzHali) ||
+                                                "—"}
+                                            </td>
+                                            <td className="badal-table-cell">
+                                              {badalFormatJadeed(jadeed) ||
+                                                "—"}
+                                            </td>
+                                            <td className="badal-table-cell">
+                                              {entry.notes || "—"}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      </>
-                    );
-                  })()
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()
                 : null}
             </div>
           ) : null}
@@ -42839,7 +42728,7 @@ function TeacherPortal({
                       String(a.user_id) === String(rawId) ||
                       (a.full_name &&
                         normalizeText(a.full_name) ===
-                          normalizeText(teacherIdentity));
+                        normalizeText(teacherIdentity));
                     return match && a.user_id;
                   })
                   .forEach((a) => {
@@ -42852,7 +42741,7 @@ function TeacherPortal({
                       String(p.user_id) === String(rawId) ||
                       (p.full_name &&
                         normalizeText(p.full_name) ===
-                          normalizeText(teacherIdentity));
+                        normalizeText(teacherIdentity));
                     return match && p.user_id;
                   })
                   .forEach((p) => {
@@ -42948,8 +42837,8 @@ function TeacherPortal({
                   );
                 const selectedItem = selectedBadalOriginal
                   ? allTabs.find(
-                      (a) => String(a.student_id) === selectedBadalOriginal,
-                    )
+                    (a) => String(a.student_id) === selectedBadalOriginal,
+                  )
                   : null;
                 return (
                   <>
@@ -42963,7 +42852,7 @@ function TeacherPortal({
                       </div>
                     ) : (
                       <>
-                        <div className="badal-premium-tabs">
+                        <div className="badal-cards-grid">
                           {allTabs.map(
                             ({
                               student,
@@ -42980,9 +42869,25 @@ function TeacherPortal({
                                 badalTabsAttendance[tabSidKey]?.status ||
                                 studentAttendance[tabSidKey]?.[today] ||
                                 null;
+                              const sInfo =
+                                (schoolData?.students || []).find(
+                                  (s) => String(s.student_id) === String(sid),
+                                ) || student;
+                              const groupName =
+                                sInfo?.groupName ||
+                                sInfo?.group ||
+                                sInfo?.sabaq_group ||
+                                sInfo?.class ||
+                                sInfo?.teacherName ||
+                                student?.groupName ||
+                                student?.group ||
+                                "Tahfeez Group";
+
                               return (
-                                <button
+                                <div
                                   key={`tab-${sid}`}
+                                  role="button"
+                                  tabIndex={0}
                                   onClick={() => {
                                     if (isSelected) {
                                       setSelectedBadalOriginal(null);
@@ -43019,617 +42924,669 @@ function TeacherPortal({
                                         });
                                     }
                                   }}
-                                  className={`badal-premium-tab${isSelected ? " active" : ""}${isGreen ? " filled-today" : ""}`}
+                                  className={`badal-group-card${isSelected ? " active" : ""}${isGreen ? " filled-today" : ""}`}
                                 >
-                                  <StudentAvatar
-                                    student={student}
-                                    size="small"
-                                  />
-                                  <span className="badal-tab-name">
-                                    {student.name}
-                                  </span>
-                                  {type === "original" && badalTeacherInfo && (
-                                    <span className="badal-tab-badge">
-                                      ⚡ {badalTeacherInfo.full_name}
-                                    </span>
-                                  )}
-                                  {type === "badal" && (
-                                    <span className="badal-tab-badge badal-tab-badge-badal">
-                                      ضمان
-                                    </span>
-                                  )}
-                                  {tabTodayAtt && (
+                                  {/* Card Top: Avatar & Name */}
+                                  <div className="badal-card-header-row">
+                                    <div className="badal-card-avatar-wrap">
+                                      <StudentAvatar
+                                        student={sInfo}
+                                        size="medium"
+                                      />
+                                      {isGreen && (
+                                        <span
+                                          className="badal-card-dot"
+                                          title="Progress updated today"
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="badal-card-student-meta">
+                                      <h4 className="badal-card-name">
+                                        {sInfo.name || student.name}
+                                      </h4>
+
+                                      <span className="badal-card-its">
+                                        ID: {sInfo.its || sInfo.student_id || sid}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Group Name as Premium Badge */}
+                                  <div className="badal-card-group-row">
                                     <span
-                                      className={`badal-tab-att-tag ${tabTodayAtt}`}
-                                      title={`Today: ${tabTodayAtt}`}
+                                      className="badal-card-group-pill"
+                                      title={`Group: ${groupName}`}
                                     >
-                                      {tabTodayAtt === "present"
-                                        ? "✓ حاضر"
-                                        : tabTodayAtt === "absent"
-                                          ? "✕ غائب"
-                                          : "⏱ عذر"}
+                                      <Users size={13} />
+                                      <span className="group-label">Group:</span>
+                                      <strong className="group-name-text">
+                                        {groupName}
+                                      </strong>
                                     </span>
-                                  )}
-                                  {isGreen && (
-                                    <span className="badal-tab-dot" />
-                                  )}
-                                </button>
+                                    {type === "badal" ? (
+                                      <span className="badal-card-tag badal">
+                                        ⚡ Substitute
+                                      </span>
+                                    ) : (
+                                      <span
+                                        className="badal-card-tag original"
+                                        title={
+                                          badalTeacherInfo?.full_name
+                                            ? `Assigned to ${badalTeacherInfo.full_name}`
+                                            : "Original"
+                                        }
+                                      >
+                                        👑{" "}
+                                        {badalTeacherInfo?.full_name ? `Badal: ${badalTeacherInfo.full_name}` : "Original"}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Card Footer: Attendance & Action Button */}
+                                  <div className="badal-card-footer-row">
+                                    <div className="badal-card-att-pill-wrap">
+                                      {tabTodayAtt === "present" ? (
+                                        <span className="badal-att-badge present">
+                                          <CheckCircle size={12} /> Present
+                                        </span>
+                                      ) : tabTodayAtt === "absent" ? (
+                                        <span className="badal-att-badge absent">
+                                          <XCircle size={12} /> Absent
+                                        </span>
+                                      ) : tabTodayAtt === "uzur" ? (
+                                        <span className="badal-att-badge uzur">
+                                          <Clock size={12} /> Excused
+                                        </span>
+                                      ) : (
+                                        <span className="badal-att-badge unrecorded">
+                                          Unmarked
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="badal-card-open-cta">
+                                      <span>View Updates</span>
+                                      <ChevronRight size={14} />
+                                    </div>
+                                  </div>
+                                </div>
                               );
                             },
                           )}
                         </div>
                         {selectedItem
                           ? (() => {
-                              const sid = String(selectedItem.student_id);
-                              const student = selectedItem.student;
-                              const sidKey = sid.trim().toLowerCase();
-                              const displayData =
-                                badalTabProgress.length > 0 &&
+                            const sid = String(selectedItem.student_id);
+                            const student = selectedItem.student;
+                            const sidKey = sid.trim().toLowerCase();
+                            const displayData =
+                              badalTabProgress.length > 0 &&
                                 String(badalTabProgress[0]?.student_id) ===
-                                  String(sid)
-                                  ? badalTabProgress
-                                  : [];
-                              const safeParse = (v) => {
-                                if (!v) return null;
-                                try {
-                                  return JSON.parse(v);
-                                } catch {
-                                  return null;
-                                }
-                              };
-                              const getStudentInfo = () => {
-                                const base = (schoolData?.students || []).find(
-                                  (s) => String(s.student_id) === String(sid),
-                                );
-                                return base || student;
-                              };
-                              const studentInfo = getStudentInfo();
-                              const isGirl =
-                                String(student?.gender || "").toLowerCase() ===
-                                "female";
-                              const originalTeacherName =
-                                selectedItem.original_teacher_id
-                                  ? teacherProfiles.find(
-                                      (p) =>
-                                        p.user_id ===
-                                        selectedItem.original_teacher_id,
-                                    )?.full_name ||
-                                    (schoolData?.portalAccessList || []).find(
-                                      (p) =>
-                                        p.user_id ===
-                                        selectedItem.original_teacher_id,
-                                    )?.full_name ||
-                                    "—"
-                                  : "—";
-                              const badalTeacherName =
-                                selectedItem.badalTeacherInfo?.full_name || "—";
-                              const currentWeek = new Date()
-                                .toISOString()
-                                .slice(0, 10);
-                              const hasTodayEntry = displayData.some(
-                                (p) =>
-                                  String(p.teacher_id) === String(rawId) &&
-                                  (p.week_date === currentWeek ||
-                                    (p.created_at &&
-                                      p.created_at.slice(0, 10) ===
-                                        currentWeek)),
+                                String(sid)
+                                ? badalTabProgress
+                                : [];
+                            const safeParse = (v) => {
+                              if (!v) return null;
+                              try {
+                                return JSON.parse(v);
+                              } catch {
+                                return null;
+                              }
+                            };
+                            const getStudentInfo = () => {
+                              const base = (schoolData?.students || []).find(
+                                (s) => String(s.student_id) === String(sid),
                               );
-
-                              const todayAttRec =
-                                badalTabAttendance[today] ||
-                                badalTabsAttendance[sidKey];
-                              const todayAttStatus =
-                                todayAttRec?.status ||
-                                studentAttendance[sidKey]?.[today] ||
-                                null;
-
-                              const markBadalTabAttendance = async (
-                                status,
-                                targetDate = today,
-                              ) => {
-                                const targetSid =
-                                  selectedItem.student?.student_id || sid;
-                                await handleMarkAttendance(
-                                  targetSid,
-                                  targetDate,
-                                  status,
-                                );
-                                setBadalTabAttendance((prev) => ({
-                                  ...prev,
-                                  [targetDate]: {
-                                    status,
-                                    teacher_id: user?.id || teacherIdentity,
-                                  },
-                                }));
-                                setBadalTabsAttendance((prev) => ({
-                                  ...prev,
-                                  [sidKey]: {
-                                    status,
-                                    teacher_id: user?.id || teacherIdentity,
-                                  },
-                                }));
-                                if (onShowAction) {
-                                  onShowAction(
-                                    "success",
-                                    `${student?.name || "Student"} marked ${status === "present" ? "Present" : status === "absent" ? "Absent" : "Uzur (Excused)"} on ${targetDate}`,
+                              return base || student;
+                            };
+                            const studentInfo = getStudentInfo();
+                            const liveWusoolFromDb = badalStudentWusoolMap[sid];
+                            const candidateIds = new Set(
+                              [
+                                sid,
+                                student?.student_id,
+                                student?.its,
+                                student?.id,
+                                studentInfo?.student_id,
+                                studentInfo?.its,
+                                studentInfo?.id,
+                                ...(studentInfo?.allIds || []),
+                                ...(student?.allIds || []),
+                              ]
+                                .filter(Boolean)
+                                .map((v) => String(v).trim().toLowerCase()),
+                            );
+                            const normName = normalizeText(
+                              studentInfo?.name ||
+                              studentInfo?.full_name ||
+                              student?.name ||
+                              student?.full_name ||
+                              "",
+                            );
+                            const studentWeeklyResults = (schoolData?.weeklyResults || [])
+                              .filter((r) => {
+                                const rSid = String(r.student_id || "").trim().toLowerCase();
+                                if (candidateIds.has(rSid)) return true;
+                                if (normName) {
+                                  const rName = normalizeText(
+                                    r.student_name || r.name || r.full_name || "",
                                   );
+                                  if (rName && rName === normName) return true;
                                 }
-                              };
+                                return false;
+                              })
+                              .sort(
+                                (a, b) =>
+                                  new Date(b.week_date || b.created_at || 0) -
+                                  new Date(a.week_date || a.created_at || 0),
+                              );
+                            const latestResultWithWusool =
+                              liveWusoolFromDb ||
+                              studentWeeklyResults.find(
+                                (r) =>
+                                  (r.wusool_juz != null && String(r.wusool_juz).trim() !== "") ||
+                                  (r.wusool_surah != null && String(r.wusool_surah).trim() !== "") ||
+                                  (r.wusool_page != null && String(r.wusool_page).trim() !== ""),
+                              ) ||
+                              studentWeeklyResults[0] ||
+                              null;
+                            const lr = studentInfo?.latestResult || student?.latestResult || {};
+                            const currentWusoolJuz =
+                              latestResultWithWusool?.wusool_juz ||
+                              lr.wusool_juz ||
+                              studentInfo?.wusool_juz ||
+                              student?.wusool_juz ||
+                              studentInfo?.juz ||
+                              student?.juz ||
+                              student?.hifz?.juz ||
+                              "—";
+                            const rawCurrentWusoolSurah =
+                              latestResultWithWusool?.wusool_surah ||
+                              lr.wusool_surah ||
+                              studentInfo?.wusool_surah ||
+                              student?.wusool_surah ||
+                              studentInfo?.surat ||
+                              studentInfo?.surah ||
+                              student?.surat ||
+                              student?.surah ||
+                              student?.hifz?.surat ||
+                              "—";
+                            const currentWusoolSurah = (() => {
+                              if (!rawCurrentWusoolSurah || String(rawCurrentWusoolSurah).trim() === "") return "—";
+                              const s = String(rawCurrentWusoolSurah).trim();
+                              if (/^\d+$/.test(s)) {
+                                const idx = parseInt(s, 10) - 1;
+                                if (typeof SURAH_NAMES_AR !== "undefined" && SURAH_NAMES_AR[idx]) {
+                                  return SURAH_NAMES_AR[idx];
+                                }
+                              }
+                              return s;
+                            })();
+                            const currentWusoolPage =
+                              latestResultWithWusool?.wusool_page ||
+                              lr.wusool_page ||
+                              studentInfo?.wusool_page ||
+                              student?.wusool_page ||
+                              studentInfo?.page ||
+                              studentInfo?.safa ||
+                              student?.page ||
+                              student?.safa ||
+                              "—";
+                            const isGirl =
+                              String(student?.gender || "").toLowerCase() ===
+                              "female";
+                            const originalTeacherName =
+                              selectedItem.original_teacher_id
+                                ? teacherProfiles.find(
+                                  (p) =>
+                                    p.user_id ===
+                                    selectedItem.original_teacher_id,
+                                )?.full_name ||
+                                (schoolData?.portalAccessList || []).find(
+                                  (p) =>
+                                    p.user_id ===
+                                    selectedItem.original_teacher_id,
+                                )?.full_name ||
+                                "—"
+                                : "—";
+                            const badalTeacherName =
+                              selectedItem.badalTeacherInfo?.full_name || "—";
+                            const currentWeek = new Date()
+                              .toISOString()
+                              .slice(0, 10);
+                            const hasTodayEntry = displayData.some(
+                              (p) =>
+                                String(p.teacher_id) === String(rawId) &&
+                                (p.week_date === currentWeek ||
+                                  (p.created_at &&
+                                    p.created_at.slice(0, 10) ===
+                                    currentWeek)),
+                            );
 
-                              return (
-                                <div
-                                  className="badal-premium-popup-overlay"
-                                  onClick={(e) => {
-                                    if (e.target === e.currentTarget) {
-                                      setSelectedBadalOriginal(null);
-                                      setBadalTabAttendance({});
-                                    }
-                                  }}
-                                >
-                                  <div className="badal-premium-popup">
-                                    <div className="badal-premium-popup-header">
-                                      <div className="badal-popup-avatar-wrapper">
-                                        <StudentAvatar
-                                          student={student}
-                                          size="medium"
-                                        />
-                                        <span className="badal-popup-avatar-ring" />
-                                      </div>
-                                      <div className="badal-popup-student-info">
+                            const todayAttRec =
+                              badalTabAttendance[today] ||
+                              badalTabsAttendance[sidKey];
+                            const todayAttStatus =
+                              todayAttRec?.status ||
+                              studentAttendance[sidKey]?.[today] ||
+                              null;
+
+                            const markBadalTabAttendance = async (
+                              status,
+                              targetDate = today,
+                            ) => {
+                              const targetSid =
+                                selectedItem.student?.student_id || sid;
+                              await handleMarkAttendance(
+                                targetSid,
+                                targetDate,
+                                status,
+                              );
+                              setBadalTabAttendance((prev) => ({
+                                ...prev,
+                                [targetDate]: {
+                                  status,
+                                  teacher_id: user?.id || teacherIdentity,
+                                },
+                              }));
+                              setBadalTabsAttendance((prev) => ({
+                                ...prev,
+                                [sidKey]: {
+                                  status,
+                                  teacher_id: user?.id || teacherIdentity,
+                                },
+                              }));
+                              if (onShowAction) {
+                                onShowAction(
+                                  "success",
+                                  `${student?.name || "Student"} marked ${status === "present" ? "Present" : status === "absent" ? "Absent" : "Uzur (Excused)"} on ${targetDate}`,
+                                );
+                              }
+                            };
+
+                            return (
+                              <div
+                                className="badal-premium-popup-overlay"
+                                onClick={(e) => {
+                                  if (e.target === e.currentTarget) {
+                                    setSelectedBadalOriginal(null);
+                                    setBadalTabAttendance({});
+                                  }
+                                }}
+                              >
+                                <div className="badal-premium-popup">
+                                  <div className="badal-premium-popup-header">
+                                    <div className="badal-popup-avatar-wrapper">
+                                      <StudentAvatar
+                                        student={student}
+                                        size="medium"
+                                      />
+                                      <span className="badal-popup-avatar-ring" />
+                                    </div>
+                                    <div className="badal-popup-student-info">
+                                      <div className="badal-popup-name-group-row">
                                         <h4 className="badal-popup-student-name">
                                           {student.name}
                                         </h4>
-                                        {student.arabic_name && (
-                                          <span className="badal-popup-student-arabic kanz-font">
-                                            {student.arabic_name}
-                                          </span>
-                                        )}
-                                        <div className="badal-popup-meta-row">
-                                          <span className="badal-popup-meta-item">
-                                            <span className="badal-popup-meta-label">
-                                              Juz
+                                        {(() => {
+                                          const gName =
+                                            studentInfo?.groupName ||
+                                            studentInfo?.group ||
+                                            studentInfo?.sabaq_group ||
+                                            studentInfo?.class ||
+                                            studentInfo?.teacherName ||
+                                            student?.groupName ||
+                                            student?.group;
+                                          return gName ? (
+                                            <span className="badal-popup-group-badge" title={`Group: ${gName}`}>
+                                              <Users size={12} />
+                                              <span>{gName}</span>
                                             </span>
-                                            <span className="badal-popup-meta-value">
-                                              {studentInfo.juz || "—"}
-                                            </span>
-                                          </span>
-                                          <span className="badal-popup-meta-divider" />
-                                          <span className="badal-popup-meta-item">
-                                            <span className="badal-popup-meta-label">
-                                              Surah
-                                            </span>
-                                            <span className="badal-popup-meta-value arabic-text">
-                                              {studentInfo.surat || "—"}
-                                            </span>
-                                          </span>
-                                          <span className="badal-popup-meta-divider" />
-                                          <span className="badal-popup-meta-item">
-                                            <span className="badal-popup-meta-label">
-                                              Page
-                                            </span>
-                                            <span className="badal-popup-meta-value">
-                                              {studentInfo.page ||
-                                                studentInfo.safa ||
-                                                "—"}
-                                            </span>
-                                          </span>
-                                        </div>
+                                          ) : null;
+                                        })()}
                                       </div>
-                                      <div className="badal-popup-badges">
-                                        {selectedItem.type === "original" && (
-                                          <span className="badal-popup-badge badal-badge-original">
-                                            <span className="badal-badge-icon">
-                                              👑
-                                            </span>
-                                            <span className="kanz-font">
-                                              أستاذ أصلي
-                                            </span>
-                                            <span className="badal-badge-teacher kanz-font">
-                                              {originalTeacherName}
-                                            </span>
-                                          </span>
-                                        )}
-                                        {selectedItem.type === "badal" && (
-                                          <span className="badal-popup-badge badal-badge-badal">
-                                            <span className="badal-badge-icon">
-                                              ⚡
-                                            </span>
-                                            <span className="kanz-font">
-                                              بدل
-                                            </span>
-                                            <span className="badal-badge-teacher kanz-font">
-                                              {badalTeacherName}
-                                            </span>
-                                          </span>
-                                        )}
-                                        {hasTodayEntry && (
-                                          <span className="badal-popup-badge badal-badge-today">
-                                            <span className="badal-badge-icon">
-                                              ✓
-                                            </span>
-                                            <span className="kanz-font">
-                                              تم اليوم
-                                            </span>
-                                          </span>
-                                        )}
-                                      </div>
-                                      <button
-                                        className="badal-popup-close"
-                                        onClick={() => {
-                                          setSelectedBadalOriginal(null);
-                                          setBadalTabAttendance({});
-                                        }}
-                                      >
-                                        <X size={18} />
-                                      </button>
-                                    </div>
 
-                                    {/* ── Today Attendance Status & Controls Banner ── */}
-                                    <div
-                                      className={`badal-popup-att-banner${selectedItem.type === "badal" ? " is-badal-teacher" : ""}`}
-                                    >
-                                      <div className="badal-popup-att-status">
-                                        <span className="badal-att-banner-label kanz-font">
-                                          <Calendar size={14} /> حضور اليوم (
-                                          {today}):
+                                      <div className="badal-popup-meta-row">
+                                        <span className="badal-popup-meta-item">
+                                          <span className="badal-popup-meta-label">
+                                            Juz
+                                          </span>
+                                          <span className="badal-popup-meta-value">{currentWusoolJuz}</span>
                                         </span>
-                                        {todayAttStatus === "present" ? (
-                                          <span className="badal-att-pill present">
-                                            <CheckCircle size={14} />
-                                            <span className="kanz-font">
-                                              حاضر
-                                            </span>
-                                            <span className="badal-att-pill-en">
-                                              Present
-                                            </span>
+                                        <span className="badal-popup-meta-divider" />
+                                        <span className="badal-popup-meta-item">
+                                          <span className="badal-popup-meta-label">
+                                            Surah
                                           </span>
-                                        ) : todayAttStatus === "absent" ? (
-                                          <span className="badal-att-pill absent">
-                                            <XCircle size={14} />
-                                            <span className="kanz-font">
-                                              غائب
-                                            </span>
-                                            <span className="badal-att-pill-en">
-                                              Absent
-                                            </span>
+                                          <span className="badal-popup-meta-value arabic-text">{currentWusoolSurah}</span>
+                                        </span>
+                                        <span className="badal-popup-meta-divider" />
+                                        <span className="badal-popup-meta-item">
+                                          <span className="badal-popup-meta-label">
+                                            Page
                                           </span>
-                                        ) : todayAttStatus === "uzur" ? (
-                                          <span className="badal-att-pill uzur">
-                                            <Clock size={14} />
-                                            <span className="kanz-font">
-                                              عذر
-                                            </span>
-                                            <span className="badal-att-pill-en">
-                                              Excused
-                                            </span>
-                                          </span>
-                                        ) : (
-                                          <span className="badal-att-pill unrecorded kanz-font">
-                                            {selectedItem.type === "original"
-                                              ? "لم يسجل بعد اليوم من قبل أستاذ البدل"
-                                              : "لم يسجل بعد اليوم"}
-                                          </span>
-                                        )}
+                                          <span className="badal-popup-meta-value">{currentWusoolPage}</span>
+                                        </span>
                                       </div>
-                                      {selectedItem.type === "badal" ? (
-                                        <div className="badal-popup-att-actions">
-                                          <button
-                                            type="button"
-                                            className={`badal-att-action-btn present${todayAttStatus === "present" ? " active" : ""}`}
-                                            onClick={() =>
-                                              markBadalTabAttendance("present")
-                                            }
-                                            title="Mark Present"
-                                          >
-                                            <CheckCircle size={14} /> حاضر
-                                            Present
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className={`badal-att-action-btn absent${todayAttStatus === "absent" ? " active" : ""}`}
-                                            onClick={() =>
-                                              markBadalTabAttendance("absent")
-                                            }
-                                            title="Mark Absent"
-                                          >
-                                            <XCircle size={14} /> غائب Absent
-                                          </button>
-                                          {isGirl && (
-                                            <button
-                                              type="button"
-                                              className={`badal-att-action-btn uzur${todayAttStatus === "uzur" ? " active" : ""}`}
-                                              onClick={() =>
-                                                markBadalTabAttendance("uzur")
-                                              }
-                                              title="Mark Uzur"
-                                            >
-                                              <Clock size={14} /> عذر
-                                            </button>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        badalTeacherName &&
-                                        badalTeacherName !== "—" && (
-                                          <div className="badal-popup-att-by">
-                                            <span className="badal-att-by-badge kanz-font">
-                                              ⚡ بواسطة أستاذ البدل:{" "}
-                                              <strong>
-                                                {badalTeacherName}
-                                              </strong>
-                                            </span>
-                                          </div>
-                                        )
+                                    </div>
+                                    <div className="badal-popup-badges">
+                                      {selectedItem.type === "original" && (
+                                        <span className="badal-popup-badge badal-badge-original">
+                                          <span className="badal-badge-icon">
+                                            👑
+                                          </span>
+                                          <span>Original Teacher:</span>
+                                          <span className="badal-badge-teacher">
+                                            {originalTeacherName}
+                                          </span>
+                                        </span>
+                                      )}
+                                      {selectedItem.type === "badal" && (
+                                        <span className="badal-popup-badge badal-badge-badal">
+                                          <span className="badal-badge-icon">
+                                            ⚡
+                                          </span>
+                                          <span>Substitute Teacher:</span>
+                                          <span className="badal-badge-teacher">
+                                            {badalTeacherName}
+                                          </span>
+                                        </span>
+                                      )}
+                                      {hasTodayEntry && (
+                                        <span className="badal-popup-badge badal-badge-today">
+                                          <span className="badal-badge-icon">
+                                            ✓
+                                          </span>
+                                          <span>Updated Today</span>
+                                        </span>
                                       )}
                                     </div>
+                                    <button
+                                      className="badal-popup-close"
+                                      onClick={() => {
+                                        setSelectedBadalOriginal(null);
+                                        setBadalTabAttendance({});
+                                      }}
+                                    >
+                                      <X size={18} />
+                                    </button>
+                                  </div>
 
-                                    {badalTabLoading ? (
-                                      <div className="badal-popup-loading">
-                                        <div className="badal-loader" />
-                                        <p className="kanz-font">
-                                          جاري التحميل...
-                                        </p>
-                                      </div>
-                                    ) : displayData.length === 0 ? (
-                                      <div className="badal-popup-empty">
-                                        <RotateCw
-                                          size={32}
-                                          style={{
-                                            color: "var(--text-muted)",
-                                            marginBottom: "12px",
-                                            opacity: 0.5,
-                                          }}
-                                        />
-                                        <p className="badal-empty-title kanz-font">
-                                          {selectedItem.type === "original"
-                                            ? "لا توجد تحديثات من أستاذ البدل بعد"
-                                            : "لا توجد إدخالات بعد. أضف إدخال بدل لهذا الطالب"}
-                                        </p>
-                                        <p className="badal-empty-subtitle kanz-font">
-                                          {selectedItem.type === "original"
-                                            ? "سيظهر تقدم الطالب هنا بمجرد أن يسجل أستاذ البدل التحديثات"
-                                            : 'اضغط على "إدخال بدل" لإضافة تقدم لهذا الطالب'}
-                                        </p>
+                                  {/* ── Today Attendance Status & Controls Banner ── */}
+                                  <div
+                                    className={`badal-popup-att-banner${selectedItem.type === "badal" ? " is-badal-teacher" : ""}`}
+                                  >
+                                    <div className="badal-popup-att-status">
+                                      <span className="badal-att-banner-label">
+                                        <Calendar size={14} /> Today&apos;s Attendance ({today}):
+                                      </span>
+                                      {todayAttStatus === "present" ? (
+                                        <span className="badal-att-pill present"><CheckCircle size={14} /><span className="badal-att-pill-en">Present</span></span>
+                                      ) : todayAttStatus === "absent" ? (
+                                        <span className="badal-att-pill absent"><XCircle size={14} /><span className="badal-att-pill-en">Absent</span></span>
+                                      ) : todayAttStatus === "uzur" ? (
+                                        <span className="badal-att-pill uzur"><Clock size={14} /><span className="badal-att-pill-en">Excused</span></span>
+                                      ) : (
+                                        <span className="badal-att-pill unrecorded">
+                                          {selectedItem.type === "original" ? "Not marked yet today by substitute teacher" : "Not marked yet today"}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {selectedItem.type === "badal" ? (
+                                      <div className="badal-popup-att-actions">
+                                        <button
+                                          type="button"
+                                          className={`badal-att-action-btn present${todayAttStatus === "present" ? " active" : ""}`}
+                                          onClick={() =>
+                                            markBadalTabAttendance("present")
+                                          }
+                                          title="Mark Present"
+                                        >
+                                          <CheckCircle size={14} /> Present
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`badal-att-action-btn absent${todayAttStatus === "absent" ? " active" : ""}`}
+                                          onClick={() =>
+                                            markBadalTabAttendance("absent")
+                                          }
+                                          title="Mark Absent"
+                                        >
+                                          <XCircle size={14} /> Absent
+                                        </button>
+                                        {isGirl && (
+                                          <button
+                                            type="button"
+                                            className={`badal-att-action-btn uzur${todayAttStatus === "uzur" ? " active" : ""}`}
+                                            onClick={() =>
+                                              markBadalTabAttendance("uzur")
+                                            }
+                                            title="Mark Uzur"
+                                          >
+                                            <Clock size={14} /> Excused
+                                          </button>
+                                        )}
                                       </div>
                                     ) : (
-                                      <div className="badal-table-wrap">
-                                        <table className="badal-premium-table">
-                                          <thead>
-                                            <tr>
-                                              <th className="kanz-font">
-                                                <span className="th-icon">
-                                                  📅
-                                                </span>{" "}
-                                                التاريخ
-                                              </th>
-                                              <th className="kanz-font badal-th-att">
-                                                <span className="th-icon">
-                                                  📋
-                                                </span>{" "}
-                                                الحضور
-                                              </th>
-                                              <th className="kanz-font">
-                                                <span className="th-icon">
-                                                  📖
-                                                </span>{" "}
-                                                الجزء
-                                              </th>
-                                              <th className="kanz-font">
-                                                <span className="th-icon">
-                                                  📚
-                                                </span>{" "}
-                                                الجزء الحالي
-                                              </th>
-                                              <th className="kanz-font">
-                                                <span className="th-icon">
-                                                  ✨
-                                                </span>{" "}
-                                                الجديد
-                                              </th>
-                                              <th className="kanz-font">
-                                                <span className="th-icon">
-                                                  📝
-                                                </span>{" "}
-                                                الملاحظات
-                                              </th>
-                                              <th className="th-teacher kanz-font">
-                                                الأستاز
-                                              </th>
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {displayData.map((entry, i) => {
-                                              const juz = safeParse(entry.juz);
-                                              const juzHali = safeParse(
-                                                entry.juz_hali,
-                                              );
-                                              const jadeed = safeParse(
-                                                entry.jadeed_surah_ayat,
-                                              );
-                                              const entryDate =
-                                                entry.week_date ||
-                                                (entry.created_at
-                                                  ? entry.created_at.slice(
-                                                      0,
-                                                      10,
-                                                    )
-                                                  : "");
-                                              const attRec =
-                                                badalTabAttendance[entryDate];
-                                              const attStatus =
-                                                entry.attendance ||
-                                                attRec?.status ||
-                                                studentAttendance[sidKey]?.[
-                                                  entryDate
-                                                ] ||
-                                                null;
-                                              const dateStr = new Date(
-                                                entry.created_at ||
-                                                  entry.week_date,
-                                              ).toLocaleDateString("en-GB", {
+                                      badalTeacherName &&
+                                      badalTeacherName !== "—" && (
+                                        <div className="badal-popup-att-by">
+                                          <span className="badal-att-by-badge">
+                                            ⚡ By Substitute Teacher:{" "}
+                                            <strong>
+                                              {badalTeacherName}
+                                            </strong>
+                                          </span>
+                                        </div>
+                                      )
+                                    )}
+                                  </div>
+
+                                  {badalTabLoading ? (
+                                    <div className="badal-popup-loading">
+                                      <div className="badal-loader" />
+                                      <p className="kanz-font">
+                                        Loading...
+                                      </p>
+                                    </div>
+                                  ) : displayData.length === 0 ? (
+                                    <div className="badal-popup-empty">
+                                      <RotateCw
+                                        size={32}
+                                        style={{
+                                          color: "var(--text-muted)",
+                                          marginBottom: "12px",
+                                          opacity: 0.5,
+                                        }}
+                                      />
+                                      <p className="badal-empty-title">
+                                        {selectedItem.type === "original"
+                                          ? "No updates from substitute teacher yet"
+                                          : "No entries yet. Add substitute entry for this student"}
+                                      </p>
+                                      <p className="badal-empty-subtitle">
+                                        {selectedItem.type === "original"
+                                          ? "Student progress will appear here once the substitute teacher records updates"
+                                          : 'Click "Badal Entry" to add progress for this student'}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <div className="badal-table-wrap">
+                                      <table className="badal-premium-table">
+                                        <thead>
+                                          <tr>
+                                            <th className="th-date"><span className="th-icon">📅</span> Date</th>
+                                            <th className="badal-th-att th-att"><span className="th-icon">📋</span> Attendance</th>
+                                            <th className="th-juz"><span className="th-icon">📖</span> Murajah</th>
+                                            <th className="th-hali"><span className="th-icon">📚</span> Juz Hali</th>
+                                            <th className="th-jadeed"><span className="th-icon">✨</span> Jadeed</th>
+                                            <th className="th-notes"><span className="th-icon">📝</span> Notes</th>
+                                            <th className="th-teacher"><span className="th-icon">👤</span> Teacher</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {displayData.map((entry, i) => {
+                                            const juz = safeParse(entry.juz);
+                                            const juzHali = safeParse(
+                                              entry.juz_hali,
+                                            );
+                                            const jadeed = safeParse(
+                                              entry.jadeed_surah_ayat,
+                                            );
+                                            const entryDate =
+                                              entry.week_date ||
+                                              (entry.created_at
+                                                ? entry.created_at.slice(
+                                                  0,
+                                                  10,
+                                                )
+                                                : "");
+                                            const attRec =
+                                              badalTabAttendance[entryDate];
+                                            const attStatus =
+                                              entry.attendance ||
+                                              attRec?.status ||
+                                              studentAttendance[sidKey]?.[
+                                              entryDate
+                                              ] ||
+                                              null;
+                                            const rawDateVal = entry.week_date || entry.created_at;
+                                            const dateObj = rawDateVal ? new Date(rawDateVal) : null;
+                                            const dateStr = dateObj && !isNaN(dateObj.getTime())
+                                              ? dateObj.toLocaleDateString("en-GB", {
+                                                weekday: "short",
                                                 day: "numeric",
                                                 month: "short",
                                                 year: "numeric",
-                                              });
-                                              const arabicDate = new Date(
-                                                entry.created_at ||
-                                                  entry.week_date,
-                                              ).toLocaleDateString("ar-EG", {
-                                                day: "numeric",
-                                                month: "long",
-                                                year: "numeric",
-                                              });
-                                              const teacherName =
-                                                entry.teacher_id
-                                                  ? teacherProfiles.find(
-                                                      (p) =>
-                                                        p.user_id ===
-                                                        entry.teacher_id,
-                                                    )?.full_name || "—"
-                                                  : "—";
-                                              const isMyEntry =
-                                                String(entry.teacher_id) ===
-                                                String(rawId);
-                                              return (
-                                                <tr
-                                                  key={entry.id || i}
-                                                  className={
-                                                    isMyEntry ? "my-entry" : ""
-                                                  }
-                                                >
-                                                  <td className="badal-table-date">
-                                                    <span className="date-en">
-                                                      {dateStr}
-                                                    </span>
-                                                    <span className="date-ar kanz-font">
-                                                      {arabicDate}
-                                                    </span>
-                                                  </td>
-                                                  <td className="badal-table-cell badal-table-att-cell">
-                                                    {attStatus === "present" ? (
-                                                      <div
-                                                        className="badal-table-att-badge present"
-                                                        title="Present"
-                                                      >
-                                                        <CheckCircle
-                                                          size={13}
-                                                        />
-                                                        <span className="kanz-font">
-                                                          حاضر
-                                                        </span>
-                                                        <span className="badal-att-sub">
-                                                          Present
-                                                        </span>
-                                                      </div>
-                                                    ) : attStatus ===
-                                                      "absent" ? (
-                                                      <div
-                                                        className="badal-table-att-badge absent"
-                                                        title="Absent"
-                                                      >
-                                                        <XCircle size={13} />
-                                                        <span className="kanz-font">
-                                                          غائب
-                                                        </span>
-                                                        <span className="badal-att-sub">
-                                                          Absent
-                                                        </span>
-                                                      </div>
-                                                    ) : attStatus === "uzur" ? (
-                                                      <div
-                                                        className="badal-table-att-badge uzur"
-                                                        title="Excused"
-                                                      >
-                                                        <Clock size={13} />
-                                                        <span className="kanz-font">
-                                                          عذر
-                                                        </span>
-                                                        <span className="badal-att-sub">
-                                                          Uzur
-                                                        </span>
-                                                      </div>
-                                                    ) : selectedItem.type ===
-                                                      "badal" ? (
-                                                      <div className="badal-att-row-actions">
-                                                        <button
-                                                          type="button"
-                                                          className="badal-att-row-btn present"
-                                                          onClick={() =>
-                                                            markBadalTabAttendance(
-                                                              "present",
-                                                              entryDate,
-                                                            )
-                                                          }
-                                                          title="Mark Present on this date"
-                                                        >
-                                                          <CheckCircle
-                                                            size={11}
-                                                          />{" "}
-                                                          حاضر
-                                                        </button>
-                                                        <button
-                                                          type="button"
-                                                          className="badal-att-row-btn absent"
-                                                          onClick={() =>
-                                                            markBadalTabAttendance(
-                                                              "absent",
-                                                              entryDate,
-                                                            )
-                                                          }
-                                                          title="Mark Absent on this date"
-                                                        >
-                                                          <XCircle size={11} />{" "}
-                                                          غائب
-                                                        </button>
-                                                      </div>
-                                                    ) : (
-                                                      <span className="badal-table-att-none">
-                                                        —
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                  <td className="badal-table-cell">
-                                                    {badalFormatJuz(juz) || "—"}
-                                                  </td>
-                                                  <td className="badal-table-cell">
-                                                    {badalFormatJuzHali(
-                                                      juzHali,
-                                                    ) || "—"}
-                                                  </td>
-                                                  <td className="badal-table-cell">
-                                                    {badalFormatJadeed(
-                                                      jadeed,
-                                                    ) || "—"}
-                                                  </td>
-                                                  <td className="badal-table-cell">
-                                                    {entry.notes || "—"}
-                                                  </td>
-                                                  <td className="badal-table-teacher">
-                                                    <span
-                                                      className={
-                                                        isMyEntry
-                                                          ? "teacher-me"
-                                                          : ""
-                                                      }
+                                              })
+                                              : (rawDateVal || "—");
+                                            const teacherName =
+                                              entry.teacher_id
+                                                ? teacherProfiles.find(
+                                                  (p) =>
+                                                    p.user_id ===
+                                                    entry.teacher_id,
+                                                )?.full_name || "—"
+                                                : "—";
+                                            const isMyEntry =
+                                              String(entry.teacher_id) ===
+                                              String(rawId);
+                                            return (
+                                              <tr
+                                                key={entry.id || i}
+                                                className={
+                                                  isMyEntry ? "my-entry" : ""
+                                                }
+                                              >
+                                                <td className="badal-table-date text-center">
+                                                  <span className="date-en-only">
+                                                    {dateStr}
+                                                  </span>
+                                                </td>
+                                                <td className="badal-table-cell badal-table-att-cell text-center">
+                                                  {attStatus === "present" ? (
+                                                    <div
+                                                      className="badal-table-att-badge present"
+                                                      title="Present"
                                                     >
-                                                      {teacherName}
+                                                      <CheckCircle
+                                                        size={13}
+                                                      />
+                                                      <span className="badal-att-sub">Present</span>
+                                                    </div>
+                                                  ) : attStatus ===
+                                                    "absent" ? (
+                                                    <div
+                                                      className="badal-table-att-badge absent"
+                                                      title="Absent"
+                                                    >
+                                                      <XCircle size={13} />
+                                                      <span className="badal-att-sub">Absent</span>
+                                                    </div>
+                                                  ) : attStatus === "uzur" ? (
+                                                    <div
+                                                      className="badal-table-att-badge uzur"
+                                                      title="Excused"
+                                                    >
+                                                      <Clock size={13} />
+                                                      <span className="badal-att-sub">Excused</span>
+                                                    </div>
+                                                  ) : selectedItem.type ===
+                                                    "badal" ? (
+                                                    <div className="badal-att-row-actions">
+                                                      <button
+                                                        type="button"
+                                                        className="badal-att-row-btn present"
+                                                        onClick={() =>
+                                                          markBadalTabAttendance(
+                                                            "present",
+                                                            entryDate,
+                                                          )
+                                                        }
+                                                        title="Mark Present on this date"
+                                                      >
+                                                        <CheckCircle size={11} />{" "}Present
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        className="badal-att-row-btn absent"
+                                                        onClick={() =>
+                                                          markBadalTabAttendance(
+                                                            "absent",
+                                                            entryDate,
+                                                          )
+                                                        }
+                                                        title="Mark Absent on this date"
+                                                      >
+                                                        <XCircle size={11} />{" "}Absent
+                                                      </button>
+                                                    </div>
+                                                  ) : (
+                                                    <span className="badal-table-att-none">
+                                                      —
                                                     </span>
-                                                    {isMyEntry && (
-                                                      <span className="teacher-me-badge">
-                                                        أنت
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                </tr>
-                                              );
-                                            })}
-                                          </tbody>
-                                        </table>
-                                      </div>
-                                    )}
-                                  </div>
+                                                  )}
+                                                </td>
+                                                <td className="badal-table-cell">
+                                                  {badalFormatJuz(juz) || "—"}
+                                                </td>
+                                                <td className="badal-table-cell">
+                                                  {badalFormatJuzHali(
+                                                    juzHali,
+                                                  ) || "—"}
+                                                </td>
+                                                <td className="badal-table-cell">
+                                                  {badalFormatJadeed(
+                                                    jadeed,
+                                                  ) || "—"}
+                                                </td>
+                                                <td className="badal-table-cell">
+                                                  {entry.notes || "—"}
+                                                </td>
+                                                <td className="badal-table-teacher">
+                                                  <span
+                                                    className={
+                                                      isMyEntry
+                                                        ? "teacher-me"
+                                                        : ""
+                                                    }
+                                                  >
+                                                    {teacherName}
+                                                  </span>
+                                                  {isMyEntry && (
+                                                    <span className="teacher-me-badge">You</span>
+                                                  )}
+                                                </td>
+                                              </tr>
+                                            );
+                                          })}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
                                 </div>
-                              );
-                            })()
+                              </div>
+                            );
+                          })()
                           : null}
                       </>
                     )}
@@ -43662,18 +43619,21 @@ function TeacherPortal({
                   const nowIso = new Date().toISOString();
                   try {
                     localStorage.setItem(`mauze_att_time_${histStudentId}_${date}`, nowTime);
-                  } catch (_) {}
+                  } catch (_) { }
 
+                  const attTableName = (typeof getSectionScope === "function" && getSectionScope() === "kibar")
+                    ? "kibar_student_daily_attendance"
+                    : "student_daily_attendance";
                   try {
                     if (existing) {
                       await supabase
-                        .from("student_daily_attendance")
+                        .from(attTableName)
                         .update({ status, marked_at: nowIso, time: nowTime })
                         .eq("student_id", String(histStudentId))
                         .eq("attendance_date", date);
                     } else {
                       await supabase
-                        .from("student_daily_attendance")
+                        .from(attTableName)
                         .upsert(
                           {
                             student_id: String(histStudentId),
@@ -43730,7 +43690,7 @@ function TeacherPortal({
                         date,
                       },
                     ).catch((err) => console.warn("Attendance hist notification note:", err));
-                  } catch (_) {}
+                  } catch (_) { }
 
                   if (onShowAction)
                     onShowAction(
@@ -43846,7 +43806,7 @@ function TeacherPortal({
                             setHistDate(newDate);
                             setHistStatus(null);
                           }}
-                          maxDate={new Date().toISOString().slice(0, 10)}
+                          maxDate={getLocalDateKey()}
                           placeholder="From date..."
                         />
                       </div>
@@ -43870,7 +43830,7 @@ function TeacherPortal({
                             setHistStatus(null);
                           }}
                           minDate={histFromDate}
-                          maxDate={new Date().toISOString().slice(0, 10)}
+                          maxDate={getLocalDateKey()}
                           placeholder="Till date..."
                         />
                       </div>
@@ -44053,13 +44013,14 @@ function TeacherPortal({
 
                           let currSat = new Date(topSat);
                           let weekNum = 1;
+                          const todayStr = getLocalDateKey();
 
                           while (currSat >= botSat && weekNum <= 52) {
                             const days = [];
                             for (let d = 0; d < 7; d++) {
                               const date = new Date(currSat);
                               date.setDate(currSat.getDate() + d);
-                              const dateStr = date.toISOString().slice(0, 10);
+                              const dateStr = getLocalDateKey(date);
                               const isSunday = d === 1;
                               const inSelectedRange = dateStr >= minD && dateStr <= maxD;
                               const status = isSunday
@@ -44080,7 +44041,7 @@ function TeacherPortal({
                                 status,
                                 isSunday,
                                 inSelectedRange,
-                                isPast: date <= new Date(),
+                                isPast: dateStr <= todayStr,
                               });
                             }
                             weeks.push({ start: new Date(currSat), days, weekNum });
@@ -44097,9 +44058,8 @@ function TeacherPortal({
                           }
 
                           return weeks.map((week, wi) => {
-                            const endDate = new Date(
-                              week.start.getTime() + 6 * 86400000,
-                            );
+                            const endDate = new Date(week.start);
+                            endDate.setDate(week.start.getDate() + 6);
                             const rangeText = `${week.start.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} — ${endDate.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
 
                             return (
@@ -44326,19 +44286,19 @@ function TeacherPortal({
                 </div>
                 {notifications.filter((n) => !dismissedNotifs.includes(n.id))
                   .length > 0 && (
-                  <button
-                    className="clear-history-btn"
-                    onClick={() =>
-                      onClearAllNotifs(
-                        notifications
-                          .filter((n) => !dismissedNotifs.includes(n.id))
-                          .map((n) => n.id),
-                      )
-                    }
-                  >
-                    <Trash2 size={16} /> Clear All
-                  </button>
-                )}
+                    <button
+                      className="clear-history-btn"
+                      onClick={() =>
+                        onClearAllNotifs(
+                          notifications
+                            .filter((n) => !dismissedNotifs.includes(n.id))
+                            .map((n) => n.id),
+                        )
+                      }
+                    >
+                      <Trash2 size={16} /> Clear All
+                    </button>
+                  )}
               </div>
 
               {notifications.filter((n) => !dismissedNotifs.includes(n.id))
@@ -44412,8 +44372,8 @@ function TeacherPortal({
                                 n.url ||
                                 ((n.title &&
                                   n.title.toLowerCase().includes("tahfeez")) ||
-                                (n.body &&
-                                  n.body.toLowerCase().includes("joined"))
+                                  (n.body &&
+                                    n.body.toLowerCase().includes("joined"))
                                   ? "Online Tahfeez"
                                   : "");
                               if (!rawRedirect) return null;
@@ -44434,7 +44394,7 @@ function TeacherPortal({
                                             .split("redirectPage=")[1]
                                             .split("&")[0],
                                         );
-                                      } catch (_) {}
+                                      } catch (_) { }
                                     }
                                     targetPage = targetPage
                                       .replace(/^\/+/, "")
@@ -44453,8 +44413,8 @@ function TeacherPortal({
                                     ) {
                                       setActiveStudentId(
                                         n.student_id ||
-                                          n.studentId ||
-                                          n.data?.student_id,
+                                        n.studentId ||
+                                        n.data?.student_id,
                                       );
                                     }
                                     setActivePage(
@@ -44673,10 +44633,10 @@ function TeacherPortal({
                         selectedNotification.title
                           .toLowerCase()
                           .includes("tahfeez")) ||
-                      (selectedNotification.body &&
-                        selectedNotification.body
-                          .toLowerCase()
-                          .includes("joined"))
+                        (selectedNotification.body &&
+                          selectedNotification.body
+                            .toLowerCase()
+                            .includes("joined"))
                         ? "Online Tahfeez"
                         : "");
                     if (!rawRedirect) return null;
@@ -44692,7 +44652,7 @@ function TeacherPortal({
                                   .split("redirectPage=")[1]
                                   .split("&")[0],
                               );
-                            } catch (_) {}
+                            } catch (_) { }
                           }
                           targetPage = targetPage.replace(/^\/+/, "").trim();
                           if (targetPage.startsWith("Jadwal")) {
@@ -44709,8 +44669,8 @@ function TeacherPortal({
                           ) {
                             setActiveStudentId(
                               selectedNotification.student_id ||
-                                selectedNotification.studentId ||
-                                selectedNotification.data?.student_id,
+                              selectedNotification.studentId ||
+                              selectedNotification.data?.student_id,
                             );
                           }
                           setActivePage(
@@ -44862,7 +44822,7 @@ function TeacherPortal({
                     setLeaveTillD(leaveTodayFi.date);
                     const g =
                       leaveCal.hijriToGreg[
-                        `${leaveTodayFi.month}-${leaveTodayFi.date}`
+                      `${leaveTodayFi.month}-${leaveTodayFi.date}`
                       ] || "";
                     if (g) {
                       setLeaveFrom(g);
@@ -44879,7 +44839,7 @@ function TeacherPortal({
                       setLeaveFromD(leaveTodayFi.date);
                       const g =
                         leaveCal.hijriToGreg[
-                          `${leaveTodayFi.month}-${leaveTodayFi.date}`
+                        `${leaveTodayFi.month}-${leaveTodayFi.date}`
                         ] || "";
                       if (g) setLeaveFrom(g);
                     }
@@ -44888,7 +44848,7 @@ function TeacherPortal({
                       setLeaveTillD(leaveTodayFi.date);
                       const g =
                         leaveCal.hijriToGreg[
-                          `${leaveTodayFi.month}-${leaveTodayFi.date}`
+                        `${leaveTodayFi.month}-${leaveTodayFi.date}`
                         ] || "";
                       if (g) setLeaveTo(g);
                     }
@@ -44903,7 +44863,7 @@ function TeacherPortal({
                       setLeaveTillD(leaveTodayFi.date);
                       const g =
                         leaveCal.hijriToGreg[
-                          `${leaveTodayFi.month}-${leaveTodayFi.date}`
+                        `${leaveTodayFi.month}-${leaveTodayFi.date}`
                         ] || "";
                       if (g) setLeaveTo(g);
                     }
@@ -44912,7 +44872,7 @@ function TeacherPortal({
                       setLeaveFromD(leaveTodayFi.date);
                       const g =
                         leaveCal.hijriToGreg[
-                          `${leaveTodayFi.month}-${leaveTodayFi.date}`
+                        `${leaveTodayFi.month}-${leaveTodayFi.date}`
                         ] || "";
                       if (g) setLeaveFrom(g);
                     }
@@ -44968,11 +44928,11 @@ function TeacherPortal({
                 const leaveDaysCount =
                   leaveFrom && leaveTo
                     ? Math.max(
-                        0,
-                        Math.floor(
-                          (new Date(leaveTo) - new Date(leaveFrom)) / 86400000,
-                        ) + 1,
-                      )
+                      0,
+                      Math.floor(
+                        (new Date(leaveTo) - new Date(leaveFrom)) / 86400000,
+                      ) + 1,
+                    )
                     : 0;
                 const leaveReasonRequired = [
                   "Sick Leave",
@@ -45260,7 +45220,7 @@ function TeacherPortal({
                                       );
                                     const mqList =
                                       leaveMiqaatsByDate[
-                                        `${String(leaveCalMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+                                      `${String(leaveCalMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`
                                       ] || [];
                                     const isFrom = leaveIsSame(
                                       leaveCalMonth,
@@ -45402,9 +45362,9 @@ function TeacherPortal({
                             ? fatemiDateLabel(leaveFromM, leaveFromD)
                             : ""}
                           {leaveTillM &&
-                          leaveTillD &&
-                          (leaveFromM !== leaveTillM ||
-                            leaveFromD !== leaveTillD)
+                            leaveTillD &&
+                            (leaveFromM !== leaveTillM ||
+                              leaveFromD !== leaveTillD)
                             ? ` → ${fatemiDateLabel(leaveTillM, leaveTillD)}`
                             : ""}
                         </p>
@@ -45747,7 +45707,7 @@ function TeacherPortal({
                       } catch {
                         try {
                           window.open(fp, "_blank");
-                        } catch {}
+                        } catch { }
                       }
                     }
                     setTeacherDownloadPopup(null);
@@ -46507,7 +46467,7 @@ export default function App() {
         const cached = JSON.parse(cachedAuthRaw);
         if (cached?.role) return cached.role;
       }
-    } catch (_) {}
+    } catch (_) { }
     const saved = localStorage.getItem(STORAGE_KEYS.role);
     return saved || "parents";
   });
@@ -46650,7 +46610,7 @@ export default function App() {
           if (match) return String(saved);
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     return "";
   });
   const selectedStudentIdRef = useRef(null);
@@ -46758,12 +46718,12 @@ export default function App() {
   useEffect(() => {
     if (loading) return;
     const run = () => {
-      import("./Jadwal").catch(() => {});
-      import("./SelfJadwal").catch(() => {});
-      import("./JadwalTrackingView").catch(() => {});
-      import("./TakhteetProgress").catch(() => {});
-      import("./SupportBot").catch(() => {});
-      import("./AppUpdateManager").catch(() => {});
+      import("./Jadwal").catch(() => { });
+      import("./SelfJadwal").catch(() => { });
+      import("./JadwalTrackingView").catch(() => { });
+      import("./TakhteetProgress").catch(() => { });
+      import("./SupportBot").catch(() => { });
+      import("./AppUpdateManager").catch(() => { });
     };
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
       window.requestIdleCallback(() => run(), { timeout: 2000 });
@@ -46829,11 +46789,11 @@ export default function App() {
         (updatedProfile.its && String(prev.studentProfile?.its) === String(updatedProfile.its));
       const newCurrent = isCurrentMatch
         ? {
-            ...prev.studentProfile,
-            ...updatedProfile,
-            photoUrl: photo || prev.studentProfile?.photoUrl,
-            photo_url: photo || prev.studentProfile?.photo_url,
-          }
+          ...prev.studentProfile,
+          ...updatedProfile,
+          photoUrl: photo || prev.studentProfile?.photoUrl,
+          photo_url: photo || prev.studentProfile?.photo_url,
+        }
         : prev.studentProfile;
 
       const nextState = {
@@ -46851,7 +46811,7 @@ export default function App() {
             localStorage.setItem("mauze_portal_cache", JSON.stringify(cache));
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       return nextState;
     });
@@ -46872,7 +46832,7 @@ export default function App() {
           const currentlyUnseen = !!data?.has_unseen_changes;
           lastUnseenRef.current = currentlyUnseen;
         }
-      } catch (_) {}
+      } catch (_) { }
     };
     check();
     const interval = setInterval(check, 30000);
@@ -47111,8 +47071,8 @@ export default function App() {
       const restoredPage = savedPages[portalRole];
       setActivePage(
         restoredPage ||
-          DEFAULT_PAGE_BY_ROLE[portalRole] ||
-          DEFAULT_PAGE_BY_ROLE.parents,
+        DEFAULT_PAGE_BY_ROLE[portalRole] ||
+        DEFAULT_PAGE_BY_ROLE.parents,
       );
     }
     setMenuOpen(false);
@@ -47152,7 +47112,7 @@ export default function App() {
         setSelectedStudentId(notifStudentId);
         try {
           localStorage.setItem("mauze-selected-child", notifStudentId);
-        } catch (_) {}
+        } catch (_) { }
       }
       const openAppIntent = params.get("openApp");
       if (
@@ -47164,7 +47124,7 @@ export default function App() {
         const intentUrl = `intent://mouze-tahfeez-atfal.vercel.app/?redirectPage=${encodeURIComponent(targetPage)}&studentId=${notifStudentId || ""}#Intent;scheme=https;package=com.mauzetahfeez.myapp;S.browser_fallback_url=${encodeURIComponent("https://play.google.com/store/apps/details?id=com.mauzetahfeez.myapp")};end`;
         try {
           window.location.href = intentUrl;
-        } catch (_) {}
+        } catch (_) { }
       }
       // Clean URL without the redirect parameter
       window.history.replaceState({}, "", window.location.pathname);
@@ -47181,7 +47141,7 @@ export default function App() {
       try {
         const raw = localStorage.getItem(NOTIF_TAP_KEY);
         if (raw) tap = JSON.parse(raw);
-      } catch (_) {}
+      } catch (_) { }
       if (
         !tap &&
         window.MauzeNotifBridge &&
@@ -47190,13 +47150,13 @@ export default function App() {
         try {
           const raw = window.MauzeNotifBridge.getPendingNotifTap();
           if (raw) tap = JSON.parse(raw);
-        } catch (_) {}
+        } catch (_) { }
       }
       if (!tap) return;
       // Clear immediately — single consumption.
       try {
         localStorage.removeItem(NOTIF_TAP_KEY);
-      } catch (_) {}
+      } catch (_) { }
       try {
         if (
           window.MauzeNotifBridge &&
@@ -47204,7 +47164,7 @@ export default function App() {
         ) {
           window.MauzeNotifBridge.clearPendingNotifTap();
         }
-      } catch (_) {}
+      } catch (_) { }
 
       let targetPage =
         tap.redirectPage || tap.redirect_page || tap.page || tap.redirect || "";
@@ -47223,7 +47183,7 @@ export default function App() {
           targetPage = decodeURIComponent(
             tap.url.split("redirectPage=")[1].split("&")[0],
           );
-        } catch (_) {}
+        } catch (_) { }
       }
       if (
         !targetStudentId &&
@@ -47234,7 +47194,20 @@ export default function App() {
           targetStudentId = decodeURIComponent(
             tap.url.split("studentId=")[1].split("&")[0],
           );
-        } catch (_) {}
+        } catch (_) { }
+      }
+
+      // Fallback inference from action type or fields
+      const tapType = String(tap.type || tap.action_type || tap.category || "").toLowerCase();
+      const lId = tap.leaveId || tap.leave_id;
+      if (!targetPage) {
+        if (tapType.includes("leave") || lId) {
+          targetPage = portalRole === "admin" || portalRole === "kibar-admin" ? "Leave Management" : "Apply Leave";
+        } else if (tapType.includes("attendance")) {
+          targetPage = "Attendance";
+        } else if (tapType.includes("jadwal")) {
+          targetPage = "Jadwal";
+        }
       }
 
       const inboxId =
@@ -47269,11 +47242,11 @@ export default function App() {
           setSelectedStudentId(targetStudentId);
           try {
             localStorage.setItem("mauze-selected-child", targetStudentId);
-          } catch (_) {}
+          } catch (_) { }
         }
         setActivePage(resolved);
         setActionMessage(null);
-        if (tap.leaveId) setPendingChatLeaveId(String(tap.leaveId));
+        if (lId) setPendingChatLeaveId(String(lId));
       }
     };
 
@@ -47282,7 +47255,7 @@ export default function App() {
         const notifData = event.data.data || {};
         try {
           localStorage.setItem(NOTIF_TAP_KEY, JSON.stringify(notifData));
-        } catch (_) {}
+        } catch (_) { }
         applyNotifTap();
       }
     };
@@ -47305,23 +47278,6 @@ export default function App() {
     writeSavedPage(portalRole, activePage);
   }, [activePage, portalRole]);
 
-  useEffect(() => {
-    // Handle credential storage from eLearning site
-    const handleMessage = (event) => {
-      if (
-        event.origin === ELEARNING_ORIGIN &&
-        event.data.type === "STORE_CREDENTIALS"
-      ) {
-        const { email, password, rememberMe } = event.data.credentials;
-        localStorage.setItem("elearning-email", email);
-        localStorage.setItem("elearning-password", password);
-        localStorage.setItem("elearning-remember-me", rememberMe.toString());
-      }
-    };
-
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -47368,7 +47324,7 @@ export default function App() {
               }
             }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         setLoading(false);
         return cached;
@@ -47435,7 +47391,7 @@ export default function App() {
               setLoading(false);
             }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         for (let attempt = 0; attempt <= retries; attempt++) {
           try {
@@ -47545,7 +47501,7 @@ export default function App() {
           ) {
             isCached = true;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       const silent = options.silent || isCached;
@@ -47577,7 +47533,7 @@ export default function App() {
               setPortalAccess(emptyPortalAccess);
               loadPortalData(fallbackRole, session.user, null, {
                 silent,
-              }).catch(() => {});
+              }).catch(() => { });
               if (!silent) setLoading(false);
               return;
             }
@@ -47675,6 +47631,17 @@ export default function App() {
               access.parentProfile,
               silentFetch ? { silent: true } : undefined,
             );
+
+            if (access.role === "parents" || access.role === "kibar-student") {
+              try {
+                logParentLogin({
+                  user: session.user,
+                  portalRole: access.role,
+                  activeChild: access.parentProfile,
+                  children: access.allParentChildren || (access.parentProfile ? [access.parentProfile] : []),
+                });
+              } catch (_) { }
+            }
           }
         } catch (err) {
           console.error("Auth initialization error:", err);
@@ -47689,10 +47656,10 @@ export default function App() {
                     setUser(session.user);
                     loadPortalData(cached.role, session.user, null, {
                       silent: true,
-                    }).catch(() => {});
+                    }).catch(() => { });
                     return;
                   }
-                } catch (_) {}
+                } catch (_) { }
               }
             }
             setLoading(false);
@@ -47737,7 +47704,7 @@ export default function App() {
             isCached = true;
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       handleAuthChange(event, session, isCached ? { silent: true } : undefined);
     });
@@ -47751,7 +47718,7 @@ export default function App() {
         if (user && mounted) {
           supabase.auth.getSession().then(({ data: { session } }) => {
             if (session) {
-              supabase.auth.refreshSession().catch(() => {});
+              supabase.auth.refreshSession().catch(() => { });
             }
           });
         }
@@ -47779,8 +47746,8 @@ export default function App() {
             const cached = JSON.parse(cachedRaw);
             loadPortalData(cached.role || portalRole, user, null, {
               silent: true,
-            }).catch(() => {});
-          } catch (_) {}
+            }).catch(() => { });
+          } catch (_) { }
         }
       }
     }
@@ -47794,8 +47761,8 @@ export default function App() {
             const cached = JSON.parse(cachedRaw);
             loadPortalData(cached.role || portalRole, user, null, {
               silent: true,
-            }).catch(() => {});
-          } catch (_) {}
+            }).catch(() => { });
+          } catch (_) { }
         }
       }
     });
@@ -47817,7 +47784,7 @@ export default function App() {
         try {
           const cached = JSON.parse(cachedRaw);
           if (cached.role) storeRole(cached.role);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
   }, [user]);
@@ -47840,7 +47807,7 @@ export default function App() {
       refreshTimer = setTimeout(() => {
         if (portalLoadInFlight) return;
         loadPortalData(portalRole, user, null, { silent: true }).catch(
-          () => {},
+          () => { },
         );
       }, 1200);
     };
@@ -47848,42 +47815,42 @@ export default function App() {
     const isKibar = portalRole === "kibar-student";
     const tables = isKibar
       ? [
-          "kibar_weekly_results",
-          "kibar_student_daily_attendance",
-          "kibar_schedule",
-          "kibar_events",
-          "kibar_report_settings",
-          "kibar_jadwal_settings",
-        ]
+        "kibar_weekly_results",
+        "kibar_student_daily_attendance",
+        "kibar_schedule",
+        "kibar_events",
+        "kibar_report_settings",
+        "kibar_jadwal_settings",
+      ]
       : portalRole === "parents"
         ? [
+          "weekly_results",
+          "student_daily_attendance",
+          "schedule",
+          "events",
+          "report_settings",
+          "jadwal_settings",
+        ]
+        : portalRole === "teacher"
+          ? [
             "weekly_results",
             "student_daily_attendance",
+            "teacher_profiles",
             "schedule",
             "events",
             "report_settings",
             "jadwal_settings",
           ]
-        : portalRole === "teacher"
-          ? [
-              "weekly_results",
-              "student_daily_attendance",
-              "teacher_profiles",
-              "schedule",
-              "events",
-              "report_settings",
-              "jadwal_settings",
-            ]
           : [
-              "weekly_results",
-              "student_daily_attendance",
-              "teacher_profiles",
-              "schedule",
-              "events",
-              "report_settings",
-              "jadwal_settings",
-              "portal_access",
-            ];
+            "weekly_results",
+            "student_daily_attendance",
+            "teacher_profiles",
+            "schedule",
+            "events",
+            "report_settings",
+            "jadwal_settings",
+            "user_portal_access",
+          ];
 
     const channel = supabase.channel(`portal-realtime-${portalRole}`);
     tables.forEach((table) => {
@@ -47906,7 +47873,7 @@ export default function App() {
     const fallbackPoll = setInterval(() => {
       if (document.visibilityState === "visible" && !portalLoadInFlight) {
         loadPortalData(portalRole, user, null, { silent: true }).catch(
-          () => {},
+          () => { },
         );
       }
     }, 120000);
@@ -47973,7 +47940,7 @@ export default function App() {
                 currentUser.id,
                 currentUser.email,
               );
-            } catch (_e) {}
+            } catch (_e) { }
             if (!rawProfiles || rawProfiles.length === 0) {
               try {
                 const { data, error } = await supabase.rpc(
@@ -47986,7 +47953,7 @@ export default function App() {
                 if (!error && data && data.length > 0) {
                   rawProfiles = data;
                 }
-              } catch (_e) {}
+              } catch (_e) { }
             }
           }
         } else if (!rawProfiles || rawProfiles.length === 0) {
@@ -48017,7 +47984,7 @@ export default function App() {
             "mauze_reg_done_" + (currentUser.email || "").toLowerCase(),
           ) === "true" ||
           localStorage.getItem("mauze_first_login_done_" + currentUser.id) ===
-            "true" ||
+          "true" ||
           localStorage.getItem(
             "mauze_first_login_done_" + (currentUser.email || "").toLowerCase(),
           ) === "true";
@@ -48026,7 +47993,7 @@ export default function App() {
         if (!localRegDone) {
           try {
             const { data: accessRecord } = await supabase
-              .from(isKibar ? "kibar_portal_access" : "user_portal_access")
+              .from(isKibar ? "kibar_user_portal_access" : "user_portal_access")
               .select("has_completed_registration, created_at, user_id, email")
               .or(
                 `user_id.eq.${currentUser.id},email.eq.${currentUser.email || ""}`,
@@ -48035,7 +48002,7 @@ export default function App() {
             if (accessRecord?.has_completed_registration === true) {
               isRegisteredInDb = true;
             }
-          } catch (_) {}
+          } catch (_) { }
         }
 
         const isExistingAccount = localRegDone || isRegisteredInDb;
@@ -48095,7 +48062,7 @@ export default function App() {
             supabase
               .from(targetChildTable)
               .upsert(createdProfile, { onConflict: "student_id" })
-              .catch(() => {});
+              .catch(() => { });
           }
         } else {
           setNeedsFirstTimeRegistration(false);
@@ -48134,7 +48101,7 @@ export default function App() {
               (!p.parent_user_id || (isKibar && !p.user_id)) &&
               p.parent_email &&
               normalizeText(p.parent_email) ===
-                normalizeText(currentUser.email),
+              normalizeText(currentUser.email),
           );
           if (profilesToLink.length > 0) {
             console.log(
@@ -48230,7 +48197,7 @@ export default function App() {
               .select("*"),
             Promise.resolve(
               supabase
-                .from(isKibar ? "kibar_portal_access" : "portal_access")
+                .from(isKibar ? "kibar_user_portal_access" : "user_portal_access")
                 .select("*"),
             ).catch(() => ({ data: [] })),
           ]);
@@ -48363,8 +48330,8 @@ export default function App() {
           const activeStudent =
             (processedStudents && processedStudents.length > 0)
               ? (processedStudents.find(
-                  (p) => String(p.student_id) === String(currentSelectedId),
-                ) || processedStudents[0])
+                (p) => String(p.student_id) === String(currentSelectedId),
+              ) || processedStudents[0])
               : null;
 
           // Bulletproof search for activeResult using the already matched latestResult from buildStudents
@@ -48387,8 +48354,8 @@ export default function App() {
               const updatedActive =
                 (processedStudents && processedStudents.length > 0)
                   ? (processedStudents.find(
-                      (p) => String(p.student_id) === String(currentSelectedId),
-                    ) || processedStudents[0])
+                    (p) => String(p.student_id) === String(currentSelectedId),
+                  ) || processedStudents[0])
                   : null;
               activeResult = updatedActive?.latestResult || activeResult;
             }
@@ -48414,13 +48381,13 @@ export default function App() {
             (activeStudent.allIds || []).some(
               (aid) =>
                 String(aid).trim().toLowerCase() ===
-                  String(s.student_id || "")
-                    .trim()
-                    .toLowerCase() ||
+                String(s.student_id || "")
+                  .trim()
+                  .toLowerCase() ||
                 String(aid).trim().toLowerCase() ===
-                  String(s.user_id || "")
-                    .trim()
-                    .toLowerCase(),
+                String(s.user_id || "")
+                  .trim()
+                  .toLowerCase(),
             ),
           );
 
@@ -48499,8 +48466,14 @@ export default function App() {
               });
             })(),
             hifzDetails: {
-              juz: activeStudent?.juz || "--",
-              surat: activeStudent?.surat || "Pending",
+              juz:
+                activeStudent?.latestResult?.wusool_juz ||
+                activeStudent?.juz ||
+                "--",
+              surat:
+                activeStudent?.latestResult?.wusool_surah ||
+                activeStudent?.surat ||
+                "Pending",
               muhaffiz_name: activeStudent?.teacherName || "Pending",
               teacher_note: activeStudent?.latestResult?.attendance_note || null,
               monthly_attendance: monthlyAttendanceCount,
@@ -48525,12 +48498,24 @@ export default function App() {
                 "mauze-selected-child",
                 String(activeStudent.student_id),
               );
-            } catch (_) {}
+            } catch (_) { }
           }
         }
 
         setParentData(nextParentState);
         setTeacherProfiles(nextParentState.teacherProfiles || []);
+        if (nextParentState?.studentProfile) {
+          try {
+            logParentDataHealth({
+              user: currentUser,
+              student: nextParentState.studentProfile,
+              dataType: "Data Sync",
+              status: "success",
+              itemsCount: (nextParentState.schedule?.length || 0) + (nextParentState.announcements?.length || 0),
+              details: `All data fetched: Schedule (${nextParentState.schedule?.length || 0}), Announcements (${nextParentState.announcements?.length || 0}), Weekly Result (${nextParentState.weeklyResult ? "Loaded" : "None"}).`,
+            });
+          } catch (_) { }
+        }
         setSchoolData((curr) => ({
           ...curr,
           teacherProfiles: nextParentState.teacherProfiles || [],
@@ -48547,47 +48532,47 @@ export default function App() {
               _t: Date.now(),
             }),
           );
-        } catch (_) {}
+        } catch (_) { }
       } else {
         // For admin and teacher roles, use get_all_child_profiles RPC (SECURITY DEFINER, bypasses RLS)
         // so teachers and admins can view all assigned students and Badal substitutes without RLS truncation.
         const isKibarAdmin = role === "kibar-admin" || role === "kibar-teacher";
         const profilesPromise =
           role === "admin" ||
-          role === "teacher" ||
-          role === "kibar-admin" ||
-          role === "kibar-teacher"
+            role === "teacher" ||
+            role === "kibar-admin" ||
+            role === "kibar-teacher"
             ? supabase
-                .rpc(
-                  isKibarAdmin
-                    ? "get_all_kibar_child_profiles"
-                    : "get_all_child_profiles",
-                )
-                .then(({ data, error }) => {
-                  if (error || !data || data.length === 0) {
-                    return supabase
-                      .from(
-                        isKibarAdmin
-                          ? "kibar_child_profiles"
-                          : "child_profiles",
-                      )
-                      .select("*")
-                      .order("full_name", { ascending: true });
-                  }
-                  return { data, error: null };
-                })
-                .catch(() =>
-                  supabase
+              .rpc(
+                isKibarAdmin
+                  ? "get_all_kibar_child_profiles"
+                  : "get_all_child_profiles",
+              )
+              .then(({ data, error }) => {
+                if (error || !data || data.length === 0) {
+                  return supabase
                     .from(
-                      isKibarAdmin ? "kibar_child_profiles" : "child_profiles",
+                      isKibarAdmin
+                        ? "kibar_child_profiles"
+                        : "child_profiles",
                     )
                     .select("*")
-                    .order("full_name", { ascending: true }),
-                )
+                    .order("full_name", { ascending: true });
+                }
+                return { data, error: null };
+              })
+              .catch(() =>
+                supabase
+                  .from(
+                    isKibarAdmin ? "kibar_child_profiles" : "child_profiles",
+                  )
+                  .select("*")
+                  .order("full_name", { ascending: true }),
+              )
             : supabase
-                .from(isKibarAdmin ? "kibar_child_profiles" : "child_profiles")
-                .select("*")
-                .order("full_name", { ascending: true });
+              .from(isKibarAdmin ? "kibar_child_profiles" : "child_profiles")
+              .select("*")
+              .order("full_name", { ascending: true });
 
         let [
           profilesResponse,
@@ -48719,7 +48704,7 @@ export default function App() {
               .limit(5000);
           if (!archiveError && archiveResponseData)
             archiveData = archiveResponseData;
-        } catch (_e) {}
+        } catch (_e) { }
 
         if (supportTicketsResponse?.data)
           setSupportTickets(supportTicketsResponse.data);
@@ -48752,7 +48737,7 @@ export default function App() {
                 profilesResponse = { data: parsed.schoolData.students, error: null };
               }
             }
-          } catch (_) {}
+          } catch (_) { }
         }
 
         // Enrich teacher profiles with portal-access data (email + salary
@@ -48862,7 +48847,7 @@ export default function App() {
           if (paEmail) existingKeys.add(paEmail);
 
           const targetTable = isKibarAdmin ? "kibar_child_profiles" : "child_profiles";
-          supabase.from(targetTable).upsert(synthProfile, { onConflict: "student_id" }).catch(() => {});
+          supabase.from(targetTable).upsert(synthProfile, { onConflict: "student_id" }).catch(() => { });
         });
 
         const students = buildStudents(
@@ -48961,18 +48946,10 @@ export default function App() {
                 });
               resolvedPortalAccess = Array.from(byKey.values());
             }
-          } catch (_e) {}
+          } catch (_e) { }
         }
 
-        console.log(`[PORTAL_SECTION] role=${role} isKibarAdmin=${isKibarAdmin}`);
-        console.log(`[STUDENT_DUMP] total=${students.length}`);
-        students.forEach((s) => {
-          console.log(`[STD] sid=${s.student_id} | name=${s.name || s.full_name} | sec=${s.section} | is_k=${s.is_kibar} | role=${s.portal_role} | t=${s.teacherName}`);
-        });
-        console.log(`[TEACHER_DUMP] total=${enrichedProfiles.length}`);
-        enrichedProfiles.forEach((t) => {
-          console.log(`[TCH] id=${t.id} | name=${t.full_name} | role=${t.teacher_role} | portal_role=${t.portal_role} | sec=${t.section}`);
-        });
+        // Student & teacher data successfully loaded for portal section
 
         setSchoolData({
           students,
@@ -48986,24 +48963,24 @@ export default function App() {
         try {
           // Store lightweight schoolData metadata in localStorage; large result/schedule
           // datasets are already indexed and persisted in IndexedDB by Firestore.
-            localStorage.setItem(
-              "mauze_portal_cache",
-              JSON.stringify({
-                role,
-                schoolData: {
-                  students: (students || []).slice(0, 500),
-                  weeklyResults: (resultsResponse.data || []).slice(0, 200),
-                  announcements: (eventsResponse.data || []).slice(0, 20),
-                  schedule: (scheduleResponse.data || []).slice(0, 200),
-                  portalAccessList: (resolvedPortalAccess || []).slice(0, 500),
-                  teacherProfiles: enrichedProfiles || [],
-                  weeklyResultsArchive: [],
-                },
-                parentData: null,
-                _t: Date.now(),
-              }),
-            );
-        } catch (_) {}
+          localStorage.setItem(
+            "mauze_portal_cache",
+            JSON.stringify({
+              role,
+              schoolData: {
+                students: (students || []).slice(0, 500),
+                weeklyResults: (resultsResponse.data || []).slice(0, 200),
+                announcements: (eventsResponse.data || []).slice(0, 20),
+                schedule: (scheduleResponse.data || []).slice(0, 200),
+                portalAccessList: (resolvedPortalAccess || []).slice(0, 500),
+                teacherProfiles: enrichedProfiles || [],
+                weeklyResultsArchive: [],
+              },
+              parentData: null,
+              _t: Date.now(),
+            }),
+          );
+        } catch (_) { }
 
         if (students.length > 0) {
           if (role !== "admin") {
@@ -49074,7 +49051,7 @@ export default function App() {
         portalLoadPending = false;
         loadPortalData(role, currentUser, parentProfileOverride, {
           silent: true,
-        }).catch(() => {});
+        }).catch(() => { });
       }
       setLoading(false);
     }
@@ -49091,10 +49068,10 @@ export default function App() {
       try {
         if (id) localStorage.setItem("mauze-selected-child", id);
         else localStorage.removeItem("mauze-selected-child");
-      } catch (_) {}
+      } catch (_) { }
       if (user && portalRole === "parents") {
         loadPortalData(portalRole, user, null, { silent: true }).catch(
-          () => {},
+          () => { },
         );
       }
     },
@@ -49157,7 +49134,7 @@ export default function App() {
           (a.email &&
             user?.email &&
             String(a.email).trim().toLowerCase() ===
-              String(user.email).trim().toLowerCase()) ||
+            String(user.email).trim().toLowerCase()) ||
           (a.full_name &&
             teacherIdentity &&
             normalizeText(a.full_name) === normalizeText(teacherIdentity));
@@ -49184,7 +49161,7 @@ export default function App() {
           (p.email &&
             user?.email &&
             String(p.email).trim().toLowerCase() ===
-              String(user.email).trim().toLowerCase()) ||
+            String(user.email).trim().toLowerCase()) ||
           (p.full_name &&
             teacherIdentity &&
             normalizeText(p.full_name) === normalizeText(teacherIdentity));
@@ -49207,46 +49184,61 @@ export default function App() {
       portalRole === "admin" || portalRole === "kibar-admin"
         ? [...schoolData.students]
         : schoolData.students.filter((student) => {
-            const idMatch = allTeacherIds.some((uid) => {
-              const u = String(uid).trim().toLowerCase();
-              return (
-                (student.muhaffiz_id &&
-                  String(student.muhaffiz_id).trim().toLowerCase() === u) ||
-                (student.teacher_id &&
-                  String(student.teacher_id).trim().toLowerCase() === u) ||
-                (student.original_teacher_id &&
-                  String(student.original_teacher_id).trim().toLowerCase() ===
-                    u) ||
-                (student.badal_teacher_id &&
-                  String(student.badal_teacher_id).trim().toLowerCase() === u)
-              );
-            });
-            const nameMatch = Array.from(allTeacherNames).some(
-              (name) =>
-                (student.teacherName &&
-                  normalizeText(student.teacherName) === name) ||
-                (student.teacher_name &&
-                  normalizeText(student.teacher_name) === name) ||
-                (student.muhaffiz_name &&
-                  normalizeText(student.muhaffiz_name) === name),
+          const idMatch = allTeacherIds.some((uid) => {
+            const u = String(uid).trim().toLowerCase();
+            return (
+              (student.muhaffiz_id &&
+                String(student.muhaffiz_id).trim().toLowerCase() === u) ||
+              (student.teacher_id &&
+                String(student.teacher_id).trim().toLowerCase() === u) ||
+              (student.original_teacher_id &&
+                String(student.original_teacher_id).trim().toLowerCase() ===
+                u) ||
+              (student.badal_teacher_id &&
+                String(student.badal_teacher_id).trim().toLowerCase() === u)
             );
-            /* Also try matching badal_teacher_id or teacher_id against user email as a fallback */
-            const emailMatch =
-              !idMatch &&
-              user?.email &&
-              ((student.badal_teacher_id &&
-                normalizeText(student.badal_teacher_id) ===
-                  normalizeText(user.email)) ||
-                (student.teacher_id &&
-                  normalizeText(student.teacher_id) ===
-                    normalizeText(user.email)) ||
-                (student.muhaffiz_id &&
-                  normalizeText(student.muhaffiz_id) ===
-                    normalizeText(user.email)));
-            return idMatch || nameMatch || emailMatch;
           });
+          const nameMatch = Array.from(allTeacherNames).some(
+            (name) =>
+              (student.teacherName &&
+                normalizeText(student.teacherName) === name) ||
+              (student.teacher_name &&
+                normalizeText(student.teacher_name) === name) ||
+              (student.muhaffiz_name &&
+                normalizeText(student.muhaffiz_name) === name),
+          );
+          /* Also try matching badal_teacher_id or teacher_id against user email as a fallback */
+          const emailMatch =
+            !idMatch &&
+            user?.email &&
+            ((student.badal_teacher_id &&
+              normalizeText(student.badal_teacher_id) ===
+              normalizeText(user.email)) ||
+              (student.teacher_id &&
+                normalizeText(student.teacher_id) ===
+                normalizeText(user.email)) ||
+              (student.muhaffiz_id &&
+                normalizeText(student.muhaffiz_id) ===
+                normalizeText(user.email)));
+          return idMatch || nameMatch || emailMatch;
+        });
 
-    const filteredStudents = [...matchedStudents].sort((a, b) => {
+    const seenStudentIds = new Set();
+    const seenStudentIts = new Set();
+    const deduplicatedMatched = [];
+    matchedStudents.forEach((student) => {
+      const sid = String(student.student_id || student.id || "").trim().toLowerCase();
+      const its = student.its ? String(student.its).trim() : null;
+      const name = String(student.name || student.full_name || "").trim();
+      if (!sid || !name) return;
+      if (seenStudentIds.has(sid)) return;
+      if (its && seenStudentIts.has(its)) return;
+      seenStudentIds.add(sid);
+      if (its) seenStudentIts.add(its);
+      deduplicatedMatched.push(student);
+    });
+
+    const filteredStudents = deduplicatedMatched.sort((a, b) => {
       const cA = isStudentCleared(a.student_id);
       const cB = isStudentCleared(b.student_id);
       if (cA && !cB) return 1;
@@ -49294,8 +49286,8 @@ export default function App() {
     );
     const rate = toNumber(
       teacherProfile?.salary_per_minute ||
-        portalAccess.salary_per_minute ||
-        2.3,
+      portalAccess.salary_per_minute ||
+      2.3,
     );
     const showCard = teacherProfile
       ? !!teacherProfile.show_salary_card
@@ -49372,7 +49364,7 @@ export default function App() {
           cached.role = role;
           localStorage.setItem(STORAGE_KEYS.cachedAuth, JSON.stringify(cached));
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (user) {
@@ -49487,7 +49479,18 @@ export default function App() {
       // Silently stream fresh portal data in background without blocking UI
       loadPortalData(access.role, loggedInUser, access.parentProfile, {
         silent: true,
-      }).catch(() => {});
+      }).catch(() => { });
+
+      if (access.role === "parents" || access.role === "kibar-student") {
+        try {
+          logParentLogin({
+            user: loggedInUser,
+            portalRole: access.role,
+            activeChild: access.parentProfile,
+            children: access.allParentChildren || (access.parentProfile ? [access.parentProfile] : []),
+          });
+        } catch (_) { }
+      }
 
       if (rememberMe) {
         localStorage.setItem(STORAGE_KEYS.rememberMe, "true");
@@ -49522,10 +49525,10 @@ export default function App() {
               setLoading(false);
               loadPortalData(cached.role || selectedRole, loggedInUser, null, {
                 silent: true,
-              }).catch(() => {});
+              }).catch(() => { });
               return { ok: true };
             }
-          } catch (_) {}
+          } catch (_) { }
         }
         return {
           ok: false,
@@ -49618,7 +49621,7 @@ export default function App() {
           const registrations =
             await navigator.serviceWorker.getRegistrations();
           for (const reg of registrations) {
-            await reg.update().catch(() => {});
+            await reg.update().catch(() => { });
           }
         } catch (swErr) {
           console.warn("ServiceWorker update error:", swErr);
@@ -49638,14 +49641,14 @@ export default function App() {
       // 3. Clear temporary query and storage caches
       try {
         sessionStorage.clear();
-      } catch (e) {}
+      } catch (e) { }
 
       // 4. Force reload latest portal data in memory
       if (user && portalRole) {
         await loadPortalData(portalRole, user, null, {
           silent: true,
           force: true,
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch (err) {
       console.warn("Global refresh error:", err);
@@ -49820,7 +49823,7 @@ export default function App() {
             },
             { onConflict: "id" },
           )
-          .catch(() => {});
+          .catch(() => { });
       } else if (targetRole === "kibar-student") {
         const selectedTeacherId = payload.teacher_id || null;
         let resolvedTeacherName = payload.teacher_name || null;
@@ -49860,11 +49863,11 @@ export default function App() {
         await supabase
           .from("kibar_student_profiles")
           .upsert(studentRecord, { onConflict: "id" })
-          .catch(() => {});
+          .catch(() => { });
         await supabase
           .from("kibar_child_profiles")
           .upsert(studentRecord, { onConflict: "student_id" })
-          .catch(() => {});
+          .catch(() => { });
       } else if (targetRole === "parents") {
         const studentRecord = {
           id: createdUserId,
@@ -49881,7 +49884,7 @@ export default function App() {
         await supabase
           .from("child_profiles")
           .upsert(studentRecord, { onConflict: "student_id" })
-          .catch(() => {});
+          .catch(() => { });
       } else if (targetRole === "teacher") {
         await supabase
           .from("teacher_profiles")
@@ -49896,7 +49899,7 @@ export default function App() {
             },
             { onConflict: "id" },
           )
-          .catch(() => {});
+          .catch(() => { });
       }
 
       // Keep `users/{uid}` in sync so Firestore rules (role()) can resolve this
@@ -49977,7 +49980,7 @@ export default function App() {
             },
             { onConflict: "id" },
           )
-          .catch(() => {});
+          .catch(() => { });
       }
     }
 
@@ -50210,7 +50213,7 @@ export default function App() {
                       });
                     }
                   })
-                  .catch(() => {});
+                  .catch(() => { });
               }
             },
           )
@@ -50357,6 +50360,24 @@ export default function App() {
 
         for (const notif of dueNotifs) {
           if (!isActive) break;
+
+          // Re-check the row right before sending: the always-on server
+          // scheduler may have claimed this same schedule in the last few ms,
+          // and a duplicate push must never be sent.
+          try {
+            const { data: freshRow } = await supabase
+              .from("scheduled_notifications")
+              .select("next_send_at, is_active")
+              .eq("id", notif.id)
+              .maybeSingle();
+            if (
+              freshRow &&
+              (freshRow.is_active === false ||
+                String(freshRow.next_send_at || "") > new Date().toISOString())
+            ) {
+              continue;
+            }
+          } catch (_) { }
 
           await broadcastNotification(
             notif.title,
@@ -50694,7 +50715,7 @@ export default function App() {
       let hasUser = false;
       try {
         hasUser = Boolean((await supabase.auth.getUser())?.data?.user);
-      } catch (_) {}
+      } catch (_) { }
       if (!hasUser) {
         throw new Error(
           "Your session expired. Please log out and log back in, then retry the photo upload.",
@@ -51383,28 +51404,28 @@ export default function App() {
 
     const teacherRecord = teacher_id
       ? allTeachers.find(
-          (a) =>
-            String(a.user_id || "").trim() === String(teacher_id).trim() ||
-            String(a.id || "").trim() === String(teacher_id).trim() ||
-            (a.email &&
-              String(a.email).trim().toLowerCase() ===
-                String(teacher_id).trim().toLowerCase()) ||
-            (a.full_name &&
-              normalizeText(a.full_name) === normalizeText(teacher_id)),
-        )
+        (a) =>
+          String(a.user_id || "").trim() === String(teacher_id).trim() ||
+          String(a.id || "").trim() === String(teacher_id).trim() ||
+          (a.email &&
+            String(a.email).trim().toLowerCase() ===
+            String(teacher_id).trim().toLowerCase()) ||
+          (a.full_name &&
+            normalizeText(a.full_name) === normalizeText(teacher_id)),
+      )
       : null;
 
     const parentRecord = parent_id
       ? (schoolData?.portalAccessList || []).find(
-          (a) =>
-            String(a.user_id || "").trim() === String(parent_id).trim() ||
-            String(a.id || "").trim() === String(parent_id).trim() ||
-            (a.email &&
-              String(a.email).trim().toLowerCase() ===
-                String(parent_id).trim().toLowerCase()) ||
-            (a.full_name &&
-              normalizeText(a.full_name) === normalizeText(parent_id)),
-        )
+        (a) =>
+          String(a.user_id || "").trim() === String(parent_id).trim() ||
+          String(a.id || "").trim() === String(parent_id).trim() ||
+          (a.email &&
+            String(a.email).trim().toLowerCase() ===
+            String(parent_id).trim().toLowerCase()) ||
+          (a.full_name &&
+            normalizeText(a.full_name) === normalizeText(parent_id)),
+      )
       : null;
 
     // Detect if parent or teacher actually changed/is new
@@ -51415,31 +51436,31 @@ export default function App() {
     );
     const accessMatch = !existingStudent
       ? (schoolData?.portalAccessList || []).find(
-          (a) =>
-            String(a.user_id || "").trim() === String(student_id).trim() ||
-            String(a.id || "").trim() === String(student_id).trim() ||
-            (a.email &&
-              String(a.email).trim().toLowerCase() ===
-                String(student_id).trim().toLowerCase()),
-        )
+        (a) =>
+          String(a.user_id || "").trim() === String(student_id).trim() ||
+          String(a.id || "").trim() === String(student_id).trim() ||
+          (a.email &&
+            String(a.email).trim().toLowerCase() ===
+            String(student_id).trim().toLowerCase()),
+      )
       : null;
 
     const isNewTeacher =
       teacherRecord &&
       (!existingStudent ||
         String(existingStudent.muhaffiz_id) !==
-          String(teacherRecord.user_id || teacherRecord.id));
+        String(teacherRecord.user_id || teacherRecord.id));
     const isNewParent =
       parentRecord &&
       (!existingStudent ||
         String(existingStudent.user_id) !==
-          String(parentRecord.user_id || parentRecord.id));
+        String(parentRecord.user_id || parentRecord.id));
 
     const resolvedTeacherId = teacherRecord
       ? teacherRecord.user_id ||
-        teacherRecord.id ||
-        teacherRecord.email ||
-        teacher_id
+      teacherRecord.id ||
+      teacherRecord.email ||
+      teacher_id
       : teacher_id || null;
     const resolvedTeacherName = teacherRecord
       ? teacherRecord.full_name || teacherRecord.name
@@ -51572,7 +51593,35 @@ export default function App() {
           },
           { onConflict: "id" },
         )
-        .catch(() => {});
+        .catch(() => { });
+    }
+
+    const linkedParentUserId =
+      updatePayload.parent_user_id ||
+      parentRecord?.user_id ||
+      parentRecord?.id ||
+      accessMatch?.user_id ||
+      accessMatch?.id;
+    if (linkedParentUserId) {
+      const portalTable = isKibar
+        ? "kibar_user_portal_access"
+        : "user_portal_access";
+      await supabase
+        .from(portalTable)
+        .update({
+          student_id: String(numericStudentId),
+          section: isKibar ? "kibar" : "atfal",
+        })
+        .eq("user_id", linkedParentUserId)
+        .catch(() => { });
+      await supabase
+        .from(portalTable)
+        .update({
+          student_id: String(numericStudentId),
+          section: isKibar ? "kibar" : "atfal",
+        })
+        .eq("id", linkedParentUserId)
+        .catch(() => { });
     }
 
     if (profileError && upsertErr) {
@@ -51611,13 +51660,13 @@ export default function App() {
             try {
               localStorage.setItem(`mauze_student_photo_${cid}`, finalPhoto);
               localStorage.setItem(`mauze_photo_${cid}`, finalPhoto);
-            } catch (_) {}
+            } catch (_) { }
           });
           try {
             localStorage.setItem("activeChildPhoto", finalPhoto);
-          } catch (_) {}
+          } catch (_) { }
         }
-      } catch (_) {}
+      } catch (_) { }
       // Firestore direct mirror across candidate doc IDs (merge, never wipe).
       try {
         const { doc: fsDoc, setDoc: fsSetDoc } = await import("firebase/firestore");
@@ -51647,9 +51696,9 @@ export default function App() {
               },
               { merge: true },
             );
-          } catch (_) {}
+          } catch (_) { }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // Push assignment notifications
@@ -51698,60 +51747,60 @@ export default function App() {
       ...current,
       students: (current.students || []).map((s) =>
         String(s.student_id) === String(student_id) ||
-        (s.allIds && s.allIds.includes(String(student_id)))
+          (s.allIds && s.allIds.includes(String(student_id)))
           ? {
-              ...s,
-              name:
-                full_name !== undefined && String(full_name || "").trim()
-                  ? String(full_name).trim()
-                  : s.name || null,
-              arabic_name:
-                arabic_name !== undefined
-                  ? String(arabic_name || "").trim() || null
-                  : s.arabic_name,
-              its:
-                its !== undefined ? String(its || "").trim() || "..." : s.its,
-              groupName:
-                group_name !== undefined
-                  ? String(group_name || "").trim() || "Ungrouped"
-                  : s.groupName,
-              photoUrl:
-                finalPhoto || s.photoUrl || "",
-              photo_url: finalPhoto || s.photo_url || "",
-              avatar_url: finalPhoto || s.avatar_url || "",
-              photo: finalPhoto || s.photo || "",
-              whatsapp_number:
-                whatsapp_number !== undefined
-                  ? String(whatsapp_number || "").trim() || ""
-                  : s.whatsapp_number,
-              gender:
-                gender !== undefined
-                  ? String(gender || "").trim() || "male"
-                  : s.gender,
-              hifz: {
-                ...(s.hifz || {}),
-                juz:
-                  juz !== undefined
-                    ? String(juz || "").trim() || "N-A"
-                    : (s.hifz && s.hifz.juz) || "N-A",
-                surat:
-                  surat !== undefined
-                    ? String(surat || "").trim() || "Pending"
-                    : (s.hifz && s.hifz.surat) || "Pending",
-              },
-              teacherName: resolvedTeacherName || "Unassigned teacher",
-              muhaffiz_id: resolvedTeacherId,
-              teacher_id: resolvedTeacherId,
-              original_teacher_id: updatePayload.original_teacher_id,
-              badal_teacher_id: badal_teacher_id || null,
-              user_id: parentRecord?.user_id || null,
-              parent_email: parentRecord?.email || null,
-            }
+            ...s,
+            name:
+              full_name !== undefined && String(full_name || "").trim()
+                ? String(full_name).trim()
+                : s.name || null,
+            arabic_name:
+              arabic_name !== undefined
+                ? String(arabic_name || "").trim() || null
+                : s.arabic_name,
+            its:
+              its !== undefined ? String(its || "").trim() || "..." : s.its,
+            groupName:
+              group_name !== undefined
+                ? String(group_name || "").trim() || "Ungrouped"
+                : s.groupName,
+            photoUrl:
+              finalPhoto || s.photoUrl || "",
+            photo_url: finalPhoto || s.photo_url || "",
+            avatar_url: finalPhoto || s.avatar_url || "",
+            photo: finalPhoto || s.photo || "",
+            whatsapp_number:
+              whatsapp_number !== undefined
+                ? String(whatsapp_number || "").trim() || ""
+                : s.whatsapp_number,
+            gender:
+              gender !== undefined
+                ? String(gender || "").trim() || "male"
+                : s.gender,
+            hifz: {
+              ...(s.hifz || {}),
+              juz:
+                juz !== undefined
+                  ? String(juz || "").trim() || "N-A"
+                  : (s.hifz && s.hifz.juz) || "N-A",
+              surat:
+                surat !== undefined
+                  ? String(surat || "").trim() || "Pending"
+                  : (s.hifz && s.hifz.surat) || "Pending",
+            },
+            teacherName: resolvedTeacherName || "Unassigned teacher",
+            muhaffiz_id: resolvedTeacherId,
+            teacher_id: resolvedTeacherId,
+            original_teacher_id: updatePayload.original_teacher_id,
+            badal_teacher_id: badal_teacher_id || null,
+            user_id: parentRecord?.user_id || null,
+            parent_email: parentRecord?.email || null,
+          }
           : s,
       ),
     }));
 
-    loadPortalData(portalRole, user, null, { silent: true }).catch(() => {});
+    loadPortalData(portalRole, user, null, { silent: true }).catch(() => { });
 
     return {
       ok: true,
@@ -51810,22 +51859,22 @@ export default function App() {
       ...current,
       students: (current.students || []).map((s) =>
         String(s.student_id) === String(studentId) ||
-        (s.allIds && s.allIds.includes(String(studentId)))
+          (s.allIds && s.allIds.includes(String(studentId)))
           ? {
-              ...s,
-              teacherName: "Unassigned teacher",
-              groupName: "Ungrouped",
-              muhaffiz_id: null,
-              teacher_id: null,
-              original_teacher_id: null,
-              badal_teacher_id: null,
-              user_id: null,
-            }
+            ...s,
+            teacherName: "Unassigned teacher",
+            groupName: "Ungrouped",
+            muhaffiz_id: null,
+            teacher_id: null,
+            original_teacher_id: null,
+            badal_teacher_id: null,
+            user_id: null,
+          }
           : s,
       ),
     }));
 
-    loadPortalData(portalRole, user, null, { silent: true }).catch(() => {});
+    loadPortalData(portalRole, user, null, { silent: true }).catch(() => { });
     showAction("success", "Student unassigned and unlinked from all accounts.");
   };
 
@@ -52085,48 +52134,48 @@ export default function App() {
 
   const handleDeleteRecord =
     (table, idField = "id") =>
-    async (id) => {
-      if (!window.confirm("Are you sure you want to delete this record?"))
-        return;
+      async (id) => {
+        if (!window.confirm("Are you sure you want to delete this record?"))
+          return;
 
-      const { error } = await supabase.from(table).delete().eq(idField, id);
+        const { error } = await supabase.from(table).delete().eq(idField, id);
 
-      if (error) {
-        showAction("error", error.message);
-        return;
-      }
+        if (error) {
+          showAction("error", error.message);
+          return;
+        }
 
-      // When deleting a student from child_profiles, also remove their
-      // portal access entry so they don't get re-synthesized on next reload.
-      const isChildProfilesDelete =
-        table === "child_profiles" || table === "kibar_child_profiles";
-      if (isChildProfilesDelete) {
-        const isKibar = table === "kibar_child_profiles";
-        const accessTable = isKibar
-          ? "kibar_user_portal_access"
-          : "user_portal_access";
-        // Try to remove by user_id (if id is a UUID) and by student_id field
-        await supabase
-          .from(accessTable)
-          .delete()
-          .eq("student_id", id)
-          .catch(() => {});
-        // Also remove by user_id in case the student_id == user_id
-        if (String(id).includes("-") || String(id).length > 20) {
+        // When deleting a student from child_profiles, also remove their
+        // portal access entry so they don't get re-synthesized on next reload.
+        const isChildProfilesDelete =
+          table === "child_profiles" || table === "kibar_child_profiles";
+        if (isChildProfilesDelete) {
+          const isKibar = table === "kibar_child_profiles";
+          const accessTable = isKibar
+            ? "kibar_user_portal_access"
+            : "user_portal_access";
+          // Try to remove by user_id (if id is a UUID) and by student_id field
           await supabase
             .from(accessTable)
             .delete()
-            .eq("user_id", id)
-            .catch(() => {});
+            .eq("student_id", id)
+            .catch(() => { });
+          // Also remove by user_id in case the student_id == user_id
+          if (String(id).includes("-") || String(id).length > 20) {
+            await supabase
+              .from(accessTable)
+              .delete()
+              .eq("user_id", id)
+              .catch(() => { });
+          }
         }
-      }
 
-      // Refresh school data
-      await loadPortalData(portalRole, user, parentData.studentProfile, {
-        silent: true,
-      });
-      showAction("success", "Record deleted successfully.");
-    };
+        // Refresh school data
+        await loadPortalData(portalRole, user, parentData.studentProfile, {
+          silent: true,
+        });
+        showAction("success", "Record deleted successfully.");
+      };
 
   const handleClearHistory = (table) => async () => {
     let tableLabel;
@@ -52176,7 +52225,7 @@ export default function App() {
       ? "kibar_teacher_profiles"
       : "teacher_profiles";
     const targetAccessTable = isKibar
-      ? "kibar_portal_access"
+      ? "kibar_user_portal_access"
       : "user_portal_access";
 
     const portalAccessList = schoolData.portalAccessList || [];
@@ -52194,7 +52243,7 @@ export default function App() {
       selectedProfile?.id ||
       (payload.full_name
         ? "staff_" +
-          normalizeText(payload.full_name).replace(/[^a-zA-Z0-9]/g, "_")
+        normalizeText(payload.full_name).replace(/[^a-zA-Z0-9]/g, "_")
         : null);
 
     if (!resolvedUserId && !payload.full_name) {
@@ -52208,12 +52257,12 @@ export default function App() {
 
     const existingRows = Array.isArray(existingProfiles)
       ? existingProfiles.filter(
-          (r) =>
-            String(r.user_id) === String(resolvedUserId) ||
-            String(r.id) === String(resolvedUserId) ||
-            (r.full_name &&
-              normalizeText(r.full_name) === normalizeText(payload.full_name)),
-        )
+        (r) =>
+          String(r.user_id) === String(resolvedUserId) ||
+          String(r.id) === String(resolvedUserId) ||
+          (r.full_name &&
+            normalizeText(r.full_name) === normalizeText(payload.full_name)),
+      )
       : [];
     const canonical = existingRows.find(
       (r) =>
@@ -52418,17 +52467,25 @@ export default function App() {
 
     showAction("success", "Progress report saved successfully.");
 
-    // Auto-update child's current Juz in child_profiles when wusool_juz is set
+    // Auto-update child's current Juz & Surat in child_profiles when wusool_juz / wusool_surah is set
     const newWusoolJuz = payload.wusool_juz;
+    const newWusoolSurah = payload.wusool_surah;
+    const liveWusoolUpdates = {};
     if (newWusoolJuz && String(newWusoolJuz).trim() !== "" && numericId) {
       const juzNum = parseInt(newWusoolJuz, 10);
       if (!isNaN(juzNum) && juzNum >= 1 && juzNum <= 30) {
-        supabase
-          .from("child_profiles")
-          .update({ juz: String(juzNum) })
-          .eq("student_id", numericId)
-          .then(() => {});
+        liveWusoolUpdates.juz = String(juzNum);
       }
+    }
+    if (newWusoolSurah && String(newWusoolSurah).trim() !== "" && numericId) {
+      liveWusoolUpdates.surat = String(newWusoolSurah).trim();
+    }
+    if (Object.keys(liveWusoolUpdates).length > 0 && numericId) {
+      supabase
+        .from("child_profiles")
+        .update(liveWusoolUpdates)
+        .eq("student_id", numericId)
+        .then(() => { });
     }
 
     // Live sync to Google Sheets (fast & smooth non-blocking update)
@@ -52446,7 +52503,7 @@ export default function App() {
         payload
       );
       exactMarhalaRank = exactRankInfo?.rank || targetStudent?.marhalaRank || "";
-    } catch (_e) {}
+    } catch (_e) { }
 
     syncStudentResultToGoogleSheets({
       student: targetStudent,
@@ -52540,10 +52597,10 @@ export default function App() {
                 rank: exactMarhalaRank,
               },
             }),
-          }).catch(() => {});
-        } catch (_) {}
+          }).catch(() => { });
+        } catch (_) { }
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Mobile Back Navigation & Edge Gesture Controller
@@ -52827,239 +52884,258 @@ export default function App() {
         className={`app-portal-wrapper ${transitionDirection ? `mauze-page-anim-${transitionDirection}` : ""}`}
       >
         <PortalErrorBoundary>
-          {portalRole === "parents" || portalRole === "kibar-student" ? (
-            <>
-              <ParentPortal
-                activePage={activePage}
-                appTheme={appTheme}
-                isDarkMode={isDarkMode}
-                loadPortalData={loadPortalData}
-                loading={loading}
-                menuOpen={menuOpen}
-                onLogout={handleLogout}
-                onRefresh={handleGlobalRefresh}
-                isRefreshing={isAppRefreshing}
-                onRoleChange={storeRole}
-                parentData={parentData}
+          {(() => {
+            const isKibarPortal = Boolean(
+              portalRole &&
+              (portalRole.startsWith("kibar-") ||
+                portalRole === "kibar" ||
+                portalRole === "kibar-student" ||
+                portalRole === "kibar-teacher" ||
+                portalRole === "kibar-admin")
+            );
+            const ScopedPortalRoot = isKibarPortal ? KibarPortalRoot : AtfalPortalRoot;
+
+            return (
+              <ScopedPortalRoot
                 portalRole={portalRole}
-                reportSettings={reportSettings}
-                jadwalSettings={jadwalSettings}
-                setActivePage={setActivePage}
-                onSearchSelect={handleSearchSelect}
-                setAppTheme={setAppTheme}
-                setIsDarkMode={setIsDarkMode}
-                setMenuOpen={setMenuOpen}
-                setSelectedAnnouncement={setSelectedAnnouncement}
-                setSelectedStudentId={setSelectedStudentId}
-                onSelectChild={selectParentChild}
-                showAction={showAction}
-                teacherProfiles={teacherProfiles}
-                user={user}
-                schoolData={schoolData}
-                notifications={notificationsList}
-                selectedNotification={selectedNotification}
-                setSelectedNotification={setSelectedNotification}
-                dismissedNotifs={dismissedNotifs}
-                dismissedAnnounces={dismissedAnnounces}
-                dismissedHomeNotifs={dismissedHomeNotifs}
-                onDismissNotif={dismissNotification}
-                onDismissHomeNotif={dismissHomeNotification}
-                onClearAllNotifs={clearAllNotifications}
-                onDismissAnnounce={dismissAnnouncement}
-                onClearAllAnnounces={clearAllAnnouncements}
-                actionMessage={actionMessage}
-                reduceAnimations={reduceAnimations}
-                setReduceAnimations={setReduceAnimations}
-                appLocked={appLocked}
-                appLockEnabled={appLockEnabled}
-                onAppUnlock={handleAppUnlock}
-                onAppLockToggle={handleAppLockToggle}
-                pendingChatLeaveId={pendingChatLeaveId}
-                onPendingChatLeaveConsumed={() => setPendingChatLeaveId(null)}
-                onProfileUpdated={handleStudentProfileUpdated}
-              />
-            </>
-          ) : portalRole === "admin" || portalRole === "kibar-admin" ? (
-            <AdminPortal
-              activePage={activePage}
-              adminData={adminDataMemo}
-              parentViews={parentViews}
-              onParentViewsReset={handleParentViewsReset}
-              adminForms={adminForms}
-              adminTeacherFilter={adminTeacherFilter}
-              loadPortalData={loadPortalData}
-              menuOpen={menuOpen}
-              notifications={notificationsList}
-              scheduledNotifs={scheduledNotifs}
-              fetchScheduledNotifs={fetchScheduledNotifs}
-              editingSchedule={editingSchedule}
-              onEditSchedule={handleEditSchedule}
-              onCancelEditSchedule={handleCancelEditSchedule}
-              onAdminFormChange={handleAdminFormChange}
-              onAdminTeacherFilterChange={handleAdminTeacherFilterChange}
-              onAssignChild={handleAssignChild}
-              onClearHistory={handleClearHistory}
-              onCreateAnnouncement={handleCreateAnnouncement}
-              onCreateGroup={handleCreateGroup}
-              onCreatePortalAccess={handleCreatePortalAccess}
-              onCreateSchedule={handleCreateSchedule}
-              onDeleteRecord={handleDeleteRecord}
-              onLogout={handleLogout}
-              onRefresh={handleGlobalRefresh}
-              isRefreshing={isAppRefreshing}
-              onRecordTeacherAttendance={handleRecordTeacherAttendance}
-              onRoleChange={storeRole}
-              onSendCustomNotification={handleSendCustomNotification}
-              attachedFileUrl={attachedFileUrl}
-              uploadingFile={uploadingFile}
-              onNotificationFileChange={handleNotificationFileChange}
-              onTeacherPhotoUpload={handleTeacherPhotoUpload}
-              uploadingTeacherPhoto={uploadingTeacherPhoto}
-              onShowAction={showAction}
-              teacherUnlockStatus={teacherUnlockStatus}
-              setTeacherUnlockStatus={setTeacherUnlockStatus}
-              onUnassignChild={handleUnassignChild}
-              onUpdateTeacherProfile={handleUpdateTeacherProfile}
-              portalAccess={portalAccess}
-              portalRole={portalRole}
-              reportSettings={reportSettings}
-              jadwalSettings={jadwalSettings}
-              onSaveJadwalSettings={async function (updates) {
-                const isKibar =
-                  portalRole === "kibar-admin" || getSectionScope() === "kibar";
-                const targetTable = isKibar
-                  ? "kibar_jadwal_settings"
-                  : "jadwal_settings";
-                const { error } = await supabase
-                  .from(targetTable)
-                  .upsert({ id: 1, ...updates }, { onConflict: "id" })
-                  .select()
-                  .maybeSingle();
-                if (error) {
-                  showAction(
-                    "error",
-                    "Failed to update Leave settings: " + error.message,
-                  );
-                  return;
+                renderPortal={() =>
+                  portalRole === "parents" || portalRole === "kibar-student" ? (
+                    <>
+                      <ParentPortal
+                        activePage={activePage}
+                        appTheme={appTheme}
+                        isDarkMode={isDarkMode}
+                        loadPortalData={loadPortalData}
+                        loading={loading}
+                        menuOpen={menuOpen}
+                        onLogout={handleLogout}
+                        onRefresh={handleGlobalRefresh}
+                        isRefreshing={isAppRefreshing}
+                        onRoleChange={storeRole}
+                        parentData={parentData}
+                        portalRole={portalRole}
+                        reportSettings={reportSettings}
+                        jadwalSettings={jadwalSettings}
+                        setActivePage={setActivePage}
+                        onSearchSelect={handleSearchSelect}
+                        setAppTheme={setAppTheme}
+                        setIsDarkMode={setIsDarkMode}
+                        setMenuOpen={setMenuOpen}
+                        setSelectedAnnouncement={setSelectedAnnouncement}
+                        setSelectedStudentId={setSelectedStudentId}
+                        onSelectChild={selectParentChild}
+                        showAction={showAction}
+                        teacherProfiles={teacherProfiles}
+                        user={user}
+                        schoolData={schoolData}
+                        notifications={notificationsList}
+                        selectedNotification={selectedNotification}
+                        setSelectedNotification={setSelectedNotification}
+                        dismissedNotifs={dismissedNotifs}
+                        dismissedAnnounces={dismissedAnnounces}
+                        dismissedHomeNotifs={dismissedHomeNotifs}
+                        onDismissNotif={dismissNotification}
+                        onDismissHomeNotif={dismissHomeNotification}
+                        onClearAllNotifs={clearAllNotifications}
+                        onDismissAnnounce={dismissAnnouncement}
+                        onClearAllAnnounces={clearAllAnnouncements}
+                        actionMessage={actionMessage}
+                        reduceAnimations={reduceAnimations}
+                        setReduceAnimations={setReduceAnimations}
+                        appLocked={appLocked}
+                        appLockEnabled={appLockEnabled}
+                        onAppUnlock={handleAppUnlock}
+                        onAppLockToggle={handleAppLockToggle}
+                        pendingChatLeaveId={pendingChatLeaveId}
+                        onPendingChatLeaveConsumed={() => setPendingChatLeaveId(null)}
+                        onProfileUpdated={handleStudentProfileUpdated}
+                      />
+                    </>
+                  ) : portalRole === "admin" || portalRole === "kibar-admin" ? (
+                    <AdminPortal
+                      activePage={activePage}
+                      adminData={adminDataMemo}
+                      parentViews={parentViews}
+                      onParentViewsReset={handleParentViewsReset}
+                      adminForms={adminForms}
+                      adminTeacherFilter={adminTeacherFilter}
+                      loadPortalData={loadPortalData}
+                      menuOpen={menuOpen}
+                      notifications={notificationsList}
+                      scheduledNotifs={scheduledNotifs}
+                      fetchScheduledNotifs={fetchScheduledNotifs}
+                      editingSchedule={editingSchedule}
+                      onEditSchedule={handleEditSchedule}
+                      onCancelEditSchedule={handleCancelEditSchedule}
+                      onAdminFormChange={handleAdminFormChange}
+                      onAdminTeacherFilterChange={handleAdminTeacherFilterChange}
+                      onAssignChild={handleAssignChild}
+                      onClearHistory={handleClearHistory}
+                      onCreateAnnouncement={handleCreateAnnouncement}
+                      onCreateGroup={handleCreateGroup}
+                      onCreatePortalAccess={handleCreatePortalAccess}
+                      onCreateSchedule={handleCreateSchedule}
+                      onDeleteRecord={handleDeleteRecord}
+                      onLogout={handleLogout}
+                      onRefresh={handleGlobalRefresh}
+                      isRefreshing={isAppRefreshing}
+                      onRecordTeacherAttendance={handleRecordTeacherAttendance}
+                      onRoleChange={storeRole}
+                      onSendCustomNotification={handleSendCustomNotification}
+                      attachedFileUrl={attachedFileUrl}
+                      uploadingFile={uploadingFile}
+                      onNotificationFileChange={handleNotificationFileChange}
+                      onTeacherPhotoUpload={handleTeacherPhotoUpload}
+                      uploadingTeacherPhoto={uploadingTeacherPhoto}
+                      onShowAction={showAction}
+                      teacherUnlockStatus={teacherUnlockStatus}
+                      setTeacherUnlockStatus={setTeacherUnlockStatus}
+                      onUnassignChild={handleUnassignChild}
+                      onUpdateTeacherProfile={handleUpdateTeacherProfile}
+                      portalAccess={portalAccess}
+                      portalRole={portalRole}
+                      reportSettings={reportSettings}
+                      jadwalSettings={jadwalSettings}
+                      onSaveJadwalSettings={async function (updates) {
+                        const isKibar =
+                          portalRole === "kibar-admin" || getSectionScope() === "kibar";
+                        const targetTable = isKibar
+                          ? "kibar_jadwal_settings"
+                          : "jadwal_settings";
+                        const { error } = await supabase
+                          .from(targetTable)
+                          .upsert({ id: 1, ...updates }, { onConflict: "id" })
+                          .select()
+                          .maybeSingle();
+                        if (error) {
+                          showAction(
+                            "error",
+                            "Failed to update Leave settings: " + error.message,
+                          );
+                          return;
+                        }
+                        showAction("success", "Leave settings saved successfully! 🎉");
+                        setJadwalSettings((prev) => {
+                          const list = Array.isArray(prev) ? prev : [];
+                          const existingIdx = list.findIndex((s) => s.id === 1);
+                          if (existingIdx >= 0) {
+                            const updated = [...list];
+                            updated[existingIdx] = {
+                              ...updated[existingIdx],
+                              ...updates,
+                            };
+                            return updated;
+                          }
+                          return [{ id: 1, ...updates }];
+                        });
+                        loadPortalData(portalRole, user, null, { silent: true });
+                      }}
+                      whatsappConfig={whatsappConfig}
+                      emailSettings={emailSettings}
+                      onUpdateEmailConfig={handleUpdateEmailConfig}
+                      onSendIndividualEmail={sendIndividualEmail}
+                      sendingEmail={sendingEmail}
+                      emailProgress={emailProgress}
+                      emailLogs={emailLogs}
+                      onTriggerEmailNotifications={triggerEmailNotifications}
+                      onSetSendingEmail={setSendingEmail}
+                      onSetEmailProgress={setEmailProgress}
+                      onSetEmailLogs={setEmailLogs}
+                      onUpdateWhatsappConfig={handleUpdateWhatsappConfig}
+                      selectedStudentId={selectedStudentId}
+                      setActivePage={setActivePage}
+                      onSearchSelect={handleSearchSelect}
+                      setAdminForms={setAdminForms}
+                      setMenuOpen={setMenuOpen}
+                      setSelectedAnnouncement={setSelectedAnnouncement}
+                      setSelectedStudentId={setSelectedStudentId}
+                      teacherProfiles={teacherProfiles}
+                      user={user}
+                      dismissedNotifs={dismissedNotifs}
+                      dismissedAnnounces={dismissedAnnounces}
+                      onDismissNotif={dismissNotification}
+                      onClearAllNotifs={clearAllNotifications}
+                      onDismissAnnounce={dismissAnnouncement}
+                      onClearAllAnnounces={clearAllAnnouncements}
+                      portalAccessSuccess={portalAccessSuccess}
+                      onClosePortalAccessSuccess={() => setPortalAccessSuccess(null)}
+                      onTeacherUnlock={handleTeacherUnlock}
+                      showPortalPassword={showPortalPassword}
+                      setShowPortalPassword={setShowPortalPassword}
+                      pendingChatLeaveId={pendingChatLeaveId}
+                      onPendingChatLeaveConsumed={() => setPendingChatLeaveId(null)}
+                    />
+                  ) : (
+                    <TeacherPortal
+                      user={user}
+                      actionMessage={actionMessage}
+                      activePage={activePage}
+                      loadPortalData={loadPortalData}
+                      menuOpen={menuOpen}
+                      monthlySalary={monthlySalary}
+                      notifications={notificationsList}
+                      onLogout={handleLogout}
+                      onRefresh={handleGlobalRefresh}
+                      isRefreshing={isAppRefreshing}
+                      onRoleChange={storeRole}
+                      onTeacherFormChange={handleTeacherFormChange}
+                      onTeacherGroupFilterChange={handleTeacherGroupFilterChange}
+                      onTeacherResultSubmit={handleTeacherResultSubmit}
+                      portalAccess={portalAccess}
+                      portalRole={portalRole}
+                      reportSettings={reportSettings}
+                      jadwalSettings={jadwalSettings}
+                      parentViews={parentViews}
+                      setActivePage={setActivePage}
+                      onSearchSelect={handleSearchSelect}
+                      setMenuOpen={setMenuOpen}
+                      setSelectedAnnouncement={setSelectedAnnouncement}
+                      selectedStudentId={selectedStudentId}
+                      setSelectedStudentId={setSelectedStudentId}
+                      teacherData={teacherData}
+                      teacherForms={teacherForms}
+                      setTeacherForms={setTeacherForms}
+                      teacherProfiles={teacherProfiles}
+                      schoolData={schoolData}
+                      selectedNotification={selectedNotification}
+                      setSelectedNotification={setSelectedNotification}
+                      activeStudentId={activeStudentId}
+                      setActiveStudentId={setActiveStudentId}
+                      dismissedNotifs={dismissedNotifs}
+                      dismissedAnnounces={dismissedAnnounces}
+                      dismissedHomeNotifs={dismissedHomeNotifs}
+                      onDismissNotif={dismissNotification}
+                      onDismissHomeNotif={dismissHomeNotification}
+                      onClearAllNotifs={clearAllNotifications}
+                      onDismissAnnounce={dismissAnnouncement}
+                      onClearAllAnnounces={clearAllAnnouncements}
+                      onShowAction={showAction}
+                      teacherUnlockStatus={teacherUnlockStatus}
+                      setTeacherUnlockStatus={setTeacherUnlockStatus}
+                      isDarkMode={isDarkMode}
+                      setIsDarkMode={setIsDarkMode}
+                      appTheme={appTheme}
+                      setAppTheme={setAppTheme}
+                      reduceAnimations={reduceAnimations}
+                      setReduceAnimations={setReduceAnimations}
+                      autoSaveTimerRef={autoSaveTimerRef}
+                      performAutoSaveRef={performAutoSaveRef}
+                      currentStudentIdRef={currentStudentIdRef}
+                      saveStatus={saveStatus}
+                      setSaveStatus={setSaveStatus}
+                      saveErrorDetails={saveErrorDetails}
+                      setSaveErrorDetails={setSaveErrorDetails}
+                      appLocked={appLocked}
+                      appLockEnabled={appLockEnabled}
+                      onAppUnlock={handleAppUnlock}
+                      onAppLockToggle={handleAppLockToggle}
+                      teacherAdminAccessList={teacherAdminAccessList}
+                    />
+                  )
                 }
-                showAction("success", "Leave settings saved successfully! 🎉");
-                setJadwalSettings((prev) => {
-                  const list = Array.isArray(prev) ? prev : [];
-                  const existingIdx = list.findIndex((s) => s.id === 1);
-                  if (existingIdx >= 0) {
-                    const updated = [...list];
-                    updated[existingIdx] = {
-                      ...updated[existingIdx],
-                      ...updates,
-                    };
-                    return updated;
-                  }
-                  return [{ id: 1, ...updates }];
-                });
-                loadPortalData(portalRole, user, null, { silent: true });
-              }}
-              whatsappConfig={whatsappConfig}
-              emailSettings={emailSettings}
-              onUpdateEmailConfig={handleUpdateEmailConfig}
-              onSendIndividualEmail={sendIndividualEmail}
-              sendingEmail={sendingEmail}
-              emailProgress={emailProgress}
-              emailLogs={emailLogs}
-              onTriggerEmailNotifications={triggerEmailNotifications}
-              onSetSendingEmail={setSendingEmail}
-              onSetEmailProgress={setEmailProgress}
-              onSetEmailLogs={setEmailLogs}
-              onUpdateWhatsappConfig={handleUpdateWhatsappConfig}
-              selectedStudentId={selectedStudentId}
-              setActivePage={setActivePage}
-              onSearchSelect={handleSearchSelect}
-              setAdminForms={setAdminForms}
-              setMenuOpen={setMenuOpen}
-              setSelectedAnnouncement={setSelectedAnnouncement}
-              setSelectedStudentId={setSelectedStudentId}
-              teacherProfiles={teacherProfiles}
-              user={user}
-              dismissedNotifs={dismissedNotifs}
-              dismissedAnnounces={dismissedAnnounces}
-              onDismissNotif={dismissNotification}
-              onClearAllNotifs={clearAllNotifications}
-              onDismissAnnounce={dismissAnnouncement}
-              onClearAllAnnounces={clearAllAnnouncements}
-              portalAccessSuccess={portalAccessSuccess}
-              onClosePortalAccessSuccess={() => setPortalAccessSuccess(null)}
-              onTeacherUnlock={handleTeacherUnlock}
-              showPortalPassword={showPortalPassword}
-              setShowPortalPassword={setShowPortalPassword}
-              pendingChatLeaveId={pendingChatLeaveId}
-              onPendingChatLeaveConsumed={() => setPendingChatLeaveId(null)}
-            />
-          ) : (
-            <TeacherPortal
-              user={user}
-              actionMessage={actionMessage}
-              activePage={activePage}
-              loadPortalData={loadPortalData}
-              menuOpen={menuOpen}
-              monthlySalary={monthlySalary}
-              notifications={notificationsList}
-              onLogout={handleLogout}
-              onRefresh={handleGlobalRefresh}
-              isRefreshing={isAppRefreshing}
-              onRoleChange={storeRole}
-              onTeacherFormChange={handleTeacherFormChange}
-              onTeacherGroupFilterChange={handleTeacherGroupFilterChange}
-              onTeacherResultSubmit={handleTeacherResultSubmit}
-              portalAccess={portalAccess}
-              portalRole={portalRole}
-              reportSettings={reportSettings}
-              jadwalSettings={jadwalSettings}
-              parentViews={parentViews}
-              setActivePage={setActivePage}
-              onSearchSelect={handleSearchSelect}
-              setMenuOpen={setMenuOpen}
-              setSelectedAnnouncement={setSelectedAnnouncement}
-              selectedStudentId={selectedStudentId}
-              setSelectedStudentId={setSelectedStudentId}
-              teacherData={teacherData}
-              teacherForms={teacherForms}
-              setTeacherForms={setTeacherForms}
-              teacherProfiles={teacherProfiles}
-              schoolData={schoolData}
-              selectedNotification={selectedNotification}
-              setSelectedNotification={setSelectedNotification}
-              activeStudentId={activeStudentId}
-              setActiveStudentId={setActiveStudentId}
-              dismissedNotifs={dismissedNotifs}
-              dismissedAnnounces={dismissedAnnounces}
-              dismissedHomeNotifs={dismissedHomeNotifs}
-              onDismissNotif={dismissNotification}
-              onDismissHomeNotif={dismissHomeNotification}
-              onClearAllNotifs={clearAllNotifications}
-              onDismissAnnounce={dismissAnnouncement}
-              onClearAllAnnounces={clearAllAnnouncements}
-              onShowAction={showAction}
-              teacherUnlockStatus={teacherUnlockStatus}
-              setTeacherUnlockStatus={setTeacherUnlockStatus}
-              isDarkMode={isDarkMode}
-              setIsDarkMode={setIsDarkMode}
-              appTheme={appTheme}
-              setAppTheme={setAppTheme}
-              reduceAnimations={reduceAnimations}
-              setReduceAnimations={setReduceAnimations}
-              autoSaveTimerRef={autoSaveTimerRef}
-              performAutoSaveRef={performAutoSaveRef}
-              currentStudentIdRef={currentStudentIdRef}
-              saveStatus={saveStatus}
-              setSaveStatus={setSaveStatus}
-              saveErrorDetails={saveErrorDetails}
-              setSaveErrorDetails={setSaveErrorDetails}
-              appLocked={appLocked}
-              appLockEnabled={appLockEnabled}
-              onAppUnlock={handleAppUnlock}
-              onAppLockToggle={handleAppLockToggle}
-              teacherAdminAccessList={teacherAdminAccessList}
-            />
-          )}
+              />
+            );
+          })()}
         </PortalErrorBoundary>
       </div>
       {selfJadwalPopup && (

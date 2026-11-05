@@ -1831,31 +1831,42 @@ export const JadwalTeacherView = ({ students, onShowAction, onBroadcastNotificat
 
     if (onBroadcastNotification) {
       try {
-        const targetStudent = (students || []).find(s =>
+        let targetStudent = (students || []).find(s =>
           String(s.student_id) === String(selectedStudentId) ||
           (s.allIds && s.allIds.includes(String(selectedStudentId)))
         );
-        const parentId = targetStudent?.parent_user_id || targetStudent?.parent_email;
-        if (parentId) {
-          await onBroadcastNotification(
-            "Jadwal Timetable Updated 📅",
-            `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher. Tap to view.`,
-            "parents",
-            parentId,
-            "Jadwal",
-            {
-              redirectPage: "Jadwal",
-              studentId: String(selectedStudentId),
-              student_name: studentName,
-              phone: targetStudent?.mobile || targetStudent?.phone || targetStudent?.parent_phone || "",
-              its: targetStudent?.its || targetStudent?.its_id || targetStudent?.student_id || "",
-              note: `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher.`
+        let parentId = targetStudent?.parent_user_id || targetStudent?.parent_email;
+        if (!parentId) {
+          try {
+            const isKibar = getSectionScope() === 'kibar' || (portalRole && String(portalRole).startsWith('kibar'));
+            const { data: cp } = await supabase
+              .from(isKibar ? 'kibar_child_profiles' : 'child_profiles')
+              .select('parent_user_id, parent_email, student_id, name, full_name, mobile, phone, parent_phone')
+              .eq('student_id', String(selectedStudentId))
+              .maybeSingle();
+            if (cp) {
+              parentId = cp.parent_user_id || cp.parent_email;
+              if (!targetStudent) targetStudent = cp;
             }
-          );
-          onShowAction('success', 'Parents notified successfully');
-        } else {
-          onShowAction('error', 'No parent found for this student');
+          } catch (_) {}
         }
+        const effectiveRecipient = parentId || String(selectedStudentId);
+        await onBroadcastNotification(
+          "Jadwal Timetable Updated 📅",
+          `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher. Tap to view.`,
+          "parents",
+          effectiveRecipient,
+          "Jadwal",
+          {
+            redirectPage: "Jadwal",
+            studentId: String(selectedStudentId),
+            student_name: studentName,
+            phone: targetStudent?.mobile || targetStudent?.phone || targetStudent?.parent_phone || "",
+            its: targetStudent?.its || targetStudent?.its_id || targetStudent?.student_id || String(selectedStudentId),
+            note: `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher.`
+          }
+        );
+        onShowAction('success', 'Parents notified successfully');
       } catch (e) {
         console.warn("Jadwal notification failed:", e);
         onShowAction('error', 'Failed to send notification to parents');

@@ -1,0 +1,725 @@
+/* ==========================================================================
+   ATFAL 3D FLIP STUDENT ID CARD - LUXURY OFFICIAL DESIGN
+   Mirrors the Al Jamea tus Saifiyah Student ID card aesthetic
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Al-Kanz';
+  src: local('Al-Kanz'),
+       local('AL-KANZ'),
+       local('Al-Kanz for Windows'),
+       url('/fonts/al-kanz.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Kanz al Marjaan';
+  src: url('/Kanz%20al%20Marjaan/kanz-al-marjaan-webfont.woff2') format('woff2'),
+       url('/Kanz%20al%20Marjaan/kanz-al-marjaan-webfont.woff') format('woff'),
+       url('/Kanz%20al%20Marjaan/kanz-al-marjaan-webfont.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+.atfal-id-card-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto 12px;
+  box-sizing: border-box;
+}
+
+/* 3D Perspective container */
+.atfal-id-card-perspective {
+  perspective: 1400px;
+  width: 100%;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.atfal-id-card-flipper {
+  position: relative;
+  width: 100%;
+  transition: transform 0.7s cubic-bezier(0.34, 1.3, 0.64, 1);
+  transform-style: preserve-3d;
+}
+
+.atfal-id-card-flipper.flipped {
+  transform: rotateY(180deg);
+}
+
+/* Shared Card Face Styles */
+.atfal-id-card {
+  position: relative;
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 22px;
+  box-shadow: 
+    0 20px 40px -10px rgba(15, 23, 42, 0.18),
+    0 6px 14px -3px rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(212, 175, 55, 0.22);
+  overflow: hidden;
+  box-sizing: border-box;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: box-shadow 0.3s ease;
+}
+
+.atfal-id-card-section:hover .atfal-id-card {
+  box-shadow: 
+    0 24px 48px -10px rgba(15, 23, 42, 0.24),
+    0 8px 18px -3px rgba(0, 0, 0, 0.1),
+    0 0 0 1.5px rgba(212, 175, 55, 0.38);
+}
+
+.atfal-id-card-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+}
+
+/* --------------------------------------------------------------------------
+   NAVY HEADER BAR (FRONT & BACK)
+   -------------------------------------------------------------------------- */
+.atfal-id-header {
+  background: linear-gradient(135deg, #152238 0%, #1e3355 100%);
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid #C5A059;
+  position: relative;
+}
+
+.atfal-id-header::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #F5D485, transparent);
+}
+
+.atfal-id-logo-arabic {
+  font-family: 'Amiri', 'Traditional Arabic', 'Scheherazade New', serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #D4AF37;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  line-height: 1;
+}
+
+.atfal-id-brand-english {
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #F5D485;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.atfal-id-header-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #D4AF37;
+  letter-spacing: 2.8px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* --------------------------------------------------------------------------
+   FRONT SIDE BODY
+   -------------------------------------------------------------------------- */
+.atfal-id-body {
+  padding: 26px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: radial-gradient(circle at 50% 28%, #FFFFFF 0%, #FAF8F5 100%);
+  position: relative;
+  min-height: 440px;
+  box-sizing: border-box;
+}
+
+/* Photo Wrapper & Golden Frame */
+.atfal-id-photo-wrapper {
+  margin-top: 4px;
+  margin-bottom: 14px;
+}
+
+.atfal-id-photo-frame {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  border: 4px solid #C5A059;
+  box-shadow: 
+    0 0 0 4px #FFFFFF,
+    0 10px 26px rgba(0, 0, 0, 0.14);
+  background: #F1E9DF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.atfal-id-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.atfal-id-avatar-placeholder {
+  color: #8B6D31;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Verified Green Badge */
+.atfal-id-verified-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #16A34A;
+  color: #FFFFFF;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Camera upload trigger */
+.atfal-id-photo-trigger {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(25, 41, 66, 0.85);
+  color: #D4AF37;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  opacity: 0.85;
+}
+
+.atfal-id-photo-trigger:hover {
+  transform: scale(1.1);
+  background: #152238;
+  opacity: 1;
+}
+
+/* Arabic Name Calligraphy (Al Kanz font) */
+.atfal-id-arabic-name {
+  color: #991B1B;
+  font-family: 'Al-Kanz', 'Kanz al Marjaan', serif !important;
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-bottom: 8px;
+  letter-spacing: 0.3px;
+  max-width: 90%;
+  word-break: break-word;
+}
+
+/* Monospace Code Pill (TR 29268) */
+.atfal-id-code-pill {
+  background: #EEF2F6;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 4px 18px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #334155;
+  letter-spacing: 4px;
+  margin-bottom: 6px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* City / Town */
+.atfal-id-town {
+  color: #64748B;
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+/* Golden Highlight Divider */
+.atfal-id-gold-divider {
+  width: 82%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(197, 160, 89, 0.3) 25%, #C5A059 50%, rgba(197, 160, 89, 0.3) 75%, transparent 100%);
+  margin-bottom: 16px;
+}
+
+/* Front Metadata Grid */
+.atfal-id-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.atfal-id-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.92rem;
+  color: #1E293B;
+}
+
+.atfal-id-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atfal-meta-icon {
+  color: #1E293B;
+  flex-shrink: 0;
+}
+
+.atfal-id-meta-sep {
+  color: #CBD5E1;
+  font-weight: 300;
+}
+
+.atfal-id-its-icon {
+  font-size: 0.95rem;
+}
+
+/* Gender Row (Emerald Green text in reference) */
+.atfal-meta-gender-row {
+  color: #059669;
+  font-weight: 600;
+}
+
+.atfal-gender-tag .atfal-meta-icon {
+  color: #059669;
+}
+
+/* Hijri DOB & Age Row */
+.atfal-meta-dob-row {
+  color: #475569;
+  font-size: 0.88rem;
+}
+
+.atfal-meta-dob-row .atfal-meta-icon {
+  color: #475569;
+}
+
+/* Folded Slate/Navy Corner with Flip Indicator */
+.atfal-id-corner-accent {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 42px;
+  height: 42px;
+  background: linear-gradient(135deg, transparent 50%, #475569 50%);
+  border-bottom-right-radius: 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.atfal-corner-arrow {
+  color: #F5D485;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* --------------------------------------------------------------------------
+   BACK SIDE BODY (DETAILS TABLE)
+   -------------------------------------------------------------------------- */
+.atfal-id-back-body {
+  padding: 18px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  background: #FFFFFF;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.atfal-id-back-heading {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.atfal-id-back-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.atfal-id-back-its {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #B8860B;
+  letter-spacing: 1.2px;
+}
+
+/* Details Table List */
+.atfal-id-details-table {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid #F1F5F9;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+
+.atfal-table-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #F1F5F9;
+  transition: background 0.15s ease;
+}
+
+.atfal-table-row:last-child {
+  border-bottom: none;
+}
+
+.atfal-table-row:hover {
+  background: #FAF8F5;
+}
+
+.atfal-table-icon-cell {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #F8FAFC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Row Icon Colors */
+.color-blue { color: #2563EB; }
+.color-green { color: #16A34A; }
+.color-amber { color: #D97706; }
+.color-emerald { color: #059669; }
+.color-whatsapp { color: #25D366; }
+.color-gold { color: #B8860B; }
+.color-teal { color: #0D9488; }
+.color-indigo { color: #4F46E5; }
+.color-purple { color: #7C3AED; }
+
+.atfal-table-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.atfal-table-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748B;
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
+
+.atfal-table-val {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #1E293B;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atfal-truncate {
+  max-width: 180px;
+}
+
+/* Clickable WhatsApp link */
+.atfal-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #059669;
+  text-decoration: none;
+  font-weight: 700;
+  transition: color 0.15s ease;
+}
+
+.atfal-link:hover {
+  color: #047857;
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   DEDICATED WHATSAPP HELPLINE CARD
+   -------------------------------------------------------------------------- */
+.atfal-helpline-card {
+  margin-top: 12px;
+  background: linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%);
+  border: 1px solid #86EFAC;
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 2px 6px rgba(34, 197, 94, 0.12);
+  transition: all 0.2s ease;
+}
+
+.atfal-helpline-card:hover {
+  border-color: #4ADE80;
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.18);
+}
+
+.atfal-helpline-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.atfal-helpline-icon-wrap {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #25D366;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 5px rgba(37, 211, 102, 0.35);
+}
+
+.atfal-helpline-icon-svg {
+  stroke-width: 2.2;
+}
+
+.atfal-helpline-text-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.atfal-helpline-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #166534;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.atfal-helpline-phone {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #14532D;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.atfal-helpline-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #25D366;
+  color: #FFFFFF;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(37, 211, 102, 0.35);
+  transition: all 0.2s ease;
+}
+
+.atfal-helpline-cta-btn:hover {
+  background: #1EBE5D;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(37, 211, 102, 0.45);
+}
+
+.atfal-score-val {
+  color: #B8860B;
+  font-weight: 800;
+}
+
+/* --------------------------------------------------------------------------
+   FLOATING ACTION CONTROLS
+   -------------------------------------------------------------------------- */
+.atfal-card-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.atfal-flip-btn,
+.atfal-edit-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.atfal-flip-btn {
+  background: linear-gradient(135deg, #152238 0%, #1E3355 100%);
+  color: #F5D485;
+  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  box-shadow: 0 4px 14px rgba(21, 34, 56, 0.25);
+}
+
+.atfal-flip-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(21, 34, 56, 0.35);
+  background: linear-gradient(135deg, #1A2A44 0%, #26416B 100%);
+}
+
+.atfal-flip-btn:active {
+  transform: translateY(0);
+}
+
+.atfal-edit-profile-btn {
+  background: #FFFFFF;
+  color: #8B6D31;
+  border: 1.5px solid rgba(139, 109, 49, 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.atfal-edit-profile-btn:hover {
+  transform: translateY(-2px);
+  background: #FAF8F5;
+  border-color: #8B6D31;
+  box-shadow: 0 4px 12px rgba(139, 109, 49, 0.15);
+}
+
+.atfal-edit-profile-btn:active {
+  transform: translateY(0);
+}
+
+/* --------------------------------------------------------------------------
+   MOBILE RESPONSIVENESS
+   -------------------------------------------------------------------------- */
+@media (max-width: 480px) {
+  .atfal-id-card-section {
+    max-width: 100%;
+  }
+
+  .atfal-id-card {
+    border-radius: 18px;
+  }
+
+  .atfal-id-header {
+    padding: 13px 16px;
+  }
+
+  .atfal-id-header-title {
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+  }
+
+  .atfal-id-body {
+    padding: 20px 14px 18px;
+    min-height: 410px;
+  }
+
+  .atfal-id-photo-frame {
+    width: 120px;
+    height: 120px;
+  }
+
+  .atfal-id-arabic-name {
+    font-size: 1.35rem;
+  }
+
+  .atfal-id-meta-row {
+    font-size: 0.85rem;
+  }
+
+  .atfal-table-row {
+    padding: 8px 10px;
+  }
+
+  .atfal-table-label {
+    font-size: 0.72rem;
+  }
+
+  .atfal-table-val {
+    font-size: 0.8rem;
+  }
+
+  .atfal-id-brand-english {
+    font-size: 0.76rem;
+    letter-spacing: 0.4px;
+  }
+
+  .atfal-helpline-card {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .atfal-helpline-phone {
+    font-size: 0.8rem;
+  }
+
+  .atfal-helpline-cta-btn {
+    padding: 6px 10px;
+    font-size: 0.72rem;
+  }
+
+  .atfal-card-controls {
+    flex-wrap: wrap;
+  }
+}
+
