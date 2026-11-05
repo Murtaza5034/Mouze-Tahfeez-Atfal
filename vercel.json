@@ -29,7 +29,7 @@
   "crons": [
     {
       "path": "/api/send-fcm?action=process-scheduled",
-      "schedule": "0 * * * *"
+      "schedule": "0 0 * * *"
     }
   ],
   "headers": [
