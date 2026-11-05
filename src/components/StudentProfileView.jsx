@@ -206,23 +206,23 @@ export default function StudentProfileView({
       setWhatsappNumber(studentProfile.whatsapp_number || "");
       setJuz(studentProfile.juz || hifzDetails?.juz || "");
       setSurat(studentProfile.surat || hifzDetails?.surat || "");
+      const directPhoto =
+        resolveStudentPhoto(studentProfile.photo_url) ||
+        resolveStudentPhoto(studentProfile.photoUrl) ||
+        resolveStudentPhoto(studentProfile.avatar_url) ||
+        resolveStudentPhoto(studentProfile.photo) ||
+        resolveStudentPhoto(studentProfile.image) ||
+        "";
       const cached =
         (typeof localStorage !== "undefined" &&
-          (localStorage.getItem(`mauze_student_photo_${studentKey}`) ||
-            localStorage.getItem(`mauze_photo_${studentProfile.student_id}`) ||
-            localStorage.getItem(`mauze_photo_${studentProfile.id}`) ||
-            localStorage.getItem(`mauze_photo_${studentProfile.its}`) ||
-            (studentProfile.student_id ? localStorage.getItem(`mauze_student_photo_${studentProfile.student_id}`) : "") ||
-            localStorage.getItem("activeChildPhoto"))) ||
+          (resolveStudentPhoto(localStorage.getItem(`mauze_student_photo_${studentKey}`)) ||
+            resolveStudentPhoto(localStorage.getItem(`mauze_photo_${studentProfile.student_id}`)) ||
+            resolveStudentPhoto(localStorage.getItem(`mauze_photo_${studentProfile.id}`)) ||
+            resolveStudentPhoto(localStorage.getItem(`mauze_photo_${studentProfile.its}`)) ||
+            (studentProfile.student_id ? resolveStudentPhoto(localStorage.getItem(`mauze_student_photo_${studentProfile.student_id}`)) : "") ||
+            (studentProfile.its ? resolveStudentPhoto(localStorage.getItem(`mauze_student_photo_${studentProfile.its}`)) : ""))) ||
         "";
-      const candidate =
-        studentProfile.photo_url ||
-        studentProfile.photoUrl ||
-        studentProfile.avatar_url ||
-        studentProfile.photo ||
-        cached ||
-        "";
-      const resolved = resolveStudentPhoto(candidate) || cached || "";
+      const resolved = directPhoto || cached || "";
       setActivePhotoUrl(resolved);
     }
   }, [studentProfile, hifzDetails]);

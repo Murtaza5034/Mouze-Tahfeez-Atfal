@@ -5571,26 +5571,42 @@ function buildStudents(
         its: existing.its || profile.its,
         // Photo: keep whichever doc carries a real picture (either side).
         photo_url:
-          existing.photo_url ||
-          profile.photo_url ||
-          existing.photoUrl ||
-          profile.photoUrl ||
-          existing.avatar_url ||
-          profile.avatar_url ||
-          existing.photo ||
-          profile.photo ||
+          cleanPhotoUrl(profile.photo_url) ||
+          cleanPhotoUrl(existing.photo_url) ||
+          cleanPhotoUrl(profile.photoUrl) ||
+          cleanPhotoUrl(existing.photoUrl) ||
+          cleanPhotoUrl(profile.avatar_url) ||
+          cleanPhotoUrl(existing.avatar_url) ||
+          cleanPhotoUrl(profile.photo) ||
+          cleanPhotoUrl(existing.photo) ||
+          cleanPhotoUrl(profile.image) ||
+          cleanPhotoUrl(existing.image) ||
+          null,
+        photoUrl:
+          cleanPhotoUrl(profile.photo_url) ||
+          cleanPhotoUrl(existing.photo_url) ||
+          cleanPhotoUrl(profile.photoUrl) ||
+          cleanPhotoUrl(existing.photoUrl) ||
+          cleanPhotoUrl(profile.avatar_url) ||
+          cleanPhotoUrl(existing.avatar_url) ||
+          cleanPhotoUrl(profile.photo) ||
+          cleanPhotoUrl(existing.photo) ||
           null,
         avatar_url:
-          existing.avatar_url ||
-          profile.avatar_url ||
-          existing.photo_url ||
-          profile.photo_url ||
+          cleanPhotoUrl(profile.avatar_url) ||
+          cleanPhotoUrl(existing.avatar_url) ||
+          cleanPhotoUrl(profile.photo_url) ||
+          cleanPhotoUrl(existing.photo_url) ||
           null,
         photo:
-          existing.photo ||
-          profile.photo ||
-          existing.photo_url ||
-          profile.photo_url ||
+          cleanPhotoUrl(profile.photo) ||
+          cleanPhotoUrl(existing.photo) ||
+          cleanPhotoUrl(profile.photo_url) ||
+          cleanPhotoUrl(existing.photo_url) ||
+          null,
+        image:
+          cleanPhotoUrl(profile.photo_url) ||
+          cleanPhotoUrl(existing.photo_url) ||
           null,
         teacher_id:
           existing.teacher_id ||
@@ -6093,23 +6109,23 @@ function StudentAvatar({ student, size = "regular" }) {
   const sIts = String(student?.its || "").trim();
   const sName = String(student?.name || student?.full_name || student?.student_name || "").trim();
 
+  const directPhoto =
+    cleanPhotoUrl(student?.photo_url) ||
+    cleanPhotoUrl(student?.photoUrl) ||
+    cleanPhotoUrl(student?.avatar_url) ||
+    cleanPhotoUrl(student?.photo) ||
+    cleanPhotoUrl(student?.image) ||
+    "";
+
   const cachedPhoto =
     typeof localStorage !== "undefined"
-      ? (sId ? localStorage.getItem(`mauze_student_photo_${sId}`) || localStorage.getItem(`mauze_photo_${sId}`) || localStorage.getItem(`student_photo_${sId}`) : "") ||
-      (sIts ? localStorage.getItem(`mauze_student_photo_${sIts}`) || localStorage.getItem(`mauze_photo_${sIts}`) : "") ||
-      (sName ? localStorage.getItem(`mauze_photo_${sName.toLowerCase()}`) : "") ||
+      ? (sId ? cleanPhotoUrl(localStorage.getItem(`mauze_student_photo_${sId}`)) || cleanPhotoUrl(localStorage.getItem(`mauze_photo_${sId}`)) || cleanPhotoUrl(localStorage.getItem(`student_photo_${sId}`)) : "") ||
+      (sIts ? cleanPhotoUrl(localStorage.getItem(`mauze_student_photo_${sIts}`)) || cleanPhotoUrl(localStorage.getItem(`mauze_photo_${sIts}`)) : "") ||
+      (sName ? cleanPhotoUrl(localStorage.getItem(`mauze_photo_${sName.toLowerCase()}`)) : "") ||
       ""
       : "";
 
-  const rawPhoto =
-    cachedPhoto ||
-    student?.photoUrl ||
-    student?.photo_url ||
-    student?.avatar_url ||
-    student?.photo ||
-    "";
-
-  const photo = cleanPhotoUrl(rawPhoto);
+  const photo = directPhoto || cachedPhoto || "";
 
   useEffect(() => {
     setImgFailed(false);
@@ -20973,13 +20989,24 @@ function AdminPortal({
         uploadedUrl = publicUrlData?.publicUrl || uploadedUrl;
       }
       if (uploadedUrl) {
-        setEditProfileData((prev) => ({ ...prev, photo_url: uploadedUrl }));
+        const cleanUrl = cleanPhotoUrl(uploadedUrl) || uploadedUrl;
+        setEditProfileData((prev) => ({ ...prev, photo_url: cleanUrl }));
         if (editingStudentProfile) {
-          const sId = String(editingStudentProfile.student_id || "").trim();
-          if (sId) {
-            localStorage.setItem(`mauze_student_photo_${sId}`, uploadedUrl);
-            localStorage.setItem(`mauze_photo_${sId}`, uploadedUrl);
-          }
+          const s = editingStudentProfile;
+          const allKeys = [
+            s.student_id,
+            s.id,
+            s.its,
+            s.name?.toLowerCase(),
+            s.full_name?.toLowerCase(),
+          ].filter(Boolean);
+          allKeys.forEach((k) => {
+            try {
+              localStorage.setItem(`mauze_student_photo_${k}`, cleanUrl);
+              localStorage.setItem(`mauze_photo_${k}`, cleanUrl);
+              localStorage.setItem(`student_photo_${k}`, cleanUrl);
+            } catch (_) {}
+          });
         }
         showAction("success", "Photo uploaded successfully!");
       }
@@ -21006,7 +21033,16 @@ function AdminPortal({
       const numericAge = editProfileData.age && !isNaN(editProfileData.age) ? Number(editProfileData.age) : (editProfileData.age || null);
       const numericSid = !isNaN(s.student_id) ? Number(s.student_id) : s.student_id;
 
+      const finalPhoto =
+        cleanPhotoUrl(editProfileData.photo_url) ||
+        cleanPhotoUrl(s.photo_url) ||
+        cleanPhotoUrl(s.photoUrl) ||
+        cleanPhotoUrl(s.avatar_url) ||
+        cleanPhotoUrl(s.photo) ||
+        null;
+
       const payload = {
+        id: s.id || s.student_id,
         student_id: numericSid,
         name: editProfileData.name.trim(),
         full_name: editProfileData.name.trim(),
@@ -21018,7 +21054,11 @@ function AdminPortal({
         juz: editProfileData.juz ? editProfileData.juz.trim() : null,
         surat: editProfileData.surat ? editProfileData.surat.trim() : null,
         current_hifz: editProfileData.current_hifz ? editProfileData.current_hifz.trim() : (editProfileData.juz ? `Juz ${editProfileData.juz}` : null),
-        photo_url: editProfileData.photo_url || s.photoUrl || s.photo_url || null,
+        photo_url: finalPhoto,
+        photoUrl: finalPhoto,
+        avatar_url: finalPhoto,
+        photo: finalPhoto,
+        image: finalPhoto,
         group_name: editProfileData.group_name ? editProfileData.group_name.trim() : null,
         whatsapp_number: editProfileData.whatsapp_number ? String(editProfileData.whatsapp_number).trim() : null,
         gender: editProfileData.gender || "male",
@@ -21042,6 +21082,62 @@ function AdminPortal({
 
       const { error } = await supabase.from(targetTable).upsert(payload, { onConflict: "student_id" });
       if (error) throw error;
+
+      // Update in-memory students state immediately for 0-latency UI reflection across all tabs
+      setStudents((prev) =>
+        (prev || []).map((stu) => {
+          const isMatch =
+            String(stu.student_id || "") === String(s.student_id || "") ||
+            String(stu.id || "") === String(s.id || "") ||
+            (s.its && String(stu.its || "") === String(s.its || "")) ||
+            (stu.name && s.name && normalizeText(stu.name) === normalizeText(s.name));
+          if (isMatch) {
+            return {
+              ...stu,
+              ...payload,
+              photo_url: finalPhoto,
+              photoUrl: finalPhoto,
+              avatar_url: finalPhoto,
+              photo: finalPhoto,
+              image: finalPhoto,
+            };
+          }
+          return stu;
+        })
+      );
+
+      // Persist across all candidate keys in localStorage
+      if (finalPhoto) {
+        const candidateKeys = [
+          s.student_id,
+          s.id,
+          s.its,
+          numericIts,
+          numericSid,
+          s.name?.toLowerCase(),
+          editProfileData.name?.toLowerCase(),
+        ].filter(Boolean);
+        candidateKeys.forEach((k) => {
+          try {
+            localStorage.setItem(`mauze_student_photo_${k}`, finalPhoto);
+            localStorage.setItem(`mauze_photo_${k}`, finalPhoto);
+            localStorage.setItem(`student_photo_${k}`, finalPhoto);
+          } catch (_) {}
+        });
+
+        // Mirror to atfal_gem_league so league ranking tables and widgets reflect the uploaded image
+        if (!isKibarAdmin) {
+          const idList = [s.student_id, s.id, s.its, numericSid].filter(Boolean).map(String);
+          idList.forEach(async (sid) => {
+            try {
+              await supabase
+                .from("atfal_gem_league")
+                .update({ photo_url: finalPhoto, avatar_url: finalPhoto, photo: finalPhoto })
+                .eq("student_id", sid);
+            } catch (_) {}
+          });
+        }
+      }
 
       showAction("success", `Profile updated for ${editProfileData.name}!`);
       setEditingStudentProfile(null);

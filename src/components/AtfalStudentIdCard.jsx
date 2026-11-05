@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../supabaseClient.js";
+import { cleanPhotoUrl } from "../utils/imageUtils.js";
 import {
   GraduationCap,
   Users,
@@ -30,6 +31,25 @@ export default function AtfalStudentIdCard({
   fileInputRef,
 }) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  const displayPhoto =
+    cleanPhotoUrl(activePhotoUrl) ||
+    cleanPhotoUrl(studentProfile?.photo_url) ||
+    cleanPhotoUrl(studentProfile?.photoUrl) ||
+    cleanPhotoUrl(studentProfile?.avatar_url) ||
+    cleanPhotoUrl(studentProfile?.photo) ||
+    cleanPhotoUrl(studentProfile?.image) ||
+    (typeof localStorage !== "undefined" && (studentProfile?.student_id || studentProfile?.id || studentProfile?.its)
+      ? cleanPhotoUrl(
+          localStorage.getItem(`mauze_student_photo_${studentProfile.student_id || studentProfile.id || studentProfile.its}`) ||
+          localStorage.getItem(`mauze_photo_${studentProfile.student_id || studentProfile.id || studentProfile.its}`)
+        )
+      : "");
+
+  useEffect(() => {
+    setImgError(false);
+  }, [displayPhoto]);
 
   // Core identifiers
   const displayName =
@@ -235,11 +255,12 @@ export default function AtfalStudentIdCard({
               {/* Circular Portrait Photo */}
               <div className="atfal-id-photo-wrapper">
                 <div className="atfal-id-photo-frame">
-                  {activePhotoUrl ? (
+                  {displayPhoto && !imgError ? (
                     <img
-                      src={activePhotoUrl}
+                      src={displayPhoto}
                       alt={displayName}
                       className="atfal-id-avatar-img"
+                      onError={() => setImgError(true)}
                     />
                   ) : (
                     <div className="atfal-id-avatar-placeholder">
