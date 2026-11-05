@@ -11188,11 +11188,21 @@ h4.attendance-rating-text,
 .progress-overview .note-val,
 .progress-overview .score-details-box .score-row span.arabic-label,
 .progress-overview [class*="kanz"],
-.progress-overview .target-box h5,
+.progress-overview .target-box h5.arabic-kanz,
 .progress-overview .attendance-card-modern h4.attendance-rating-text,
 .progress-overview .jadeed-pages-card h4.attendance-rating-text {
   font-family: 'Al-Kanz', 'Kanz al Marjaan', serif !important;
 }
+.progress-overview .target-box h5.child-hood-font,
+.progress-overview .target-box h5.target-english-title {
+  font-family: 'Child Hood', cursive !important;
+  font-size: 0.8rem !important;
+  font-weight: 800 !important;
+  color: var(--primary-gold) !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+}
+
 
 /* ── App Update Popup – Countdown & Force Overrides ── */
 .app-update-popup-overlay.force {

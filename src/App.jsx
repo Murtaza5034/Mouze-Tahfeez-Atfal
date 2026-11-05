@@ -6956,18 +6956,36 @@ function TahfeezReportCard({
             </div>
           </div>
           <div className="target-box">
-            <h5
-              className="arabic-kanz"
-              dir="rtl"
-              style={{
-                fontSize: "1.4rem",
-                color: "var(--deep-brown)",
-                letterSpacing: "normal",
-                fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
-              }}
-            >
-              {footerLabel(hNext)}
-            </h5>
+            {/[a-zA-Z]/.test(footerLabel(hNext)) ? (
+              <h5
+                className="score-title child-hood-font target-english-title"
+                dir="rtl"
+                style={{
+                  fontFamily: "'Child Hood', cursive",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  color: "var(--primary-gold)",
+                  letterSpacing: "0.1em",
+                  textTransform: "uppercase",
+                  margin: "0 0 14px 0",
+                }}
+              >
+                {footerLabel(hNext)}
+              </h5>
+            ) : (
+              <h5
+                className="arabic-kanz"
+                dir="rtl"
+                style={{
+                  fontSize: "1.4rem",
+                  color: "var(--deep-brown)",
+                  letterSpacing: "normal",
+                  fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                }}
+              >
+                {footerLabel(hNext)}
+              </h5>
+            )}
             <p dir="rtl">
               <span
                 className="arabic-kanz"
@@ -7006,18 +7024,36 @@ function TahfeezReportCard({
             </p>
           </div>
           <div className="target-box highlight">
-            <h5
-              className="arabic-kanz"
-              dir="rtl"
-              style={{
-                fontSize: "1.4rem",
-                color: "var(--deep-brown)",
-                letterSpacing: "normal",
-                fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
-              }}
-            >
-              {footerLabel(hIstifadah)}
-            </h5>
+            {/[a-zA-Z]/.test(footerLabel(hIstifadah)) ? (
+              <h5
+                className="score-title child-hood-font target-english-title"
+                dir="rtl"
+                style={{
+                  fontFamily: "'Child Hood', cursive",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  color: "var(--primary-gold)",
+                  letterSpacing: "0.1em",
+                  textTransform: "uppercase",
+                  margin: "0 0 14px 0",
+                }}
+              >
+                {footerLabel(hIstifadah)}
+              </h5>
+            ) : (
+              <h5
+                className="arabic-kanz"
+                dir="rtl"
+                style={{
+                  fontSize: "1.4rem",
+                  color: "var(--deep-brown)",
+                  letterSpacing: "normal",
+                  fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                }}
+              >
+                {footerLabel(hIstifadah)}
+              </h5>
+            )}
             <p dir="rtl">
               <span
                 className="arabic-kanz"
