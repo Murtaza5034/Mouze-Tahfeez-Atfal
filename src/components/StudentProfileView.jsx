@@ -381,6 +381,11 @@ export default function StudentProfileView({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (isAtfal) {
+      if (showAction) showAction("error", "Student profile photo can only be uploaded by the administration.");
+      return;
+    }
+
     if (!file.type.startsWith("image/")) {
       if (showAction) showAction("error", "Please select a valid image file (JPG, PNG, WebP).");
       return;
@@ -674,7 +679,7 @@ export default function StudentProfileView({
             activePhotoUrl={activePhotoUrl}
             pendingPhoto={pendingPhoto}
             onOpenEdit={() => setIsEditOpen(true)}
-            fileInputRef={fileInputRef}
+            fileInputRef={isAtfal ? null : fileInputRef}
           />
 
           {/* Pending Photo Auto-Review Banner */}
@@ -968,163 +973,226 @@ export default function StudentProfileView({
             {/* Form Body */}
             <form onSubmit={handleSaveProfile} className="sp-modal-body">
               {/* Photo Upload & Guidelines */}
-              <div className="sp-photo-section">
-                <div className="sp-photo-header">
-                  <Camera size={18} color="#b8860b" />
-                  <span>Student Passport Photo Upload</span>
-                </div>
-
-                {/* Visual Guidelines */}
-                <div className="sp-photo-instructions">
-                  <div style={{ fontWeight: 700, color: "#38271A" }}>
-                    📐 <strong>Passport Size Specifications</strong>:
-                  </div>
-                  <div>
-                    Upload a standard passport size portrait photo (clear frontal face, good lighting).
+              {isAtfal ? (
+                <div className="sp-photo-section">
+                  <div className="sp-photo-header">
+                    <Camera size={18} color="#b8860b" />
+                    <span>Student Profile Photo</span>
                   </div>
 
-                  <div className="sp-swatches-title" style={{ marginTop: 6 }}>
-                    🎨 <strong>Allowed Background Colors (3 Choices)</strong>:
-                  </div>
-                  <div className="sp-color-swatches-row">
-                    <div className="sp-swatch-card">
-                      <span className="sp-swatch-circle grey" />
-                      <span className="sp-swatch-label">Grey (#94A3B8)</span>
+                  <div className="sp-photo-action-row" style={{ alignItems: "center" }}>
+                    <div className="sp-photo-preview-wrap">
+                      {activePhotoUrl ? (
+                        <img
+                          src={activePhotoUrl}
+                          alt="Profile"
+                          className="sp-photo-preview-img"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.style.display = "none";
+                            const fb = e.currentTarget.parentElement?.querySelector(".sp-photo-preview-placeholder");
+                            if (fb) fb.style.display = "flex";
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        className="sp-photo-preview-placeholder"
+                        style={{ display: activePhotoUrl ? "none" : "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        <User size={36} color="#8c735d" />
+                      </div>
                     </div>
-                    <div className="sp-swatch-card">
-                      <span className="sp-swatch-circle white" />
-                      <span className="sp-swatch-label">White (#FFFFFF)</span>
-                    </div>
-                    <div className="sp-swatch-card">
-                      <span className="sp-swatch-circle cream" />
-                      <span className="sp-swatch-label">Cream (#F5EBE0)</span>
-                    </div>
-                  </div>
-                </div>
 
-                {/* Upload action */}
-                <div className="sp-photo-action-row">
-                  <div className="sp-photo-preview-wrap">
-                    {pendingPhoto?.url ? (
-                      <img src={pendingPhoto.url} alt="Preview" className="sp-photo-preview-img" />
-                    ) : activePhotoUrl ? (
-                      <img
-                        src={activePhotoUrl}
-                        alt="Preview"
-                        className="sp-photo-preview-img"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.style.display = "none";
-                          const fb = e.currentTarget.parentElement?.querySelector(".sp-photo-preview-placeholder");
-                          if (fb) fb.style.display = "flex";
-                        }}
-                      />
-                    ) : null}
-                    <div
-                      className="sp-photo-preview-placeholder"
-                      style={{ display: activePhotoUrl ? "none" : "flex", alignItems: "center", justifyContent: "center" }}
-                    >
-                      <User size={36} color="#8c735d" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={handlePhotoSelect}
-                    />
-                    <button
-                      type="button"
-                      className={`sp-upload-btn-custom ${uploadingPhoto ? "is-locked" : ""}`}
-                      onClick={() => {
-                        if (!uploadingPhoto) {
-                          fileInputRef.current?.click();
-                        }
-                      }}
-                      disabled={uploadingPhoto}
-                      title="Choose a clear passport portrait photo"
-                    >
-                      {uploadingPhoto ? (
-                        <>
-                          <Camera size={16} />
-                          <span>Verifying & Updating Instantly...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Camera size={16} />
-                          <span>Choose Passport Photo</span>
-                        </>
-                      )}
-                    </button>
-                    <p style={{ margin: "6px 0 0", fontSize: "0.75rem", color: "var(--soft-brown, #6d4c41)" }}>
-                      * When photo matches size, clarity, and background guidelines 100%, it auto-updates instantly within 1 minute.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Rejection / Validation Error Card with EXACT Action Instructions */}
-                {photoErrorDetails && (
-                  <div className="sp-photo-error-card card-appear">
-                    <div className="sp-pec-header">
-                      <AlertCircle size={18} color="#b91c1c" />
-                      <h4>{photoErrorDetails.title}</h4>
-                    </div>
-                    <p className="sp-pec-intro">
-                      Your photo could not be auto-updated because the following required specifications were not met:
-                    </p>
-                    <div className="sp-pec-issues-list">
-                      {(photoErrorDetails.issues || []).map((iss, i) => (
-                        <div key={i} className="sp-pec-issue-item">
-                          <div className="sp-pec-issue-header">
-                            <XCircle size={15} color="#b91c1c" style={{ flexShrink: 0 }} />
-                            <strong>{iss.label}:</strong> <span>{iss.detail}</span>
-                          </div>
-                          <div className="sp-pec-issue-fix">
-                            👉 <strong>How to fix:</strong> {iss.action}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="sp-pec-actions">
-                      <button
-                        type="button"
-                        className="sp-pec-retry-btn"
-                        onClick={() => {
-                          setPhotoErrorDetails(null);
-                          fileInputRef.current?.click();
+                    <div style={{ flex: 1 }}>
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          background: "#fff9ea",
+                          border: "1px solid #e8c872",
+                          borderRadius: "8px",
+                          padding: "8px 12px",
+                          color: "#8a6d1d",
+                          fontSize: "0.82rem",
+                          fontWeight: 700,
                         }}
                       >
-                        <Upload size={14} /> Upload Another Photo
-                      </button>
+                        <Lock size={14} color="#8a6d1d" />
+                        <span>Photo Upload Locked (Admin Only)</span>
+                      </div>
+                      <p
+                        style={{
+                          margin: "6px 0 0",
+                          fontSize: "0.78rem",
+                          color: "var(--soft-brown, #6d4c41)",
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        Student profile photos are officially managed and can only be uploaded and updated by the Tahfeez Administration.
+                      </p>
                     </div>
                   </div>
-                )}
+                </div>
+              ) : (
+                <div className="sp-photo-section">
+                  <div className="sp-photo-header">
+                    <Camera size={18} color="#b8860b" />
+                    <span>Student Passport Photo Upload</span>
+                  </div>
 
-                {/* Successful Inspection Review Card */}
-                {!photoErrorDetails && photoReviewResult && photoReviewResult.passSize && photoReviewResult.passBg && photoReviewResult.passClarity && (
-                  <div className="sp-review-result-card card-appear">
-                    <div className="sp-review-item pass">
-                      <CheckCircle2 size={16} />
-                      <span>Passport Dimensions & Ratio: 100% Verified Portrait ({photoReviewResult.aspectRatio || "3:4"})</span>
+                  {/* Visual Guidelines */}
+                  <div className="sp-photo-instructions">
+                    <div style={{ fontWeight: 700, color: "#38271A" }}>
+                      📐 <strong>Passport Size Specifications</strong>:
                     </div>
-                    <div className="sp-review-item pass">
-                      <CheckCircle2 size={16} />
-                      <span>Clarity & Lighting: Clear & Focused ({photoReviewResult.width}×{photoReviewResult.height}px)</span>
+                    <div>
+                      Upload a standard passport size portrait photo (clear frontal face, good lighting).
                     </div>
-                    <div className="sp-review-item pass">
-                      <CheckCircle2 size={16} />
-                      <span>Background Color: {photoReviewResult.detectedBg} (Approved 100%)</span>
+
+                    <div className="sp-swatches-title" style={{ marginTop: 6 }}>
+                      🎨 <strong>Allowed Background Colors (3 Choices)</strong>:
                     </div>
-                    <div style={{ marginTop: 6, fontWeight: 700, color: "#2e7d32", display: "flex", alignItems: "center", gap: 6, fontSize: "0.875rem" }}>
-                      <Sparkles size={16} color="#2e7d32" />
-                      <span>100% Match Verified — Profile Photo Updated Successfully!</span>
+                    <div className="sp-color-swatches-row">
+                      <div className="sp-swatch-card">
+                        <span className="sp-swatch-circle grey" />
+                        <span className="sp-swatch-label">Grey (#94A3B8)</span>
+                      </div>
+                      <div className="sp-swatch-card">
+                        <span className="sp-swatch-circle white" />
+                        <span className="sp-swatch-label">White (#FFFFFF)</span>
+                      </div>
+                      <div className="sp-swatch-card">
+                        <span className="sp-swatch-circle cream" />
+                        <span className="sp-swatch-label">Cream (#F5EBE0)</span>
+                      </div>
                     </div>
                   </div>
-                )}
-              </div>
+
+                  {/* Upload action */}
+                  <div className="sp-photo-action-row">
+                    <div className="sp-photo-preview-wrap">
+                      {pendingPhoto?.url ? (
+                        <img src={pendingPhoto.url} alt="Preview" className="sp-photo-preview-img" />
+                      ) : activePhotoUrl ? (
+                        <img
+                          src={activePhotoUrl}
+                          alt="Preview"
+                          className="sp-photo-preview-img"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.style.display = "none";
+                            const fb = e.currentTarget.parentElement?.querySelector(".sp-photo-preview-placeholder");
+                            if (fb) fb.style.display = "flex";
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        className="sp-photo-preview-placeholder"
+                        style={{ display: activePhotoUrl ? "none" : "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        <User size={36} color="#8c735d" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={handlePhotoSelect}
+                      />
+                      <button
+                        type="button"
+                        className={`sp-upload-btn-custom ${uploadingPhoto ? "is-locked" : ""}`}
+                        onClick={() => {
+                          if (!uploadingPhoto) {
+                            fileInputRef.current?.click();
+                          }
+                        }}
+                        disabled={uploadingPhoto}
+                        title="Choose a clear passport portrait photo"
+                      >
+                        {uploadingPhoto ? (
+                          <>
+                            <Camera size={16} />
+                            <span>Verifying & Updating Instantly...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Camera size={16} />
+                            <span>Choose Passport Photo</span>
+                          </>
+                        )}
+                      </button>
+                      <p style={{ margin: "6px 0 0", fontSize: "0.75rem", color: "var(--soft-brown, #6d4c41)" }}>
+                        * When photo matches size, clarity, and background guidelines 100%, it auto-updates instantly within 1 minute.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Rejection / Validation Error Card with EXACT Action Instructions */}
+                  {photoErrorDetails && (
+                    <div className="sp-photo-error-card card-appear">
+                      <div className="sp-pec-header">
+                        <AlertCircle size={18} color="#b91c1c" />
+                        <h4>{photoErrorDetails.title}</h4>
+                      </div>
+                      <p className="sp-pec-intro">
+                        Your photo could not be auto-updated because the following required specifications were not met:
+                      </p>
+                      <div className="sp-pec-issues-list">
+                        {(photoErrorDetails.issues || []).map((iss, i) => (
+                          <div key={i} className="sp-pec-issue-item">
+                            <div className="sp-pec-issue-header">
+                              <XCircle size={15} color="#b91c1c" style={{ flexShrink: 0 }} />
+                              <strong>{iss.label}:</strong> <span>{iss.detail}</span>
+                            </div>
+                            <div className="sp-pec-issue-fix">
+                              👉 <strong>How to fix:</strong> {iss.action}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="sp-pec-actions">
+                        <button
+                          type="button"
+                          className="sp-pec-retry-btn"
+                          onClick={() => {
+                            setPhotoErrorDetails(null);
+                            fileInputRef.current?.click();
+                          }}
+                        >
+                          <Upload size={14} /> Upload Another Photo
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Successful Inspection Review Card */}
+                  {!photoErrorDetails && photoReviewResult && photoReviewResult.passSize && photoReviewResult.passBg && photoReviewResult.passClarity && (
+                    <div className="sp-review-result-card card-appear">
+                      <div className="sp-review-item pass">
+                        <CheckCircle2 size={16} />
+                        <span>Passport Dimensions & Ratio: 100% Verified Portrait ({photoReviewResult.aspectRatio || "3:4"})</span>
+                      </div>
+                      <div className="sp-review-item pass">
+                        <CheckCircle2 size={16} />
+                        <span>Clarity & Lighting: Clear & Focused ({photoReviewResult.width}×{photoReviewResult.height}px)</span>
+                      </div>
+                      <div className="sp-review-item pass">
+                        <CheckCircle2 size={16} />
+                        <span>Background Color: {photoReviewResult.detectedBg} (Approved 100%)</span>
+                      </div>
+                      <div style={{ marginTop: 6, fontWeight: 700, color: "#2e7d32", display: "flex", alignItems: "center", gap: 6, fontSize: "0.875rem" }}>
+                        <Sparkles size={16} color="#2e7d32" />
+                        <span>100% Match Verified — Profile Photo Updated Successfully!</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Editable & Locked Form Fields */}
               <div className="sp-form-grid">
