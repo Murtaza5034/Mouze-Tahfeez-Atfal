@@ -278,7 +278,7 @@ const REPORT_SETTING_DEFAULTS = {
   main_heading: "Rawdat Tahfeez al Atfal",
   sub_heading: "TAHFEEZ REPORT 1447H",
   weekly_score_heading: "Total Weekly Score",
-  jumla_heading: "Jumla",
+  jumla_heading: "جملة",
   murajazah_heading: "Murajah",
   juz_hali_heading: "Juz Hali",
   takhteet_heading: "Takhteet",
@@ -6290,6 +6290,7 @@ function DatePicker({ value, onChange, disabled = false }) {
    so Arabic script is the only way to get true Al-Kanz rendering.
    Unknown/custom headings fall back to the raw text untouched. ── */
 const KANZ_REPORT_HEADINGS = {
+  jumla: "جملة",
   murajah: "مراجعة",
   murajazah: "مراجعة",
   juzhali: "جزء حالي",
@@ -6768,10 +6769,11 @@ function TahfeezReportCard({
               {report.weekly_score_heading}
             </span>
             <span
-              className="jumla-label arabic-kanz"
+              className="jumla-label arabic-kanz kanz-font"
               style={{ fontFamily: "'Al-Kanz','Kanz al Marjaan',serif" }}
+              dir="rtl"
             >
-              {report.jumla_heading}
+              {toKanzReportHeading(report.jumla_heading || "جملة")}
             </span>
             <div className="score-circle">
               <span className="kanz-font">
