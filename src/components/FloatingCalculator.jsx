@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import {
   Calculator,
   X,
@@ -8,9 +9,7 @@ import {
   RotateCcw,
   Delete,
   GripHorizontal,
-  Maximize2,
   Sparkles,
-  Eye,
   EyeOff
 } from "lucide-react";
 import "./FloatingCalculator.css";
@@ -130,7 +129,7 @@ function safeEvaluate(expr) {
   return Math.round((stack[0] + Number.EPSILON) * 1e6) / 1e6;
 }
 
-export default function FloatingCalculator({ externalVisible, onToggleExternal }) {
+export default function FloatingCalculator() {
   // Window and visibility states
   const [isOpen, setIsOpen] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
@@ -141,15 +140,15 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
   const [formula, setFormula] = useState("");
   const [isResultState, setIsResultState] = useState(false);
 
-  // Draggable position states
+  // Initial Positions
   const [iconPos, setIconPos] = useState(() => {
     try {
       const saved = localStorage.getItem("mauze_calc_icon_pos");
       if (saved) return JSON.parse(saved);
     } catch (_) {}
     return {
-      x: typeof window !== "undefined" ? Math.max(20, window.innerWidth - 82) : 260,
-      y: typeof window !== "undefined" ? Math.max(60, window.innerHeight - 170) : 480
+      x: typeof window !== "undefined" ? Math.max(16, window.innerWidth - 76) : 280,
+      y: typeof window !== "undefined" ? Math.max(80, window.innerHeight - 180) : 460
     };
   });
 
@@ -159,24 +158,60 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
       if (saved) return JSON.parse(saved);
     } catch (_) {}
     return {
-      x: typeof window !== "undefined" ? Math.max(16, (window.innerWidth - 330) / 2) : 30,
-      y: typeof window !== "undefined" ? Math.max(40, (window.innerHeight - 490) / 2) : 80
+      x: typeof window !== "undefined" ? Math.max(12, Math.round((window.innerWidth - 320) / 2)) : 24,
+      y: typeof window !== "undefined" ? Math.max(30, Math.round((window.innerHeight - 500) / 2)) : 60
     };
   });
 
-  // Dragging refs
-  const iconRef = useRef(null);
-  const modalRef = useRef(null);
-  const isDraggingIcon = useRef(false);
-  const isDraggingModal = useRef(false);
-  const dragStart = useRef({ mouseX: 0, mouseY: 0, posX: 0, posY: 0, hasMoved: false });
+  // Dragging tracking refs
+  const iconDragState = useRef({
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    hasMoved: false,
+    startTime: 0
+  });
 
-  // Keep positions bounded inside screen on resize
+  const modalDragState = useRef({
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    hasMoved: false
+  });
+
+  // Clamp modal when opened to ensure it is 100% visible
+  const clampModalToScreen = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const isMobile = window.innerWidth <= 480;
+    const modalWidth = Math.min(320, window.innerWidth - 20);
+    const modalHeight = 500;
+
+    setModalPos((prev) => {
+      if (isMobile) {
+        return {
+          x: Math.max(10, Math.round((window.innerWidth - modalWidth) / 2)),
+          y: Math.max(20, Math.min(window.innerHeight - modalHeight - 10, Math.round((window.innerHeight - modalHeight) / 2)))
+        };
+      }
+      const maxX = Math.max(10, window.innerWidth - modalWidth - 16);
+      const maxY = Math.max(10, window.innerHeight - modalHeight - 16);
+      return {
+        x: Math.max(10, Math.min(maxX, prev.x)),
+        y: Math.max(10, Math.min(maxY, prev.y))
+      };
+    });
+  }, []);
+
+  // Keep positions bounded inside screen on window resize
   useEffect(() => {
     const handleResize = () => {
       setIconPos((prev) => ({
-        x: Math.max(10, Math.min(window.innerWidth - 75, prev.x)),
-        y: Math.max(10, Math.min(window.innerHeight - 75, prev.y))
+        x: Math.max(10, Math.min(window.innerWidth - 72, prev.x)),
+        y: Math.max(10, Math.min(window.innerHeight - 72, prev.y))
       }));
       setModalPos((prev) => ({
         x: Math.max(10, Math.min(window.innerWidth - 330, prev.x)),
@@ -192,7 +227,11 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
     if (!isOpen) return;
 
     const handleKeyDown = (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) {
+      if (
+        e.target.tagName === "INPUT" ||
+        e.target.tagName === "TEXTAREA" ||
+        e.target.isContentEditable
+      ) {
         return; // Don't intercept when user is typing in form inputs
       }
 
@@ -233,7 +272,7 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, display, formula, isResultState]);
 
-  // Haptic feedback for touch devices
+  // Haptic feedback
   const triggerHaptic = () => {
     try {
       if (typeof navigator !== "undefined" && navigator.vibrate) {
@@ -242,109 +281,156 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
     } catch (_) {}
   };
 
-  // ----------------- DRAG LOGIC FOR FLOATING ICON -----------------
+  // ----------------- BULLETPROOF POINTER EVENTS FOR FLOATING ICON -----------------
   const handleIconPointerDown = (e) => {
-    if (e.button && e.button !== 0) return;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    // Only primary button
+    if (e.button !== undefined && e.button !== 0) return;
 
-    isDraggingIcon.current = true;
-    dragStart.current = {
-      mouseX: clientX,
-      mouseY: clientY,
-      posX: iconPos.x,
-      posY: iconPos.y,
-      hasMoved: false
+    iconDragState.current = {
+      isDragging: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: iconPos.x,
+      originY: iconPos.y,
+      hasMoved: false,
+      startTime: Date.now()
     };
 
-    const handlePointerMove = (moveEvent) => {
-      if (!isDraggingIcon.current) return;
-      const currentX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
-      const currentY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY;
-      const dx = currentX - dragStart.current.mouseX;
-      const dy = currentY - dragStart.current.mouseY;
+    const handleWindowPointerMove = (moveEvent) => {
+      if (!iconDragState.current.isDragging) return;
+      const dx = moveEvent.clientX - iconDragState.current.startX;
+      const dy = moveEvent.clientY - iconDragState.current.startY;
 
-      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-        dragStart.current.hasMoved = true;
+      // Threshold to distinguish tap/click from drag move
+      if (
+        !iconDragState.current.hasMoved &&
+        (Math.abs(dx) > 6 || Math.abs(dy) > 6)
+      ) {
+        iconDragState.current.hasMoved = true;
       }
 
-      const newX = Math.max(8, Math.min(window.innerWidth - 68, dragStart.current.posX + dx));
-      const newY = Math.max(8, Math.min(window.innerHeight - 68, dragStart.current.posY + dy));
+      if (iconDragState.current.hasMoved) {
+        const maxX = Math.max(10, window.innerWidth - 68);
+        const maxY = Math.max(10, window.innerHeight - 68);
+        const newX = Math.max(
+          10,
+          Math.min(maxX, iconDragState.current.originX + dx)
+        );
+        const newY = Math.max(
+          10,
+          Math.min(maxY, iconDragState.current.originY + dy)
+        );
 
-      setIconPos({ x: newX, y: newY });
+        setIconPos({ x: newX, y: newY });
+      }
     };
 
-    const handlePointerUp = () => {
-      isDraggingIcon.current = false;
-      window.removeEventListener("mousemove", handlePointerMove);
-      window.removeEventListener("mouseup", handlePointerUp);
-      window.removeEventListener("touchmove", handlePointerMove);
-      window.removeEventListener("touchend", handlePointerUp);
+    const handleWindowPointerUp = () => {
+      if (!iconDragState.current.isDragging) return;
+      iconDragState.current.isDragging = false;
 
-      try {
-        localStorage.setItem("mauze_calc_icon_pos", JSON.stringify(iconPos));
-      } catch (_) {}
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerup", handleWindowPointerUp);
+      window.removeEventListener("pointercancel", handleWindowPointerUp);
 
-      // If it wasn't a drag move, treat as a toggle click
-      if (!dragStart.current.hasMoved) {
+      const elapsed = Date.now() - iconDragState.current.startTime;
+
+      // Pure tap / click (did not drag)
+      if (!iconDragState.current.hasMoved && elapsed < 600) {
         triggerHaptic();
-        setIsOpen((prev) => !prev);
+        setIsOpen((prev) => {
+          const nextState = !prev;
+          if (nextState) {
+            clampModalToScreen();
+          }
+          return nextState;
+        });
+      } else if (iconDragState.current.hasMoved) {
+        // Save dragged icon position
+        try {
+          localStorage.setItem(
+            "mauze_calc_icon_pos",
+            JSON.stringify(iconPos)
+          );
+        } catch (_) {}
       }
     };
 
-    window.addEventListener("mousemove", handlePointerMove);
-    window.addEventListener("mouseup", handlePointerUp);
-    window.addEventListener("touchmove", handlePointerMove, { passive: false });
-    window.addEventListener("touchend", handlePointerUp);
+    window.addEventListener("pointermove", handleWindowPointerMove, {
+      passive: false
+    });
+    window.addEventListener("pointerup", handleWindowPointerUp);
+    window.addEventListener("pointercancel", handleWindowPointerUp);
   };
 
-  // ----------------- DRAG LOGIC FOR MODAL WINDOW -----------------
+  // ----------------- BULLETPROOF POINTER EVENTS FOR MODAL DRAGGING -----------------
   const handleModalHeaderPointerDown = (e) => {
-    if (e.button && e.button !== 0) return;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    // Only primary button
+    if (e.button !== undefined && e.button !== 0) return;
 
-    isDraggingModal.current = true;
-    dragStart.current = {
-      mouseX: clientX,
-      mouseY: clientY,
-      posX: modalPos.x,
-      posY: modalPos.y,
+    modalDragState.current = {
+      isDragging: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: modalPos.x,
+      originY: modalPos.y,
       hasMoved: false
     };
 
-    const handleModalPointerMove = (moveEvent) => {
-      if (!isDraggingModal.current) return;
-      const currentX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
-      const currentY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY;
-      const dx = currentX - dragStart.current.mouseX;
-      const dy = currentY - dragStart.current.mouseY;
+    const handleWindowModalMove = (moveEvent) => {
+      if (!modalDragState.current.isDragging) return;
+      const dx = moveEvent.clientX - modalDragState.current.startX;
+      const dy = moveEvent.clientY - modalDragState.current.startY;
 
-      const newX = Math.max(8, Math.min(window.innerWidth - 330, dragStart.current.posX + dx));
-      const newY = Math.max(8, Math.min(window.innerHeight - 510, dragStart.current.posY + dy));
+      if (
+        !modalDragState.current.hasMoved &&
+        (Math.abs(dx) > 4 || Math.abs(dy) > 4)
+      ) {
+        modalDragState.current.hasMoved = true;
+      }
 
-      setModalPos({ x: newX, y: newY });
+      if (modalDragState.current.hasMoved) {
+        const maxX = Math.max(10, window.innerWidth - 330);
+        const maxY = Math.max(10, window.innerHeight - 510);
+        const newX = Math.max(
+          10,
+          Math.min(maxX, modalDragState.current.originX + dx)
+        );
+        const newY = Math.max(
+          10,
+          Math.min(maxY, modalDragState.current.originY + dy)
+        );
+
+        setModalPos({ x: newX, y: newY });
+      }
     };
 
-    const handleModalPointerUp = () => {
-      isDraggingModal.current = false;
-      window.removeEventListener("mousemove", handleModalPointerMove);
-      window.removeEventListener("mouseup", handleModalPointerUp);
-      window.removeEventListener("touchmove", handleModalPointerMove);
-      window.removeEventListener("touchend", handleModalPointerUp);
+    const handleWindowModalUp = () => {
+      if (!modalDragState.current.isDragging) return;
+      modalDragState.current.isDragging = false;
 
-      try {
-        localStorage.setItem("mauze_calc_modal_pos", JSON.stringify(modalPos));
-      } catch (_) {}
+      window.removeEventListener("pointermove", handleWindowModalMove);
+      window.removeEventListener("pointerup", handleWindowModalUp);
+      window.removeEventListener("pointercancel", handleWindowModalUp);
+
+      if (modalDragState.current.hasMoved) {
+        try {
+          localStorage.setItem(
+            "mauze_calc_modal_pos",
+            JSON.stringify(modalPos)
+          );
+        } catch (_) {}
+      }
     };
 
-    window.addEventListener("mousemove", handleModalPointerMove);
-    window.addEventListener("mouseup", handleModalPointerUp);
-    window.addEventListener("touchmove", handleModalPointerMove, { passive: false });
-    window.addEventListener("touchend", handleModalPointerUp);
+    window.addEventListener("pointermove", handleWindowModalMove, {
+      passive: false
+    });
+    window.addEventListener("pointerup", handleWindowModalUp);
+    window.addEventListener("pointercancel", handleWindowModalUp);
   };
 
-  // ----------------- CALCULATOR KEY HANDLERS -----------------
+  // ----------------- CALCULATOR ENGINE -----------------
   const handleDigit = (digit) => {
     triggerHaptic();
     if (isResultState) {
@@ -380,7 +466,6 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
     if (display === "Error" || display === "Cannot divide by 0") return;
 
     if (formula && !display) {
-      // Replace last operator
       setFormula(formula.slice(0, -1) + ` ${op} `);
       return;
     }
@@ -475,75 +560,61 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
     } catch (_) {}
   };
 
-  // If user hid the floating calculator, show a subtle docked trigger tab
-  if (isHidden) {
-    return (
-      <button
-        type="button"
-        className="calc-docked-pill atfal-no-flip"
-        onClick={() => {
-          triggerHaptic();
-          setIsHidden(false);
-          setIsOpen(true);
-        }}
-        title="Show Tahfeez Calculator"
-      >
-        <Calculator size={14} />
-        <span>Calculator</span>
-      </button>
-    );
-  }
+  if (typeof document === "undefined") return null;
 
-  return (
+  // Render via React Portal directly into document.body to avoid parent transforms, overflows, or clipping
+  return createPortal(
     <>
-      {/* ── 1. MOVEABLE FLOATING TRIGGER BUTTON ── */}
-      <div
-        ref={iconRef}
-        className={`calc-floating-trigger atfal-no-flip ${isOpen ? "active" : ""}`}
-        style={{
-          left: `${iconPos.x}px`,
-          top: `${iconPos.y}px`,
-        }}
-        onMouseDown={handleIconPointerDown}
-        onTouchStart={handleIconPointerDown}
-        title="Tahfeez Score Calculator (Drag anywhere on screen)"
-      >
-        <div className="calc-floating-inner">
-          <Calculator size={22} className="calc-pulse-icon" />
-          <span className="calc-floating-label">Calc</span>
-        </div>
-
-        {/* Small quick-hide X button on hover/tap */}
+      {/* ── DOCKED RESTORE BUTTON (When User Chose to Hide the Icon) ── */}
+      {isHidden && (
         <button
           type="button"
-          className="calc-quick-hide-btn"
-          onClick={(e) => {
-            e.stopPropagation();
+          className="calc-docked-pill atfal-no-flip"
+          onClick={() => {
             triggerHaptic();
-            setIsHidden(true);
-            setIsOpen(false);
+            setIsHidden(false);
+            setIsOpen(true);
+            clampModalToScreen();
           }}
-          title="Hide calculator button"
+          title="Show Tahfeez Calculator"
         >
-          <X size={10} />
+          <Calculator size={14} />
+          <span>Tahfeez Calc</span>
         </button>
-      </div>
+      )}
 
-      {/* ── 2. MOVEABLE CALCULATOR WINDOW ── */}
+      {/* ── 1. MOVEABLE FLOATING TRIGGER BADGE ── */}
+      {!isHidden && (
+        <div
+          className={`calc-floating-trigger atfal-no-flip ${isOpen ? "active" : ""}`}
+          style={{
+            left: `${iconPos.x}px`,
+            top: `${iconPos.y}px`
+          }}
+          onPointerDown={handleIconPointerDown}
+          title="Tahfeez Score Calculator (Click to open, drag anywhere)"
+        >
+          <div className="calc-floating-inner">
+            <Calculator size={22} className="calc-pulse-icon" />
+            <span className="calc-floating-label">Calc</span>
+          </div>
+        </div>
+      )}
+
+      {/* ── 2. MOVEABLE FULL FEATURE CALCULATOR WINDOW ── */}
       {isOpen && (
         <div
-          ref={modalRef}
           className="calc-window-card card-appear atfal-no-flip"
           style={{
             left: `${modalPos.x}px`,
-            top: `${modalPos.y}px`,
+            top: `${modalPos.y}px`
           }}
         >
           {/* Draggable Header */}
           <div
             className="calc-window-header"
-            onMouseDown={handleModalHeaderPointerDown}
-            onTouchStart={handleModalHeaderPointerDown}
+            onPointerDown={handleModalHeaderPointerDown}
+            title="Drag anywhere on this header to move calculator"
           >
             <div className="calc-header-title">
               <span className="calc-header-icon-wrap">
@@ -551,15 +622,21 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
               </span>
               <div className="calc-header-text">
                 <strong>Tahfeez Calculator</strong>
-                <span className="calc-drag-hint">Drag anywhere</span>
+                <span className="calc-drag-hint">Move anywhere • Draggable</span>
               </div>
             </div>
 
-            <div className="calc-header-actions" onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+            <div
+              className="calc-header-actions"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
                 className="calc-header-btn"
-                onClick={() => setIsOpen(false)}
+                onClick={() => {
+                  triggerHaptic();
+                  setIsOpen(false);
+                }}
                 title="Minimize calculator"
               >
                 <Minus size={14} />
@@ -574,7 +651,7 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
                 }}
                 title="Hide calculator icon"
               >
-                <X size={14} />
+                <EyeOff size={13} />
               </button>
             </div>
           </div>
@@ -583,26 +660,57 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
           <div className="calc-preset-bar">
             <span className="calc-preset-label">Score Presets:</span>
             <div className="calc-preset-buttons">
-              <button type="button" onClick={() => handleQuickAdjust(0.5)} title="Add 0.5">
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(0.5)}
+                title="Add 0.5"
+              >
                 +0.5
               </button>
-              <button type="button" onClick={() => handleQuickAdjust(1)} title="Add 1">
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(1)}
+                title="Add 1"
+              >
                 +1
               </button>
-              <button type="button" onClick={() => handleQuickAdjust(-0.5)} title="Subtract 0.5">
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(-0.5)}
+                title="Subtract 0.5"
+              >
                 −0.5
               </button>
-              <button type="button" onClick={() => handleQuickAdjust(-1)} title="Subtract 1">
+              <button
+                type="button"
+                onClick={() => handleQuickAdjust(-1)}
+                title="Subtract 1"
+              >
                 −1
               </button>
               <span className="calc-preset-divider" />
-              <button type="button" className="gold" onClick={() => handleSetBenchmark(30)} title="Max 30 (Murajah/Juz Hali)">
+              <button
+                type="button"
+                className="gold"
+                onClick={() => handleSetBenchmark(30)}
+                title="Max 30 (Murajah/Juz Hali)"
+              >
                 30
               </button>
-              <button type="button" className="gold" onClick={() => handleSetBenchmark(20)} title="Max 20 (Takhteet/Jadeed)">
+              <button
+                type="button"
+                className="gold"
+                onClick={() => handleSetBenchmark(20)}
+                title="Max 20 (Takhteet/Jadeed)"
+              >
                 20
               </button>
-              <button type="button" className="gold" onClick={() => handleSetBenchmark(100)} title="Max 100 (Total)">
+              <button
+                type="button"
+                className="gold"
+                onClick={() => handleSetBenchmark(100)}
+                title="Max 100 (Total)"
+              >
                 100
               </button>
             </div>
@@ -610,9 +718,13 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
 
           {/* Digital LED Display Screen */}
           <div className="calc-display-zone">
-            <div className="calc-formula-tape">{formula || " "}</div>
+            <div className="calc-formula-tape">{formula || " "}</div>
             <div className="calc-primary-row">
-              <span className={`calc-primary-display ${display.length > 9 ? "small" : ""}`}>
+              <span
+                className={`calc-primary-display ${
+                  display.length > 9 ? "small" : ""
+                }`}
+              >
                 {display}
               </span>
               <button
@@ -630,86 +742,191 @@ export default function FloatingCalculator({ externalVisible, onToggleExternal }
           {/* Keypad Grid */}
           <div className="calc-keypad-grid">
             {/* Row 1 */}
-            <button type="button" className="calc-key special clear" onClick={handleClearAll} title="All Clear">
+            <button
+              type="button"
+              className="calc-key special clear"
+              onClick={handleClearAll}
+              title="All Clear"
+            >
               AC
             </button>
-            <button type="button" className="calc-key special" onClick={handleClearEntry} title="Clear Entry">
+            <button
+              type="button"
+              className="calc-key special"
+              onClick={handleClearEntry}
+              title="Clear Entry"
+            >
               C
             </button>
-            <button type="button" className="calc-key special" onClick={handlePercent} title="Percent">
+            <button
+              type="button"
+              className="calc-key special"
+              onClick={handlePercent}
+              title="Percent"
+            >
               %
             </button>
-            <button type="button" className="calc-key special backspace" onClick={handleBackspace} title="Backspace">
+            <button
+              type="button"
+              className="calc-key special backspace"
+              onClick={handleBackspace}
+              title="Backspace"
+            >
               <Delete size={16} />
             </button>
-            <button type="button" className="calc-key operator" onClick={() => handleOperator("÷")} title="Divide">
+            <button
+              type="button"
+              className="calc-key operator"
+              onClick={() => handleOperator("÷")}
+              title="Divide"
+            >
               ÷
             </button>
 
             {/* Row 2 */}
-            <button type="button" className="calc-key number" onClick={() => handleDigit("7")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("7")}
+            >
               7
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("8")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("8")}
+            >
               8
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("9")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("9")}
+            >
               9
             </button>
-            <button type="button" className="calc-key operator" onClick={() => handleOperator("×")} title="Multiply">
+            <button
+              type="button"
+              className="calc-key operator"
+              onClick={() => handleOperator("×")}
+              title="Multiply"
+            >
               ×
             </button>
-            <button type="button" className="calc-key special" onClick={handlePlusMinus} title="Toggle Positive/Negative">
+            <button
+              type="button"
+              className="calc-key special"
+              onClick={handlePlusMinus}
+              title="Toggle Positive/Negative"
+            >
               ±
             </button>
 
             {/* Row 3 */}
-            <button type="button" className="calc-key number" onClick={() => handleDigit("4")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("4")}
+            >
               4
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("5")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("5")}
+            >
               5
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("6")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("6")}
+            >
               6
             </button>
-            <button type="button" className="calc-key operator" onClick={() => handleOperator("−")} title="Subtract">
+            <button
+              type="button"
+              className="calc-key operator"
+              onClick={() => handleOperator("−")}
+              title="Subtract"
+            >
               −
             </button>
-            <button type="button" className="calc-key util" onClick={() => handleOperator("(")} title="Open Parenthesis">
+            <button
+              type="button"
+              className="calc-key util"
+              onClick={() => handleOperator("(")}
+              title="Open Parenthesis"
+            >
               (
             </button>
 
             {/* Row 4 */}
-            <button type="button" className="calc-key number" onClick={() => handleDigit("1")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("1")}
+            >
               1
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("2")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("2")}
+            >
               2
             </button>
-            <button type="button" className="calc-key number" onClick={() => handleDigit("3")}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={() => handleDigit("3")}
+            >
               3
             </button>
-            <button type="button" className="calc-key operator" onClick={() => handleOperator("+")} title="Add">
+            <button
+              type="button"
+              className="calc-key operator"
+              onClick={() => handleOperator("+")}
+              title="Add"
+            >
               +
             </button>
-            <button type="button" className="calc-key util" onClick={() => handleOperator(")")} title="Close Parenthesis">
+            <button
+              type="button"
+              className="calc-key util"
+              onClick={() => handleOperator(")")}
+              title="Close Parenthesis"
+            >
               )
             </button>
 
             {/* Row 5 */}
-            <button type="button" className="calc-key number zero" onClick={() => handleDigit("0")}>
+            <button
+              type="button"
+              className="calc-key number zero"
+              onClick={() => handleDigit("0")}
+            >
               0
             </button>
-            <button type="button" className="calc-key number" onClick={handleDecimal}>
+            <button
+              type="button"
+              className="calc-key number"
+              onClick={handleDecimal}
+            >
               .
             </button>
-            <button type="button" className="calc-key equals" onClick={handleEquals} title="Calculate">
+            <button
+              type="button"
+              className="calc-key equals"
+              onClick={handleEquals}
+              title="Calculate"
+            >
               =
             </button>
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body
   );
 }
