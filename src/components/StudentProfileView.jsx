@@ -308,8 +308,10 @@ export default function StudentProfileView({
       // views (which read different keys) all resolve the same picture.
       const photoSyncPayload = {
         photo_url: photoUrlToCommit,
+        photoUrl: photoUrlToCommit,
         avatar_url: photoUrlToCommit,
         photo: photoUrlToCommit,
+        image: photoUrlToCommit,
         updated_at: new Date().toISOString(),
       };
       const conditions = [];
@@ -349,6 +351,7 @@ export default function StudentProfileView({
         studentProfile.photoUrl = photoUrlToCommit;
         studentProfile.avatar_url = photoUrlToCommit;
         studentProfile.photo = photoUrlToCommit;
+        studentProfile.image = photoUrlToCommit;
       }
 
       if (onProfileUpdated) {
@@ -358,6 +361,7 @@ export default function StudentProfileView({
           photoUrl: photoUrlToCommit,
           avatar_url: photoUrlToCommit,
           photo: photoUrlToCommit,
+          image: photoUrlToCommit,
         });
       }
 

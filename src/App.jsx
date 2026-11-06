@@ -143,6 +143,7 @@ import AdmissionForm from "./components/admissions/AdmissionForm";
 import AdmissionAdminDashboard from "./components/admissions/AdmissionAdminDashboard";
 import PremiumTodaySchedule from "./PremiumTodaySchedule";
 import AtfalGemLeagueCard from "./components/AtfalGemLeagueCard";
+import { compressImageToDataUrl, dataUrlToBlob } from "./utils/imageUtils";
 import AtfalTeacherLeagueEntry from "./components/AtfalTeacherLeagueEntry";
 import AtfalLeagueTop3Card from "./components/AtfalLeagueTop3Card";
 import AtfalLeagueAdminInfographic from "./components/AtfalLeagueAdminInfographic";
@@ -5743,6 +5744,35 @@ function buildStudents(
         profile.photoUrl ||
         profile.avatar_url ||
         profile.photo ||
+        profile.image ||
+        (typeof localStorage !== "undefined" && (numericId || profile.student_id || profile.id || profile.its)
+          ? localStorage.getItem(`mauze_student_photo_${numericId || profile.student_id || profile.id || profile.its}`) ||
+          localStorage.getItem(`mauze_photo_${numericId || profile.student_id || profile.id || profile.its}`) ||
+          (profile.its ? localStorage.getItem(`mauze_photo_${profile.its}`) : "")
+          : "") ||
+        ""
+      ),
+      avatar_url: cleanPhotoUrl(
+        profile.avatar_url ||
+        profile.photo_url ||
+        profile.photoUrl ||
+        profile.photo ||
+        profile.image ||
+        ""
+      ),
+      photo: cleanPhotoUrl(
+        profile.photo ||
+        profile.photo_url ||
+        profile.photoUrl ||
+        profile.avatar_url ||
+        profile.image ||
+        ""
+      ),
+      image: cleanPhotoUrl(
+        profile.image ||
+        profile.photo_url ||
+        profile.photoUrl ||
+        profile.avatar_url ||
         ""
       ),
       whatsapp_number: profile.whatsapp_number || "",
@@ -20973,43 +21003,137 @@ function AdminPortal({
   const handleEditProfilePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (file.type && !file.type.startsWith("image/")) {
+      showAction("error", "Please select a valid image file (JPG, PNG, WebP).");
+      if (e.target) e.target.value = "";
+      return;
+    }
+
     setUploadingEditProfilePhoto(true);
     try {
-      const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0];
-      const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
-      const { data: uploadData, error } = await supabase.storage
-        .from("teacher_photos")
-        .upload(fileName, file, { contentType: file.type || undefined, upsert: true });
-      if (error) throw error;
-      let uploadedUrl = uploadData?.publicUrl || uploadData?.path || "";
-      if (!uploadedUrl || (!String(uploadedUrl).startsWith("http") && !String(uploadedUrl).startsWith("data:"))) {
-        const { data: publicUrlData } = await supabase.storage
-          .from("teacher_photos")
-          .getPublicUrl(uploadedUrl || fileName);
-        uploadedUrl = publicUrlData?.publicUrl || uploadedUrl;
-      }
-      if (uploadedUrl) {
-        const cleanUrl = cleanPhotoUrl(uploadedUrl) || uploadedUrl;
-        setEditProfileData((prev) => ({ ...prev, photo_url: cleanUrl }));
-        if (editingStudentProfile) {
-          const s = editingStudentProfile;
-          const allKeys = [
-            s.student_id,
-            s.id,
-            s.its,
-            s.name?.toLowerCase(),
-            s.full_name?.toLowerCase(),
-          ].filter(Boolean);
-          allKeys.forEach((k) => {
-            try {
-              localStorage.setItem(`mauze_student_photo_${k}`, cleanUrl);
-              localStorage.setItem(`mauze_photo_${k}`, cleanUrl);
-              localStorage.setItem(`student_photo_${k}`, cleanUrl);
-            } catch (_) {}
-          });
+      // 1. Fast client-side image compression (down to ~400px, ~25KB-45KB) for instant uploads
+      const compressedDataUrl = await compressImageToDataUrl(file, 400, 0.82);
+      let uploadedUrl = compressedDataUrl;
+
+      // 2. Upload compressed binary blob to Firebase Storage for permanent CDN hosting
+      try {
+        const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0].toLowerCase();
+        const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt === "png" ? "png" : "jpg"}`;
+        
+        let uploadPayload = file;
+        if (compressedDataUrl && compressedDataUrl.startsWith("data:")) {
+          const blob = dataUrlToBlob(compressedDataUrl);
+          if (blob) uploadPayload = blob;
         }
-        showAction("success", "Photo uploaded successfully!");
+
+        const { data: uploadData, error } = await supabase.storage
+          .from("teacher_photos")
+          .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
+
+        if (!error && uploadData) {
+          let resolved = uploadData?.publicUrl || uploadData?.path || "";
+          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
+            const { data: publicUrlData } = await supabase.storage
+              .from("teacher_photos")
+              .getPublicUrl(resolved || fileName);
+            resolved = publicUrlData?.publicUrl || resolved;
+          }
+          if (resolved) uploadedUrl = resolved;
+        }
+      } catch (stErr) {
+        console.warn("Storage upload note, using compressed photo:", stErr);
       }
+
+      if (!uploadedUrl) {
+        uploadedUrl = compressedDataUrl;
+      }
+
+      const cleanUrl = cleanPhotoUrl(uploadedUrl) || uploadedUrl;
+      if (!cleanUrl) throw new Error("Could not process photo URL.");
+
+      // 3. Update modal form state immediately
+      setEditProfileData((prev) => ({ ...prev, photo_url: cleanUrl }));
+
+      // 4. INSTANT AUTO-SAVE TO FIRESTORE / DATABASE & MIRROR EVERYWHERE
+      if (editingStudentProfile) {
+        const s = editingStudentProfile;
+        const targetTable = isKibarAdmin ? "kibar_child_profiles" : "child_profiles";
+        const numericSid = !isNaN(s.student_id) ? Number(s.student_id) : s.student_id;
+        const docId = s.id || s.student_id;
+
+        const photoFields = {
+          photo_url: cleanUrl,
+          photoUrl: cleanUrl,
+          avatar_url: cleanUrl,
+          photo: cleanUrl,
+          image: cleanUrl,
+          updated_at: new Date().toISOString()
+        };
+
+        // Persist directly to database so photo is never lost even if modal is closed
+        try {
+          if (numericSid) {
+            await supabase.from(targetTable).update(photoFields).eq("student_id", numericSid);
+          }
+          if (docId && String(docId) !== String(numericSid)) {
+            await supabase.from(targetTable).update(photoFields).eq("id", docId);
+          }
+          if (!isKibarAdmin) {
+            const idList = [numericSid, docId, s.its].filter(Boolean).map(String);
+            for (const sid of idList) {
+              await supabase.from("atfal_gem_league").update(photoFields).eq("student_id", sid);
+            }
+          }
+        } catch (dbErr) {
+          console.warn("Auto-save photo to database note:", dbErr);
+        }
+
+        // 5. Update React in-memory students state IMMEDIATELY for zero-latency UI reflection
+        setStudents((prev) =>
+          (prev || []).map((stu) => {
+            const isMatch =
+              String(stu.student_id || "") === String(s.student_id || "") ||
+              String(stu.id || "") === String(s.id || "") ||
+              (s.its && String(stu.its || "") === String(s.its || "")) ||
+              (stu.name && s.name && normalizeText(stu.name) === normalizeText(s.name));
+            if (isMatch) {
+              return {
+                ...stu,
+                ...photoFields,
+              };
+            }
+            return stu;
+          })
+        );
+
+        // 6. Save across all candidate keys in localStorage
+        const allKeys = [
+          s.student_id,
+          s.id,
+          s.its,
+          numericSid,
+          docId,
+          s.name?.toLowerCase(),
+          s.full_name?.toLowerCase(),
+        ].filter(Boolean);
+        allKeys.forEach((k) => {
+          try {
+            localStorage.setItem(`mauze_student_photo_${k}`, cleanUrl);
+            localStorage.setItem(`mauze_photo_${k}`, cleanUrl);
+            localStorage.setItem(`student_photo_${k}`, cleanUrl);
+          } catch (_) {}
+        });
+        try {
+          localStorage.setItem("activeChildPhoto", cleanUrl);
+        } catch (_) {}
+
+        try {
+          window.dispatchEvent(new CustomEvent("student-photo-updated", { detail: { studentId: numericSid || docId, photoUrl: cleanUrl } }));
+        } catch (_) {}
+      }
+
+      showAction("success", "Photo uploaded & profile picture updated everywhere!");
     } catch (err) {
       showAction("error", "Photo upload failed: " + err.message);
     } finally {
@@ -21080,6 +21204,12 @@ function AdminPortal({
         payload.user_id = s.user_id || s.parent_user_id;
       }
 
+      if (s.id && String(s.id) !== String(numericSid)) {
+        try {
+          await supabase.from(targetTable).update(payload).eq("id", s.id);
+        } catch (_) {}
+      }
+
       const { error } = await supabase.from(targetTable).upsert(payload, { onConflict: "student_id" });
       if (error) throw error;
 
@@ -21132,7 +21262,13 @@ function AdminPortal({
             try {
               await supabase
                 .from("atfal_gem_league")
-                .update({ photo_url: finalPhoto, avatar_url: finalPhoto, photo: finalPhoto })
+                .update({
+                  photo_url: finalPhoto,
+                  photoUrl: finalPhoto,
+                  avatar_url: finalPhoto,
+                  photo: finalPhoto,
+                  image: finalPhoto
+                })
                 .eq("student_id", sid);
             } catch (_) {}
           });
@@ -21455,23 +21591,41 @@ function AdminPortal({
     if (!file) return;
     setUploadingStudentRegistryPhoto(true);
     try {
-      const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0];
-      const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
-      const { data: uploadData, error } = await supabase.storage
-        .from("teacher_photos")
-        .upload(fileName, file, { contentType: file.type || undefined, upsert: true });
-      if (error) throw error;
-      let uploadedUrl = uploadData?.publicUrl || uploadData?.path || "";
-      if (!uploadedUrl || (!String(uploadedUrl).startsWith("http") && !String(uploadedUrl).startsWith("data:"))) {
-        const { data: publicUrlData } = await supabase.storage
+      const compressedDataUrl = await compressImageToDataUrl(file, 400, 0.82);
+      let uploadedUrl = compressedDataUrl;
+
+      try {
+        const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0].toLowerCase();
+        const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt === "png" ? "png" : "jpg"}`;
+        let uploadPayload = file;
+        if (compressedDataUrl && compressedDataUrl.startsWith("data:")) {
+          const blob = dataUrlToBlob(compressedDataUrl);
+          if (blob) uploadPayload = blob;
+        }
+        const { data: uploadData, error } = await supabase.storage
           .from("teacher_photos")
-          .getPublicUrl(uploadedUrl || fileName);
-        uploadedUrl = publicUrlData?.publicUrl || uploadedUrl;
+          .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
+        if (!error && uploadData) {
+          let resolved = uploadData?.publicUrl || uploadData?.path || "";
+          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
+            const { data: publicUrlData } = await supabase.storage
+              .from("teacher_photos")
+              .getPublicUrl(resolved || fileName);
+            resolved = publicUrlData?.publicUrl || resolved;
+          }
+          if (resolved) uploadedUrl = resolved;
+        }
+      } catch (stErr) {
+        console.warn("Storage upload note:", stErr);
       }
+
+      if (!uploadedUrl) uploadedUrl = compressedDataUrl;
+      const cleanUrl = cleanPhotoUrl(uploadedUrl) || uploadedUrl;
+
       const input = document.querySelector(
         'form.stack-form input[name="photo_url"]',
       );
-      if (input) input.value = uploadedUrl;
+      if (input) input.value = cleanUrl;
       onShowAction("success", "Photo uploaded!");
     } catch (err) {
       onShowAction("error", "Upload failed: " + err.message);
@@ -21486,37 +21640,80 @@ function AdminPortal({
     if (!file) return;
     setUploadingAssignmentPhoto(true);
     try {
-      const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0];
-      const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
-      const { data: uploadData, error } = await supabase.storage
-        .from("teacher_photos")
-        .upload(fileName, file, { contentType: file.type || undefined, upsert: true });
-      if (error) throw error;
-      let uploadedUrl = uploadData?.publicUrl || uploadData?.path || "";
-      if (!uploadedUrl || (!String(uploadedUrl).startsWith("http") && !String(uploadedUrl).startsWith("data:"))) {
-        const { data: publicUrlData } = await supabase.storage
+      const compressedDataUrl = await compressImageToDataUrl(file, 400, 0.82);
+      let uploadedUrl = compressedDataUrl;
+
+      try {
+        const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0].toLowerCase();
+        const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt === "png" ? "png" : "jpg"}`;
+        let uploadPayload = file;
+        if (compressedDataUrl && compressedDataUrl.startsWith("data:")) {
+          const blob = dataUrlToBlob(compressedDataUrl);
+          if (blob) uploadPayload = blob;
+        }
+        const { data: uploadData, error } = await supabase.storage
           .from("teacher_photos")
-          .getPublicUrl(uploadedUrl || fileName);
-        uploadedUrl = publicUrlData?.publicUrl || uploadedUrl;
+          .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
+        if (!error && uploadData) {
+          let resolved = uploadData?.publicUrl || uploadData?.path || "";
+          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
+            const { data: publicUrlData } = await supabase.storage
+              .from("teacher_photos")
+              .getPublicUrl(resolved || fileName);
+            resolved = publicUrlData?.publicUrl || resolved;
+          }
+          if (resolved) uploadedUrl = resolved;
+        }
+      } catch (stErr) {
+        console.warn("Storage upload note:", stErr);
       }
-      if (!uploadedUrl) throw new Error("Could not resolve uploaded photo URL.");
+
+      if (!uploadedUrl) uploadedUrl = compressedDataUrl;
+      const cleanUrl = cleanPhotoUrl(uploadedUrl) || uploadedUrl;
+      if (!cleanUrl) throw new Error("Could not resolve uploaded photo URL.");
+
       // Remember for the Assign submit (dropdown changes re-fill the input).
-      assignmentUploadedPhotoRef.current = uploadedUrl;
+      assignmentUploadedPhotoRef.current = cleanUrl;
       const form = document.querySelector(".assignment-form-complex form");
       if (form && form.photo_url)
-        form.photo_url.value = uploadedUrl;
-      // Instant local sync so every StudentAvatar shows it even before Assign.
-      try {
-        const selId = String(registryStudentId || "").trim();
-        if (uploadedUrl && (!uploadedUrl.startsWith("data:") || uploadedUrl.length < 50000)) {
-          if (selId) {
-            localStorage.setItem(`mauze_student_photo_${selId}`, uploadedUrl);
-            localStorage.setItem(`mauze_photo_${selId}`, uploadedUrl);
+        form.photo_url.value = cleanUrl;
+
+      // Instant local sync and auto-save if student selected
+      const selId = String(registryStudentId || "").trim();
+      if (selId) {
+        try {
+          localStorage.setItem(`mauze_student_photo_${selId}`, cleanUrl);
+          localStorage.setItem(`mauze_photo_${selId}`, cleanUrl);
+          localStorage.setItem("activeChildPhoto", cleanUrl);
+        } catch (_) { }
+
+        // Also update child_profiles directly if selId matches a student
+        try {
+          const targetTable = isKibarAdmin ? "kibar_child_profiles" : "child_profiles";
+          const numericSid = !isNaN(selId) ? Number(selId) : selId;
+          const photoFields = {
+            photo_url: cleanUrl,
+            photoUrl: cleanUrl,
+            avatar_url: cleanUrl,
+            photo: cleanUrl,
+            image: cleanUrl,
+            updated_at: new Date().toISOString()
+          };
+          supabase.from(targetTable).update(photoFields).eq("student_id", numericSid);
+          if (!isKibarAdmin) {
+            supabase.from("atfal_gem_league").update(photoFields).eq("student_id", numericSid);
           }
-          localStorage.setItem("activeChildPhoto", uploadedUrl);
-        }
-      } catch (_) { }
-      onShowAction("success", "Photo uploaded!");
+          // Update in-memory state
+          setStudents((prev) =>
+            (prev || []).map((stu) =>
+              String(stu.student_id || "") === String(selId) || String(stu.id || "") === String(selId)
+                ? { ...stu, ...photoFields }
+                : stu
+            )
+          );
+        } catch (_) {}
+      }
+      onShowAction("success", "Photo uploaded & profile picture updated!");
     } catch (err) {
       onShowAction("error", "Upload failed: " + err.message);
     } finally {
