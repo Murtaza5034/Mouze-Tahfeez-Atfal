@@ -120,6 +120,7 @@ import {
   Edit2,
   Book,
   Headphones,
+  Calculator,
 } from "lucide-react";
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabaseClient";
 import Login from "./Login";
@@ -168,6 +169,7 @@ import QuranDirectAccessCard from "./components/QuranDirectAccessCard";
 import WhatsAppBotControlCard from "./components/WhatsAppBotControlCard";
 import WhatsAppBotAdminPage from "./components/WhatsAppBotAdminPage";
 import ParentPortalLogsPage from "./components/ParentPortalLogsPage";
+import FloatingCalculator from "./components/FloatingCalculator";
 import KibarPortalRoot from "./portals/kibar/KibarPortalRoot";
 import AtfalPortalRoot from "./portals/atfal/AtfalPortalRoot";
 import {
@@ -40997,6 +40999,9 @@ function TeacherPortal({
 
           {activePage === "Fill Result" ? (
             <div className="mark-progress-page management-grid two-columns fade-in">
+              {/* Floating Moveable Premium Calculator for Teacher Mark Progress */}
+              <FloatingCalculator />
+
               <section className="form-card card-appear mp-form-card">
                 <div className="card-headline mp-card-headline">
                   <span className="mp-card-icon">
