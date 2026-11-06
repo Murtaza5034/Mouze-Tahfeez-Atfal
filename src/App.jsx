@@ -20993,11 +20993,101 @@ function AdminPortal({
       juz: student.juz || (student.hifz && student.hifz.juz !== "N-A" ? student.hifz.juz : "") || "",
       surat: student.surat || (student.hifz && student.hifz.surat !== "Pending" ? student.hifz.surat : "") || "",
       age: student.age || student.student_age || "",
-      photo_url: student.photoUrl || student.photo_url || student.avatar_url || "",
+      photo_url: cleanPhotoUrl(student.photoUrl || student.photo_url || student.avatar_url || student.photo || student.image) || "",
       gender: student.gender || "male",
       group_name: student.groupName === "Ungrouped" ? "" : (student.groupName || ""),
       whatsapp_number: student.whatsapp_number || ""
     });
+  };
+
+  const handleDeleteEditProfilePhoto = async () => {
+    if (!editingStudentProfile) return;
+    const s = editingStudentProfile;
+    const targetTable = isKibarAdmin ? "kibar_child_profiles" : "child_profiles";
+    const numericSid = !isNaN(s.student_id) ? Number(s.student_id) : s.student_id;
+    const docId = s.id || s.student_id;
+
+    setEditProfileData((prev) => ({ ...prev, photo_url: "" }));
+    if (editProfilePhotoInputRef.current) editProfilePhotoInputRef.current.value = "";
+
+    const clearPayload = {
+      photo_url: null,
+      photoUrl: null,
+      avatar_url: null,
+      photo: null,
+      image: null,
+      updated_at: new Date().toISOString()
+    };
+
+    try {
+      if (numericSid) {
+        await supabase.from(targetTable).update(clearPayload).eq("student_id", numericSid);
+      }
+      if (docId && String(docId) !== String(numericSid)) {
+        await supabase.from(targetTable).update(clearPayload).eq("id", docId);
+      }
+      if (!isKibarAdmin) {
+        const idList = [numericSid, docId, s.its].filter(Boolean).map(String);
+        for (const sid of idList) {
+          await supabase.from("atfal_gem_league").update(clearPayload).eq("student_id", sid);
+        }
+      }
+    } catch (err) {
+      console.warn("Photo delete error:", err);
+    }
+
+    // Update in-memory students state immediately
+    setStudents((prev) =>
+      (prev || []).map((stu) => {
+        const isMatch =
+          String(stu.student_id || "") === String(s.student_id || "") ||
+          String(stu.id || "") === String(s.id || "") ||
+          (s.its && String(stu.its || "") === String(s.its || "")) ||
+          (stu.name && s.name && normalizeText(stu.name) === normalizeText(s.name));
+        if (isMatch) {
+          return {
+            ...stu,
+            photo_url: "",
+            photoUrl: "",
+            avatar_url: "",
+            photo: "",
+            image: ""
+          };
+        }
+        return stu;
+      })
+    );
+
+    // Remove all localStorage candidate keys
+    const allKeys = [
+      s.student_id,
+      s.id,
+      s.its,
+      numericSid,
+      docId,
+      s.name?.toLowerCase(),
+      s.full_name?.toLowerCase(),
+    ].filter(Boolean);
+    allKeys.forEach((k) => {
+      try {
+        localStorage.removeItem(`mauze_student_photo_${k}`);
+        localStorage.removeItem(`mauze_photo_${k}`);
+        localStorage.removeItem(`student_photo_${k}`);
+      } catch (_) {}
+    });
+    try {
+      localStorage.removeItem("activeChildPhoto");
+    } catch (_) {}
+
+    try {
+      window.dispatchEvent(
+        new CustomEvent("student-photo-updated", {
+          detail: { studentId: numericSid || docId, photoUrl: "" }
+        })
+      );
+    } catch (_) {}
+
+    showAction("success", "Photo deleted successfully. You can now re-upload a new photo.");
   };
 
   const handleEditProfilePhotoUpload = async (e) => {
@@ -21157,13 +21247,9 @@ function AdminPortal({
       const numericAge = editProfileData.age && !isNaN(editProfileData.age) ? Number(editProfileData.age) : (editProfileData.age || null);
       const numericSid = !isNaN(s.student_id) ? Number(s.student_id) : s.student_id;
 
-      const finalPhoto =
-        cleanPhotoUrl(editProfileData.photo_url) ||
-        cleanPhotoUrl(s.photo_url) ||
-        cleanPhotoUrl(s.photoUrl) ||
-        cleanPhotoUrl(s.avatar_url) ||
-        cleanPhotoUrl(s.photo) ||
-        null;
+      const finalPhoto = editProfileData.photo_url
+        ? (cleanPhotoUrl(editProfileData.photo_url) || editProfileData.photo_url)
+        : null;
 
       const payload = {
         id: s.id || s.student_id,
@@ -21237,16 +21323,17 @@ function AdminPortal({
       );
 
       // Persist across all candidate keys in localStorage
+      const candidateKeys = [
+        s.student_id,
+        s.id,
+        s.its,
+        numericIts,
+        numericSid,
+        s.name?.toLowerCase(),
+        editProfileData.name?.toLowerCase(),
+      ].filter(Boolean);
+
       if (finalPhoto) {
-        const candidateKeys = [
-          s.student_id,
-          s.id,
-          s.its,
-          numericIts,
-          numericSid,
-          s.name?.toLowerCase(),
-          editProfileData.name?.toLowerCase(),
-        ].filter(Boolean);
         candidateKeys.forEach((k) => {
           try {
             localStorage.setItem(`mauze_student_photo_${k}`, finalPhoto);
@@ -21254,25 +21341,34 @@ function AdminPortal({
             localStorage.setItem(`student_photo_${k}`, finalPhoto);
           } catch (_) {}
         });
+        try { localStorage.setItem("activeChildPhoto", finalPhoto); } catch (_) {}
+      } else {
+        candidateKeys.forEach((k) => {
+          try {
+            localStorage.removeItem(`mauze_student_photo_${k}`);
+            localStorage.removeItem(`mauze_photo_${k}`);
+            localStorage.removeItem(`student_photo_${k}`);
+          } catch (_) {}
+        });
+      }
 
-        // Mirror to atfal_gem_league so league ranking tables and widgets reflect the uploaded image
-        if (!isKibarAdmin) {
-          const idList = [s.student_id, s.id, s.its, numericSid].filter(Boolean).map(String);
-          idList.forEach(async (sid) => {
-            try {
-              await supabase
-                .from("atfal_gem_league")
-                .update({
-                  photo_url: finalPhoto,
-                  photoUrl: finalPhoto,
-                  avatar_url: finalPhoto,
-                  photo: finalPhoto,
-                  image: finalPhoto
-                })
-                .eq("student_id", sid);
-            } catch (_) {}
-          });
-        }
+      // Mirror to atfal_gem_league so league ranking tables and widgets reflect the uploaded image (or cleared)
+      if (!isKibarAdmin) {
+        const idList = [s.student_id, s.id, s.its, numericSid].filter(Boolean).map(String);
+        idList.forEach(async (sid) => {
+          try {
+            await supabase
+              .from("atfal_gem_league")
+              .update({
+                photo_url: finalPhoto,
+                photoUrl: finalPhoto,
+                avatar_url: finalPhoto,
+                photo: finalPhoto,
+                image: finalPhoto
+              })
+              .eq("student_id", sid);
+          } catch (_) {}
+        });
       }
 
       showAction("success", `Profile updated for ${editProfileData.name}!`);
@@ -30027,50 +30123,84 @@ function AdminPortal({
                   >
                     {/* Modal Header */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", borderBottom: "1px solid #f0e6d6", paddingBottom: "14px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                         <div style={{ position: "relative" }}>
                           <div
                             style={{
-                              width: "52px",
-                              height: "52px",
+                              width: "56px",
+                              height: "56px",
                               borderRadius: "50%",
                               overflow: "hidden",
                               border: "2px solid #d4af37",
                               background: "#fdf8ee",
                               display: "flex",
                               alignItems: "center",
-                              justifyContent: "center"
+                              justifyContent: "center",
+                              boxShadow: "0 2px 8px rgba(212, 175, 55, 0.2)"
                             }}
                           >
                             {editProfileData.photo_url ? (
                               <img src={editProfileData.photo_url} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                             ) : (
-                              <User size={28} style={{ color: "#d4af37" }} />
+                              <User size={30} style={{ color: "#d4af37" }} />
                             )}
                           </div>
+
+                          {/* Re-upload / Upload Camera Button */}
                           <button
                             type="button"
                             onClick={() => editProfilePhotoInputRef.current?.click()}
-                            title="Upload photo"
+                            title={editProfileData.photo_url ? "Re-upload / Change photo" : "Upload photo"}
                             style={{
                               position: "absolute",
                               bottom: "-2px",
                               right: "-2px",
-                              width: "22px",
-                              height: "22px",
+                              width: "24px",
+                              height: "24px",
                               borderRadius: "50%",
                               background: "linear-gradient(135deg, #d4af37, #b8860b)",
                               color: "#fff",
-                              border: "1.5px solid #fff",
+                              border: "2px solid #fff",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
                               cursor: "pointer",
-                              padding: 0
+                              padding: 0,
+                              boxShadow: "0 2px 5px rgba(0,0,0,0.2)"
                             }}
                           >
-                            {uploadingEditProfilePhoto ? <Loader2 size={11} className="spin" /> : <Camera size={11} />}
+                            {uploadingEditProfilePhoto ? <Loader2 size={12} className="spin" /> : <Camera size={12} />}
                           </button>
+
+                          {/* Delete Photo Button (Visible when photo exists) */}
+                          {editProfileData.photo_url && (
+                            <button
+                              type="button"
+                              onClick={handleDeleteEditProfilePhoto}
+                              title="Delete photo"
+                              style={{
+                                position: "absolute",
+                                top: "-2px",
+                                right: "-2px",
+                                width: "20px",
+                                height: "20px",
+                                borderRadius: "50%",
+                                background: "#dc2626",
+                                color: "#fff",
+                                border: "2px solid #fff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyItems: "center",
+                                justifyContent: "center",
+                                cursor: "pointer",
+                                padding: 0,
+                                boxShadow: "0 2px 5px rgba(220, 38, 38, 0.3)"
+                              }}
+                            >
+                              <Trash2 size={10} />
+                            </button>
+                          )}
+
                           <input
                             ref={editProfilePhotoInputRef}
                             type="file"
@@ -30079,13 +30209,62 @@ function AdminPortal({
                             onChange={handleEditProfilePhotoUpload}
                           />
                         </div>
+
                         <div>
                           <h3 style={{ margin: 0, color: "var(--deep-brown, #2c1810)", fontSize: "1.2rem", fontWeight: 800 }}>
                             Edit Student Profile
                           </h3>
-                          <p style={{ margin: 0, fontSize: "0.82rem", color: "#8a6d1d", fontWeight: 600 }}>
+                          <p style={{ margin: "2px 0 0 0", fontSize: "0.82rem", color: "#8a6d1d", fontWeight: 600 }}>
                             Update student information, age, ITS, and Hifz progress
                           </p>
+
+                          {/* Action badges: Re-upload & Delete */}
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "5px" }}>
+                            <button
+                              type="button"
+                              onClick={() => editProfilePhotoInputRef.current?.click()}
+                              disabled={uploadingEditProfilePhoto}
+                              style={{
+                                background: "#fdf8ee",
+                                border: "1px solid #d4af37",
+                                borderRadius: "6px",
+                                padding: "2px 8px",
+                                color: "#8a6d1d",
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              }}
+                            >
+                              <Camera size={11} />
+                              <span>{editProfileData.photo_url ? "Re-upload Photo" : "Upload Photo"}</span>
+                            </button>
+
+                            {editProfileData.photo_url && (
+                              <button
+                                type="button"
+                                onClick={handleDeleteEditProfilePhoto}
+                                style={{
+                                  background: "#fef2f2",
+                                  border: "1px solid #fecaca",
+                                  borderRadius: "6px",
+                                  padding: "2px 8px",
+                                  color: "#dc2626",
+                                  fontSize: "0.72rem",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                              >
+                                <Trash2 size={11} />
+                                <span>Delete Photo</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <button
