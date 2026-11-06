@@ -254,29 +254,31 @@ export default function AtfalStudentIdCard({
             <div className="atfal-id-body">
               {/* Circular Portrait Photo */}
               <div className="atfal-id-photo-wrapper">
-                <div className="atfal-id-photo-frame">
-                  {displayPhoto && !imgError ? (
-                    <img
-                      src={displayPhoto}
-                      alt={displayName}
-                      className="atfal-id-avatar-img"
-                      onError={() => setImgError(true)}
-                    />
-                  ) : (
-                    <div className="atfal-id-avatar-placeholder">
-                      <Users size={52} strokeWidth={1.6} />
-                    </div>
-                  )}
+                <div className="atfal-id-photo-container">
+                  <div className="atfal-id-photo-frame">
+                    {displayPhoto && !imgError ? (
+                      <img
+                        src={displayPhoto}
+                        alt={displayName}
+                        className="atfal-id-avatar-img"
+                        onError={() => setImgError(true)}
+                      />
+                    ) : (
+                      <div className="atfal-id-avatar-placeholder">
+                        <Users size={52} strokeWidth={1.6} />
+                      </div>
+                    )}
+                  </div>
 
                   {/* Verified Green Badge */}
                   <div
                     className="atfal-id-verified-badge"
                     title="Verified Tahfeez Student"
                   >
-                    <Check size={13} strokeWidth={3} />
+                    <Check size={14} strokeWidth={3} />
                   </div>
 
-                  {/* Camera Upload Trigger on hover */}
+                  {/* Camera Upload Trigger */}
                   {fileInputRef && (
                     <button
                       type="button"
@@ -287,7 +289,7 @@ export default function AtfalStudentIdCard({
                       }}
                       title="Update student photo"
                     >
-                      <Camera size={14} />
+                      <Camera size={13} strokeWidth={2.2} />
                     </button>
                   )}
                 </div>
