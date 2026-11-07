@@ -4,125 +4,55 @@ import {
   Calculator,
   X,
   Minus,
+  Plus,
   Copy,
   Check,
   RotateCcw,
   Delete,
-  GripHorizontal,
-  Sparkles,
   EyeOff,
   Maximize2
 } from "lucide-react";
 import "./FloatingCalculator.css";
 
 /**
- * Safe mathematical expression evaluator.
- * Evaluates standard arithmetic (+, -, *, /, %) with correct operator precedence.
- * Does NOT use eval() to avoid security risks and bundler warnings.
+ * Safe, robust mathematical expression evaluator.
+ * Pre-validates allowed characters (digits, spaces, decimals, +, -, *, /, %, (, ))
+ * to ensure 100% safety with zero security risks, and uses native JS math engine
+ * for accurate operator precedence, unary signs, parentheses, and floating point rounding.
  */
 function safeEvaluate(expr) {
   if (!expr || typeof expr !== "string") return 0;
-  const sanitized = expr
+  let sanitized = expr
     .replace(/×/g, "*")
     .replace(/÷/g, "/")
     .replace(/−/g, "-")
+    .replace(/=/g, "")
     .trim();
 
+  // Strip trailing operators if expression ended prematurely (e.g. "5 + ")
+  sanitized = sanitized.replace(/[+\-*/%]+$/, "").trim();
   if (!sanitized) return 0;
+
+  // Strict whitelist check: only digits, spaces, decimals, +, -, *, /, %, (, )
   if (!/^[\d\s+\-*/%().]+$/.test(sanitized)) {
-    throw new Error("Invalid expression");
+    return "Error";
   }
 
-  const tokens = [];
-  const regex = /\d+(\.\d+)?|[+\-*/%()]/g;
-  let match;
-  while ((match = regex.exec(sanitized)) !== null) {
-    tokens.push(match[0]);
-  }
+  // Handle percentages like 50% -> (50/100)
+  const prepared = sanitized.replace(/(\d+(\.\d+)?)%/g, "($1/100)");
 
-  if (tokens.length === 0) return 0;
-
-  const outputQueue = [];
-  const operatorStack = [];
-  const precedence = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2 };
-
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    if (!isNaN(token)) {
-      outputQueue.push(parseFloat(token));
-    } else if (token === "(") {
-      operatorStack.push(token);
-    } else if (token === ")") {
-      while (
-        operatorStack.length &&
-        operatorStack[operatorStack.length - 1] !== "("
-      ) {
-        outputQueue.push(operatorStack.pop());
-      }
-      if (operatorStack[operatorStack.length - 1] === "(") {
-        operatorStack.pop();
-      }
-    } else if (precedence[token]) {
-      if (
-        token === "-" &&
-        (i === 0 || tokens[i - 1] === "(" || precedence[tokens[i - 1]])
-      ) {
-        if (i + 1 < tokens.length && !isNaN(tokens[i + 1])) {
-          outputQueue.push(-parseFloat(tokens[i + 1]));
-          i++;
-          continue;
-        }
-      }
-      while (
-        operatorStack.length &&
-        precedence[operatorStack[operatorStack.length - 1]] >= precedence[token]
-      ) {
-        outputQueue.push(operatorStack.pop());
-      }
-      operatorStack.push(token);
+  try {
+    const fn = new Function(`"use strict"; return (${prepared})`);
+    const val = fn();
+    if (val === undefined || val === null || isNaN(val) || !isFinite(val)) {
+      if (!isFinite(val)) return "Cannot divide by 0";
+      return "Error";
     }
+    // Round to 8 decimal places max to eliminate IEEE-754 precision issues
+    return Math.round((val + Number.EPSILON) * 1e8) / 1e8;
+  } catch (err) {
+    return "Error";
   }
-
-  while (operatorStack.length) {
-    outputQueue.push(operatorStack.pop());
-  }
-
-  const stack = [];
-  for (const token of outputQueue) {
-    if (typeof token === "number") {
-      stack.push(token);
-    } else {
-      const b = stack.pop();
-      const a = stack.pop();
-      if (a === undefined || b === undefined) throw new Error("Syntax error");
-      switch (token) {
-        case "+":
-          stack.push(a + b);
-          break;
-        case "-":
-          stack.push(a - b);
-          break;
-        case "*":
-          stack.push(a * b);
-          break;
-        case "/":
-          if (b === 0) throw new Error("Div by 0");
-          stack.push(a / b);
-          break;
-        case "%":
-          stack.push(a % b);
-          break;
-        default:
-          break;
-      }
-    }
-  }
-
-  if (stack.length !== 1 || isNaN(stack[0])) {
-    throw new Error("Evaluation error");
-  }
-
-  return Math.round((stack[0] + Number.EPSILON) * 1e6) / 1e6;
 }
 
 export default function FloatingCalculator() {
@@ -135,16 +65,48 @@ export default function FloatingCalculator() {
   const [display, setDisplay] = useState("0");
   const [formula, setFormula] = useState("");
   const [isResultState, setIsResultState] = useState(false);
+  const [waitingForOperand, setWaitingForOperand] = useState(false);
+
+  // Zoom scale state for phone/mobile zoom in/out (+ and -)
+  const [zoomLevel, setZoomLevel] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mauze_calc_zoom");
+      if (saved) {
+        const num = parseInt(saved, 10);
+        if (num >= 65 && num <= 160) return num;
+      }
+    } catch (_) {}
+    return 100;
+  });
+
+  // Dynamic card size for desktop mouse drag resizing
+  const [cardSize, setCardSize] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mauze_calc_size");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          typeof parsed?.width === "number" &&
+          typeof parsed?.height === "number" &&
+          parsed.width >= 260 &&
+          parsed.height >= 380
+        ) {
+          return parsed;
+        }
+      }
+    } catch (_) {}
+    return { width: 326, height: 500 };
+  });
 
   // Helper to compute exact center coordinates on any screen size
   const getCenterCoords = useCallback(() => {
     if (typeof window === "undefined") return { x: 30, y: 80 };
-    const modalW = Math.min(326, window.innerWidth - 20);
-    const modalH = Math.min(520, window.innerHeight - 30);
+    const modalW = Math.min(cardSize.width, window.innerWidth - 20);
+    const modalH = Math.min(cardSize.height, window.innerHeight - 30);
     const cx = Math.max(10, Math.round((window.innerWidth - modalW) / 2));
     const cy = Math.max(15, Math.round((window.innerHeight - modalH) / 2));
     return { x: cx, y: cy };
-  }, []);
+  }, [cardSize.width, cardSize.height]);
 
   // Modal position (starts centered by default)
   const [modalPos, setModalPos] = useState(() => getCenterCoords());
@@ -178,6 +140,14 @@ export default function FloatingCalculator() {
     isDragging: false
   });
 
+  const resizeDragRef = useRef({
+    startX: 0,
+    startY: 0,
+    startW: 0,
+    startH: 0,
+    isResizing: false
+  });
+
   // Haptic feedback
   const triggerHaptic = () => {
     try {
@@ -193,6 +163,40 @@ export default function FloatingCalculator() {
     setIsOpen(true);
   }, [getCenterCoords]);
 
+  // Zoom In / Out Handlers (for phone/mobile or quick scaling)
+  const handleZoomIn = (e) => {
+    e.stopPropagation();
+    triggerHaptic();
+    setZoomLevel((prev) => {
+      const next = Math.min(150, prev + 10);
+      try {
+        localStorage.setItem("mauze_calc_zoom", String(next));
+      } catch (_) {}
+      return next;
+    });
+  };
+
+  const handleZoomOut = (e) => {
+    e.stopPropagation();
+    triggerHaptic();
+    setZoomLevel((prev) => {
+      const next = Math.max(65, prev - 10);
+      try {
+        localStorage.setItem("mauze_calc_zoom", String(next));
+      } catch (_) {}
+      return next;
+    });
+  };
+
+  const handleResetZoom = (e) => {
+    e.stopPropagation();
+    triggerHaptic();
+    setZoomLevel(100);
+    try {
+      localStorage.setItem("mauze_calc_zoom", "100");
+    } catch (_) {}
+  };
+
   // Keep positions bounded inside screen on resize
   useEffect(() => {
     const handleResize = () => {
@@ -201,8 +205,8 @@ export default function FloatingCalculator() {
         y: Math.max(10, Math.min(window.innerHeight - 72, prev.y))
       }));
       setModalPos((prev) => {
-        const modalW = Math.min(326, window.innerWidth - 20);
-        const modalH = Math.min(520, window.innerHeight - 30);
+        const modalW = Math.min(cardSize.width, window.innerWidth - 20);
+        const modalH = Math.min(cardSize.height, window.innerHeight - 30);
         return {
           x: Math.max(8, Math.min(window.innerWidth - modalW - 8, prev.x)),
           y: Math.max(8, Math.min(window.innerHeight - modalH - 8, prev.y))
@@ -211,7 +215,7 @@ export default function FloatingCalculator() {
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, []);
+  }, [cardSize.width, cardSize.height]);
 
   // Keyboard shortcut listener when calculator is open
   useEffect(() => {
@@ -261,7 +265,7 @@ export default function FloatingCalculator() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, display, formula, isResultState]);
+  }, [isOpen, display, formula, isResultState, waitingForOperand]);
 
   // ----------------- DRAG FOR FLOATING TRIGGER -----------------
   const handleTriggerPointerDown = (e) => {
@@ -312,7 +316,7 @@ export default function FloatingCalculator() {
     window.addEventListener("pointercancel", handlePointerUp);
   };
 
-  // Pure click handler on floating button: 100% reliable, zero ghost click, zero synthetic race condition
+  // Pure click handler on floating button: 100% reliable
   const handleTriggerClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -333,7 +337,7 @@ export default function FloatingCalculator() {
   // ----------------- DRAG FOR MODAL WINDOW (HEADER) -----------------
   const handleModalHeaderPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target.closest("button")) return; // Don't drag if clicking buttons
+    if (e.target.closest("button") || e.target.closest(".calc-header-zoom-controls")) return;
 
     modalDragRef.current = {
       startX: e.clientX,
@@ -347,8 +351,8 @@ export default function FloatingCalculator() {
       if (!modalDragRef.current.isDragging) return;
       const dx = ev.clientX - modalDragRef.current.startX;
       const dy = ev.clientY - modalDragRef.current.startY;
-      const modalW = Math.min(326, window.innerWidth - 20);
-      const modalH = Math.min(520, window.innerHeight - 30);
+      const modalW = Math.min(cardSize.width, window.innerWidth - 20);
+      const modalH = Math.min(cardSize.height, window.innerHeight - 30);
       const maxX = Math.max(8, window.innerWidth - modalW - 8);
       const maxY = Math.max(8, window.innerHeight - modalH - 8);
 
@@ -370,15 +374,71 @@ export default function FloatingCalculator() {
     window.addEventListener("pointercancel", handleWindowUp);
   };
 
-  // ----------------- CALCULATOR KEY ENGINE -----------------
+  // ----------------- DYNAMIC MOUSE DRAG RESIZE (DESKTOP) -----------------
+  const handleResizePointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    resizeDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: cardSize.width,
+      startH: cardSize.height,
+      isResizing: true
+    };
+
+    const handleWindowResizeMove = (ev) => {
+      if (!resizeDragRef.current.isResizing) return;
+      const dx = ev.clientX - resizeDragRef.current.startX;
+      const dy = ev.clientY - resizeDragRef.current.startY;
+
+      const newW = Math.max(
+        260,
+        Math.min(window.innerWidth - modalPos.x - 10, resizeDragRef.current.startW + dx)
+      );
+      const newH = Math.max(
+        380,
+        Math.min(window.innerHeight - modalPos.y - 10, resizeDragRef.current.startH + dy)
+      );
+
+      setCardSize({ width: Math.round(newW), height: Math.round(newH) });
+    };
+
+    const handleWindowResizeUp = () => {
+      resizeDragRef.current.isResizing = false;
+      window.removeEventListener("pointermove", handleWindowResizeMove);
+      window.removeEventListener("pointerup", handleWindowResizeUp);
+      window.removeEventListener("pointercancel", handleWindowResizeUp);
+
+      try {
+        localStorage.setItem("mauze_calc_size", JSON.stringify(cardSize));
+      } catch (_) {}
+    };
+
+    window.addEventListener("pointermove", handleWindowResizeMove, { passive: false });
+    window.addEventListener("pointerup", handleWindowResizeUp);
+    window.addEventListener("pointercancel", handleWindowResizeUp);
+  };
+
+  // ----------------- CALCULATOR KEY ENGINE (BLAZING FAST & ERROR FREE) -----------------
   const handleDigit = (digit) => {
     triggerHaptic();
+
     if (isResultState) {
       setDisplay(String(digit));
       setFormula("");
       setIsResultState(false);
+      setWaitingForOperand(false);
       return;
     }
+
+    if (waitingForOperand) {
+      setDisplay(String(digit));
+      setWaitingForOperand(false);
+      return;
+    }
+
     setDisplay((prev) => {
       if (prev === "0" || prev === "Error" || prev === "Cannot divide by 0") {
         return String(digit);
@@ -390,40 +450,78 @@ export default function FloatingCalculator() {
 
   const handleDecimal = () => {
     triggerHaptic();
-    if (isResultState) {
+
+    if (isResultState || waitingForOperand) {
       setDisplay("0.");
-      setFormula("");
+      if (isResultState) setFormula("");
       setIsResultState(false);
+      setWaitingForOperand(false);
       return;
     }
+
     if (display.includes(".")) return;
     setDisplay((prev) => prev + ".");
   };
 
   const handleOperator = (op) => {
     triggerHaptic();
-    setIsResultState(false);
-    if (display === "Error" || display === "Cannot divide by 0") return;
 
-    if (formula && !display) {
-      setFormula(formula.slice(0, -1) + ` ${op} `);
+    if (display === "Error" || display === "Cannot divide by 0") {
+      handleClearAll();
       return;
     }
 
-    setFormula((prev) => `${prev ? prev + " " : ""}${display} ${op}`);
-    setDisplay("0");
+    // If coming right after "=" was pressed, start chain from the previous result
+    if (isResultState) {
+      setFormula(`${display} ${op}`);
+      setWaitingForOperand(true);
+      setIsResultState(false);
+      return;
+    }
+
+    // If user clicked operator right after another operator, swap the operator smoothly
+    if (waitingForOperand) {
+      setFormula((prev) => prev.replace(/[+\-×÷/*%]\s*$/, `${op}`));
+      return;
+    }
+
+    // If there is already an expression in formula, compute intermediate total
+    // (desk calculator standard: e.g. "2 + 4" followed by "÷" computes 6, then stages "6 ÷")
+    if (formula) {
+      const fullExpr = `${formula} ${display}`;
+      const intermediate = safeEvaluate(fullExpr);
+      if (typeof intermediate === "number") {
+        setDisplay(String(intermediate));
+        setFormula(`${intermediate} ${op}`);
+        setWaitingForOperand(true);
+        return;
+      }
+    }
+
+    // First operator in the sequence
+    setFormula(`${display} ${op}`);
+    setWaitingForOperand(true);
   };
 
   const handleEquals = () => {
     triggerHaptic();
     if (!formula && !isResultState) return;
+
     try {
       const fullExpr = `${formula} ${display}`.trim();
       const res = safeEvaluate(fullExpr);
-      setDisplay(String(res));
-      setFormula(`${fullExpr} =`);
-      setIsResultState(true);
-    } catch (err) {
+
+      if (typeof res === "number") {
+        setDisplay(String(res));
+        setFormula(`${fullExpr} =`);
+        setIsResultState(true);
+        setWaitingForOperand(false);
+      } else {
+        setDisplay(res);
+        setFormula("");
+        setIsResultState(true);
+      }
+    } catch (_) {
       setDisplay("Error");
       setFormula("");
       setIsResultState(true);
@@ -432,7 +530,7 @@ export default function FloatingCalculator() {
 
   const handleBackspace = () => {
     triggerHaptic();
-    if (isResultState) {
+    if (isResultState || waitingForOperand) {
       handleClearAll();
       return;
     }
@@ -447,6 +545,7 @@ export default function FloatingCalculator() {
     setDisplay("0");
     setFormula("");
     setIsResultState(false);
+    setWaitingForOperand(false);
   };
 
   const handleClearEntry = () => {
@@ -465,7 +564,8 @@ export default function FloatingCalculator() {
     try {
       const val = parseFloat(display);
       if (!isNaN(val)) {
-        setDisplay(String(val / 100));
+        const res = Math.round((val / 100 + Number.EPSILON) * 1e8) / 1e8;
+        setDisplay(String(res));
       }
     } catch (_) {}
   };
@@ -477,6 +577,7 @@ export default function FloatingCalculator() {
       const next = Math.max(0, Math.round((current + amount) * 10) / 10);
       setDisplay(String(next));
       setIsResultState(false);
+      setWaitingForOperand(false);
     } catch (_) {}
   };
 
@@ -484,6 +585,7 @@ export default function FloatingCalculator() {
     triggerHaptic();
     setDisplay(String(val));
     setIsResultState(false);
+    setWaitingForOperand(false);
   };
 
   const handleCopyResult = async () => {
@@ -538,13 +640,17 @@ export default function FloatingCalculator() {
         </button>
       )}
 
-      {/* ── 2. MOVEABLE FULL FEATURE CALCULATOR WINDOW ── */}
+      {/* ── 2. MOVEABLE & RESIZABLE CALCULATOR WINDOW ── */}
       {isOpen && (
         <div
           className="calc-window-card atfal-no-flip"
           style={{
             left: `${modalPos.x}px`,
-            top: `${modalPos.y}px`
+            top: `${modalPos.y}px`,
+            width: `${cardSize.width}px`,
+            height: `${cardSize.height}px`,
+            transform: zoomLevel !== 100 ? `scale(${zoomLevel / 100})` : "none",
+            transformOrigin: "center center"
           }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
@@ -563,6 +669,34 @@ export default function FloatingCalculator() {
                 <strong>Tahfeez Calculator</strong>
                 <span className="calc-drag-hint">Move anywhere • Draggable</span>
               </div>
+            </div>
+
+            {/* Mobile / Phone Zoom Controls (+ and - to make big and small) */}
+            <div className="calc-header-zoom-controls">
+              <button
+                type="button"
+                className="calc-zoom-btn"
+                onClick={handleZoomOut}
+                title="Make calculator smaller (Zoom Out)"
+              >
+                <Minus size={11} />
+              </button>
+              <button
+                type="button"
+                className="calc-zoom-badge"
+                onClick={handleResetZoom}
+                title="Click to reset zoom to 100%"
+              >
+                {zoomLevel}%
+              </button>
+              <button
+                type="button"
+                className="calc-zoom-btn"
+                onClick={handleZoomIn}
+                title="Make calculator bigger (Zoom In)"
+              >
+                <Plus size={11} />
+              </button>
             </div>
 
             <div className="calc-header-actions">
@@ -888,6 +1022,22 @@ export default function FloatingCalculator() {
             >
               =
             </button>
+          </div>
+
+          {/* Desktop Mouse Drag Resize Handle (Bottom-Right Grip) */}
+          <div
+            className="calc-resize-grip"
+            onPointerDown={handleResizePointerDown}
+            title="Drag with mouse to resize calculator to any size"
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M10 2L2 10M10 6L6 10M10 10L10 10.01"
+                stroke="#c5a059"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
         </div>
       )}

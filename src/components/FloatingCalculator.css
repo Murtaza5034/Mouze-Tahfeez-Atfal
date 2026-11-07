@@ -93,12 +93,10 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
 }
 
-/* ── 3. Moveable Calculator Window Card ── */
+/* ── 3. Moveable & Resizable Calculator Window Card ── */
 .calc-window-card {
   position: fixed !important;
   z-index: 999999 !important;
-  width: 326px;
-  max-width: calc(100vw - 20px);
   background: #ffffff;
   border-radius: 20px;
   border: 1.5px solid #d4af37;
@@ -110,8 +108,12 @@
   display: flex;
   flex-direction: column;
   user-select: none;
-  touch-action: none;
+  min-width: 260px;
+  min-height: 380px;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 16px);
   animation: calcPopCenter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.15s ease;
 }
 
 @keyframes calcPopCenter {
@@ -119,6 +121,7 @@
     opacity: 0;
     transform: scale(0.92) translateY(12px);
   }
+
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -129,13 +132,15 @@
 .calc-window-header {
   background: linear-gradient(135deg, #152238 0%, #0d1624 100%);
   color: #f7eedb;
-  padding: 10px 14px;
+  padding: 8px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: grab;
   touch-action: none;
   border-bottom: 2px solid #c5a059;
+  flex-shrink: 0;
+  gap: 6px;
 }
 
 .calc-window-header:active {
@@ -145,14 +150,15 @@
 .calc-header-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   pointer-events: none;
+  flex-shrink: 0;
 }
 
 .calc-header-icon-wrap {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: rgba(212, 175, 55, 0.2);
   color: #d4af37;
   display: flex;
@@ -164,36 +170,90 @@
 .calc-header-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .calc-header-text strong {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: #fdfaf3;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
 }
 
 .calc-drag-hint {
-  font-size: 0.65rem;
+  font-size: 0.6rem;
   color: #d4af37;
   opacity: 0.85;
+}
+
+/* ── Phone / Mobile Zoom Controls (+ and -) ── */
+.calc-header-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 14px;
+  padding: 2px 4px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.calc-zoom-btn {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #fceecb !important;
+  border: none !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transition: all 0.12s ease !important;
+}
+
+.calc-zoom-btn:hover {
+  background: rgba(212, 175, 55, 0.4) !important;
+  color: #ffffff !important;
+  transform: scale(1.1);
+}
+
+.calc-zoom-badge {
+  background: transparent !important;
+  border: none !important;
+  color: #ffd875 !important;
+  font-size: 0.68rem !important;
+  font-weight: 800 !important;
+  padding: 0 4px !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+  line-height: 1;
+}
+
+.calc-zoom-badge:hover {
+  text-decoration: underline;
 }
 
 .calc-header-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .calc-header-btn {
   background: rgba(255, 255, 255, 0.1) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
   color: #f5eedb !important;
-  width: 26px !important;
-  height: 26px !important;
-  min-width: 26px !important;
-  min-height: 26px !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
   border-radius: 6px !important;
   padding: 0 !important;
   margin: 0 !important;
@@ -226,15 +286,16 @@
 .calc-preset-bar {
   background: #fbf7ee;
   border-bottom: 1px solid #ebd9b5;
-  padding: 6px 12px;
+  padding: 5px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .calc-preset-label {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   font-weight: 700;
   color: #8a6d1d;
   text-transform: uppercase;
@@ -245,8 +306,9 @@
 .calc-preset-buttons {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: nowrap;
+  overflow-x: auto;
 }
 
 .calc-preset-buttons button {
@@ -254,11 +316,11 @@
   border: 1px solid #dfc79b !important;
   color: #5d4037 !important;
   border-radius: 5px !important;
-  font-size: 0.72rem !important;
+  font-size: 0.7rem !important;
   font-weight: 700 !important;
-  padding: 2px 6px !important;
+  padding: 2px 5px !important;
   margin: 0 !important;
-  min-width: 24px !important;
+  min-width: 22px !important;
   cursor: pointer !important;
   transition: all 0.12s ease !important;
 }
@@ -278,25 +340,26 @@
 
 .calc-preset-divider {
   width: 1px;
-  height: 14px;
+  height: 12px;
   background: #dfc79b;
-  margin: 0 2px;
+  margin: 0 1px;
 }
 
 /* ── 6. Display Screen ── */
 .calc-display-zone {
   background: linear-gradient(180deg, #0e1726 0%, #152238 100%);
-  padding: 10px 14px 12px;
+  padding: 8px 12px 10px;
   color: #ffffff;
   display: flex;
   flex-direction: column;
   border-bottom: 2px solid #324765;
+  flex-shrink: 0;
 }
 
 .calc-formula-tape {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: #a0aec0;
-  min-height: 16px;
+  min-height: 15px;
   text-align: right;
   font-family: 'SF Mono', Monaco, Consolas, 'Courier New', monospace;
   overflow: hidden;
@@ -315,7 +378,7 @@
 .calc-primary-display {
   flex: 1;
   text-align: right;
-  font-size: 1.85rem;
+  font-size: 1.8rem;
   font-weight: 700;
   color: #ffffff;
   font-family: 'SF Mono', Monaco, Consolas, monospace;
@@ -327,7 +390,7 @@
 }
 
 .calc-primary-display.small {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
 }
 
 .calc-copy-btn {
@@ -335,12 +398,12 @@
   border: 1px solid rgba(212, 175, 55, 0.4) !important;
   color: #d4af37 !important;
   border-radius: 6px !important;
-  padding: 3px 8px !important;
-  font-size: 0.7rem !important;
+  padding: 3px 7px !important;
+  font-size: 0.68rem !important;
   font-weight: 700 !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 4px !important;
+  gap: 3px !important;
   cursor: pointer !important;
   transition: all 0.15s ease !important;
   flex-shrink: 0;
@@ -357,18 +420,22 @@
   color: #ffffff !important;
 }
 
-/* ── 7. Keypad Grid ── */
+/* ── 7. Keypad Grid (Fills Window Dynamically) ── */
 .calc-keypad-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
   gap: 5px;
-  padding: 10px;
+  padding: 8px;
   background: #f7f5f0;
+  flex: 1;
+  min-height: 220px;
 }
 
 .calc-key {
-  height: 44px;
-  border-radius: 9px;
+  height: 100%;
+  min-height: 36px;
+  border-radius: 8px;
   font-size: 1.05rem;
   font-weight: 600;
   display: flex;
@@ -421,7 +488,7 @@
 .calc-key.special {
   background: #f0ebe1;
   color: #5c4a38;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
 }
 
@@ -465,26 +532,57 @@
   box-shadow: 0 3px 9px rgba(184, 134, 11, 0.45);
 }
 
-/* ── 8. Mobile Responsiveness ── */
+/* ── 8. Desktop Mouse Drag Resize Handle (Bottom-Right Grip) ── */
+.calc-resize-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 2px;
+  cursor: nwse-resize;
+  user-select: none;
+  touch-action: none;
+  z-index: 10;
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+.calc-resize-grip:hover {
+  opacity: 1;
+}
+
+/* ── 9. Mobile Responsiveness ── */
 @media (max-width: 480px) {
-  .calc-window-card {
-    width: 300px;
+  .calc-header-title strong {
+    font-size: 0.72rem;
   }
+
+  .calc-drag-hint {
+    display: none;
+  }
+
   .calc-key {
-    height: 40px;
-    font-size: 0.98rem;
+    min-height: 34px;
+    font-size: 0.95rem;
   }
+
   .calc-floating-trigger {
-    width: 54px !important;
-    height: 54px !important;
-    min-width: 54px !important;
-    min-height: 54px !important;
+    width: 52px !important;
+    height: 52px !important;
+    min-width: 52px !important;
+    min-height: 52px !important;
   }
+
   .calc-preset-bar {
-    padding: 4px 8px;
+    padding: 4px 6px;
   }
+
   .calc-preset-buttons button {
-    padding: 2px 5px !important;
-    font-size: 0.68rem !important;
+    padding: 2px 4px !important;
+    font-size: 0.65rem !important;
   }
 }
