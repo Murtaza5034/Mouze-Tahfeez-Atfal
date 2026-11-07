@@ -88,7 +88,7 @@ export function PremiumDatePicker({
     }
   }, [value]);
 
-  // Click outside to close
+  // Click outside to close (with timer to avoid synthetic mobile touch closure)
   useEffect(() => {
     if (!isOpen) return;
     const handleClickOutside = (e) => {
@@ -100,11 +100,14 @@ export function PremiumDatePicker({
       if (e.key === "Escape") setIsOpen(false);
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    const timer = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("touchstart", handleClickOutside, { passive: true });
+      document.addEventListener("keydown", handleKeyDown);
+    }, 60);
 
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("touchstart", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
