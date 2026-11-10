@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import "./AtfalTeacherLeagueEntry.css";
+import FloatingCalculator from "./FloatingCalculator";
 import { supabase } from "../supabaseClient";
 import { doc, setDoc, getDoc, onSnapshot, getFirestore } from "firebase/firestore";
 import { firebaseApp } from "../firebase/config";
@@ -813,6 +814,9 @@ export default function AtfalTeacherLeagueEntry({
 
   return (
     <div className={`atfal-league-entry-root ${isDarkMode ? "dark-theme" : ""}`}>
+      {/* Floating Moveable Premium Calculator for Teacher Hifz League */}
+      <FloatingCalculator />
+
       {/* ----------------------------------------------------------------- */}
       {/* TOP CONTROLS & SELECTION BAR */}
       {/* ----------------------------------------------------------------- */}

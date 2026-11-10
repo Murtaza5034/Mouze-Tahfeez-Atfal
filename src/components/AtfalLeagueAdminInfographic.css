@@ -1402,3 +1402,676 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ==========================================================================
+   4-WEEK TOPPERS SPOTLIGHT & WEEK FILTERING ENHANCEMENTS
+   ========================================================================== */
+
+/* ── 1. Showcase Container ── */
+.week-toppers-showcase-container {
+  margin: 20px 0 28px 0;
+  padding: 22px;
+  background: linear-gradient(135deg, rgba(254, 240, 138, 0.12) 0%, rgba(212, 175, 55, 0.08) 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.35);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px -6px rgba(212, 175, 55, 0.12);
+  transition: all 0.3s ease;
+}
+
+.dark-theme .week-toppers-showcase-container {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.95) 100%);
+  border-color: rgba(212, 175, 55, 0.25);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+}
+
+.showcase-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.showcase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #152238 0%, #0d1624 100%);
+  color: #fbbf24;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  margin-bottom: 6px;
+}
+
+.dark-theme .showcase-badge {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  border-color: rgba(212, 175, 55, 0.4);
+}
+
+.showcase-heading {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.01em;
+}
+
+.dark-theme .showcase-heading {
+  color: #f8fafc;
+}
+
+.showcase-sub {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin: 0;
+}
+
+.dark-theme .showcase-sub {
+  color: #94a3b8;
+}
+
+.week-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1.5px solid rgba(212, 175, 55, 0.4);
+  background: #ffffff;
+  color: #854d0e;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.week-filter-chip:hover {
+  background: #fef08a;
+  transform: translateY(-1px);
+}
+
+.week-filter-chip.active {
+  background: linear-gradient(135deg, #152238 0%, #0d1624 100%);
+  color: #fbbf24;
+  border-color: #d4af37;
+  box-shadow: 0 4px 12px rgba(13, 22, 36, 0.25);
+}
+
+.dark-theme .week-filter-chip {
+  background: #1e293b;
+  color: #fbbf24;
+  border-color: rgba(212, 175, 55, 0.3);
+}
+
+.dark-theme .week-filter-chip.active {
+  background: linear-gradient(135deg, #d4af37 0%, #b45309 100%);
+  color: #0f172a;
+}
+
+/* ── 2. 4-Week Toppers Grid ── */
+.week-toppers-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.week-topper-card {
+  background: #ffffff;
+  border: 1.5px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.03);
+}
+
+.dark-theme .week-topper-card {
+  background: #1e293b;
+  border-color: rgba(51, 65, 85, 0.8);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.week-topper-card:hover {
+  transform: translateY(-3px);
+  border-color: #d4af37;
+  box-shadow: 0 8px 20px -4px rgba(212, 175, 55, 0.25);
+}
+
+.week-topper-card.selected-week {
+  border-color: #d4af37 !important;
+  background: linear-gradient(180deg, #fffdf5 0%, #fefce8 100%) !important;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.3), 0 8px 20px -2px rgba(212, 175, 55, 0.25) !important;
+}
+
+.dark-theme .week-topper-card.selected-week {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
+  border-color: #facc15 !important;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.25), 0 8px 20px -2px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Card Top Strip */
+.topper-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.week-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.dark-theme .week-pill-badge {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+.topper-crown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 100%);
+  color: #854d0e;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+}
+
+.topper-pending-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px dashed #cbd5e1;
+}
+
+.dark-theme .topper-pending-badge {
+  background: #0f172a;
+  border-color: #475569;
+  color: #64748b;
+}
+
+/* Student Row */
+.topper-student-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.topper-avatar-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.topper-avatar-img,
+.topper-avatar-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #d4af37;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.topper-avatar-fallback {
+  background: linear-gradient(135deg, #152238 0%, #0d1624 100%);
+  color: #fbbf24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.rank-1-chip {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.topper-student-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.topper-student-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 2px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark-theme .topper-student-name {
+  color: #f8fafc;
+}
+
+.topper-student-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark-theme .topper-student-sub {
+  color: #94a3b8;
+}
+
+.topper-its {
+  font-family: monospace;
+  font-weight: 600;
+}
+
+.topper-group {
+  padding: 1px 5px;
+  background: #f1f5f9;
+  border-radius: 4px;
+  font-size: 0.68rem;
+}
+
+.dark-theme .topper-group {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+/* Score Box */
+.topper-score-box {
+  background: #f8fafc;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.dark-theme .topper-score-box {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.topper-score-num {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.topper-score-num .score-big {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.dark-theme .topper-score-num .score-big {
+  color: #facc15;
+}
+
+.topper-score-num .score-denom {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.topper-breakdown-mini {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.dark-theme .topper-breakdown-mini {
+  color: #cbd5e1;
+}
+
+.topper-breakdown-mini .sep {
+  color: #cbd5e1;
+}
+
+.topper-tied-note {
+  font-size: 0.68rem;
+  color: #d97706;
+  font-weight: 600;
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+.topper-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(226, 232, 240, 0.8);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #3b82f6;
+}
+
+.dark-theme .topper-card-footer {
+  border-top-color: #334155;
+  color: #60a5fa;
+}
+
+/* Empty State inside card */
+.topper-empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 8px;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.empty-clock-icon {
+  margin-bottom: 6px;
+  opacity: 0.6;
+}
+
+.empty-topper-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin: 0 0 2px 0;
+  color: #64748b;
+}
+
+.dark-theme .empty-topper-text {
+  color: #94a3b8;
+}
+
+.empty-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+/* ── 3. Week Selector Tabs Bar & Excel Export ── */
+.roster-week-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  margin: 14px 0 18px 0;
+  background: #f8fafc;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+
+.dark-theme .roster-week-filter-bar {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+.week-filter-tabs-col {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.week-filter-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.dark-theme .week-filter-label-wrap {
+  color: #cbd5e1;
+}
+
+.week-filter-label-wrap .filter-icon {
+  color: #d4af37;
+}
+
+.week-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.week-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dark-theme .week-tab-btn {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.week-tab-btn:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.dark-theme .week-tab-btn:hover {
+  background: #1e293b;
+  border-color: #475569;
+}
+
+.week-tab-btn.active {
+  background: linear-gradient(135deg, #152238 0%, #0d1624 100%) !important;
+  color: #fbbf24 !important;
+  border-color: #d4af37 !important;
+  box-shadow: 0 3px 10px rgba(21, 34, 56, 0.25);
+}
+
+.dark-theme .week-tab-btn.active {
+  background: linear-gradient(135deg, #d4af37 0%, #b45309 100%) !important;
+  color: #0f172a !important;
+  border-color: #facc15 !important;
+}
+
+.week-tab-score-chip {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(212, 175, 55, 0.2);
+  color: #b45309;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.week-tab-btn.active .week-tab-score-chip {
+  background: rgba(251, 191, 36, 0.25);
+  color: #fef08a;
+}
+
+.dark-theme .week-tab-btn.active .week-tab-score-chip {
+  background: rgba(15, 23, 42, 0.3);
+  color: #0f172a;
+}
+
+/* ── 4. Excel Export Button ── */
+.week-export-col {
+  display: flex;
+  align-items: center;
+}
+
+.roster-excel-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #107c41 0%, #0d5f32 100%);
+  color: #ffffff;
+  border: 1px solid #0b4f2a;
+  box-shadow: 0 3px 10px rgba(16, 124, 65, 0.25);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.roster-excel-export-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(16, 124, 65, 0.35);
+}
+
+.roster-excel-export-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.roster-excel-export-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.roster-excel-export-btn.export-success {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+}
+
+.roster-excel-export-btn .excel-sheet-icon {
+  color: #a7f3d0;
+}
+
+/* ── 5. Active Filtered Week Mini-Cell Highlight ── */
+.week-mini-cell.active-filtered-week {
+  border: 2px solid #d4af37 !important;
+  background: #fefce8 !important;
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.25) !important;
+  cursor: pointer;
+}
+
+.dark-theme .week-mini-cell.active-filtered-week {
+  background: rgba(212, 175, 55, 0.15) !important;
+  border-color: #facc15 !important;
+}
+
+.month-cumulative-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #854d0e;
+  background: #fef08a;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.dark-theme .month-cumulative-pill {
+  background: rgba(250, 204, 21, 0.18);
+  color: #facc15;
+}
+
+/* ── 6. Responsive Breakpoints ── */
+@media (max-width: 1024px) {
+  .week-toppers-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .week-toppers-showcase-container {
+    padding: 16px;
+    margin: 16px 0 20px 0;
+  }
+
+  .showcase-heading {
+    font-size: 1.05rem;
+  }
+
+  .week-toppers-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .week-topper-card {
+    padding: 12px;
+  }
+
+  .roster-week-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .week-export-col {
+    width: 100%;
+  }
+
+  .roster-excel-export-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .week-toppers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .week-filter-tabs {
+    width: 100%;
+  }
+
+  .week-tab-btn {
+    flex: 1 1 calc(50% - 6px);
+    justify-content: center;
+  }
+}
+
