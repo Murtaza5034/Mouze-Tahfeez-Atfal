@@ -28,6 +28,15 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 
+// Crash-proof 24/7 resilience: catch unhandled rejections and socket drop errors
+process.on('uncaughtException', (err) => {
+  console.error('[UNCAUGHT-EXCEPTION] 💥 Caught and prevented crash:', err?.message || err);
+  if (err?.stack) console.error(err.stack);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[UNHANDLED-REJECTION] 💥 Caught unhandled promise rejection:', reason?.message || reason);
+});
+
 // Resilient dynamic imports for native / optional modules
 let pino = null;
 try {
@@ -137,17 +146,63 @@ export let connectedUser = null;
 export const DISPATCH_LOG = [];
 export let botEnabled = true;
 export function setBotEnabled(val) { botEnabled = !!val; }
+// Robust self-contained file logger that prevents Windows CMD file lock collisions
+const LOG_FILE = path.resolve('logs', 'whatsapp-bot.log');
+try {
+  const logsDir = path.resolve('logs');
+  if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
+  const logStream = fs.createWriteStream(LOG_FILE, { flags: 'a' });
+  const origStdout = process.stdout.write.bind(process.stdout);
+  const origStderr = process.stderr.write.bind(process.stderr);
+
+  process.stdout.write = (chunk, encoding, cb) => {
+    try { logStream.write(chunk); } catch (_) {}
+    return origStdout(chunk, encoding, cb);
+  };
+  process.stderr.write = (chunk, encoding, cb) => {
+    try { logStream.write(chunk); } catch (_) {}
+    return origStderr(chunk, encoding, cb);
+  };
+} catch (_) {}
+
+const PID_FILE = path.resolve('logs', 'whatsapp-bot.pid');
+
+export function acquireInstanceLock() {
+  try {
+    const logsDir = path.resolve('logs');
+    if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
+    fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
+
+    const cleanPid = () => {
+      try {
+        if (fs.existsSync(PID_FILE)) {
+          const current = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
+          if (current === process.pid) fs.unlinkSync(PID_FILE);
+        }
+      } catch (_) {}
+    };
+
+    process.on('exit', cleanPid);
+    process.on('SIGINT', () => { cleanPid(); process.exit(0); });
+    process.on('SIGTERM', () => { cleanPid(); process.exit(0); });
+  } catch (err) {
+    console.warn('[PID-LOCK-WARN]:', err.message);
+  }
+}
+acquireInstanceLock();
+
 const AUTH_DIR = process.env.AUTH_DIR || process.env.BAILEYS_AUTH_DIR || path.resolve('baileys_auth_info');
 
 export function hydrateAuthSession() {
   try {
-    // Only hydrate from seed bundle if explicitly requested via HYDRATE_SEED=true
-    if (process.env.HYDRATE_SEED !== 'true') {
-      return;
-    }
     const credsPath = path.join(AUTH_DIR, 'creds.json');
     if (fs.existsSync(credsPath)) {
-      return; // Already initialized locally
+      try {
+        const existingCreds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+        if (existingCreds && existingCreds.noiseKey) {
+          return; // Valid local credentials already exist
+        }
+      } catch (_) {}
     }
     const seedCandidates = [
       path.resolve('scripts', 'session-seed.json.gz'),
@@ -172,6 +227,42 @@ export function hydrateAuthSession() {
   }
 }
 hydrateAuthSession();
+
+let backupSeedDebounceTimer = null;
+export function debouncedBackupAuthSession() {
+  if (backupSeedDebounceTimer) return;
+  backupSeedDebounceTimer = setTimeout(() => {
+    backupSeedDebounceTimer = null;
+    backupAuthSessionToSeed();
+  }, 15000);
+}
+
+export function backupAuthSessionToSeed() {
+  try {
+    if (!fs.existsSync(AUTH_DIR)) return;
+    const credsPath = path.join(AUTH_DIR, 'creds.json');
+    if (!fs.existsSync(credsPath)) return;
+    const credsRaw = fs.readFileSync(credsPath, 'utf8');
+    const creds = JSON.parse(credsRaw);
+    if (!creds || !creds.me) return;
+
+    const files = fs.readdirSync(AUTH_DIR);
+    const bundle = {};
+    for (const f of files) {
+      const fp = path.join(AUTH_DIR, f);
+      const stat = fs.statSync(fp);
+      if (stat.isFile()) {
+        bundle[f] = fs.readFileSync(fp, 'utf8');
+      }
+    }
+    const gzipped = zlib.gzipSync(Buffer.from(JSON.stringify(bundle)));
+    const targetPath = path.resolve('scripts', 'session-seed.json.gz');
+    fs.writeFileSync(targetPath, gzipped);
+    console.log(`[WHATSAPP BOT] 💾 Backed up ${files.length} active auth session files to session-seed.json.gz`);
+  } catch (err) {
+    console.warn('[BACKUP-SEED-WARN]:', err.message);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // High-Speed In-Memory LID <-> Phone Mapping Cache (Sub-millisecond resolution)
@@ -3457,6 +3548,7 @@ export async function initBaileysSocket() {
   sock.ev.on('creds.update', async () => {
     try {
       await saveCreds();
+      debouncedBackupAuthSession();
     } catch (e) {
       console.warn('[SAVE-CREDS-WARN]:', e.message);
     }
@@ -3487,10 +3579,20 @@ export async function initBaileysSocket() {
       console.log(`[WHATSAPP BOT] ⚠️ Connection closed (code: ${statusCode}). Reconnecting...`);
 
       if (isLoggedOut) {
-        console.log('[WHATSAPP BOT] Session logged out. Resetting auth directory for a fresh QR code...');
+        console.log('[WHATSAPP BOT] Session logged out by WhatsApp servers. Resetting auth directory for a fresh QR code...');
         try {
           fs.rmSync(AUTH_DIR, { recursive: true, force: true });
         } catch (_) { }
+        try {
+          const seedCandidates = [
+            path.resolve('scripts', 'session-seed.json.gz'),
+            path.resolve('..', 'scripts', 'session-seed.json.gz'),
+            path.resolve('session-seed.json.gz')
+          ];
+          for (const s of seedCandidates) {
+            if (fs.existsSync(s)) fs.renameSync(s, s + '.revoked');
+          }
+        } catch (_) {}
         setTimeout(() => {
           initBaileysSocket().catch((e) => console.error('[RECONNECT-ERR]:', e.message));
         }, 2000);
@@ -3516,6 +3618,10 @@ export async function initBaileysSocket() {
       
       try {
         sock.sendPresenceUpdate('available').catch(() => {});
+      } catch (_) {}
+
+      try {
+        backupAuthSessionToSeed();
       } catch (_) {}
 
       initFirestoreRealtimeListeners();
@@ -3623,6 +3729,10 @@ export async function fetchLiveSheetResult(student) {
  */
 export async function sendWhatsAppMessage(targetJid, content, senderPhone = '', options = {}) {
   if (!sock) return null;
+  if (baileysStatus !== 'CONNECTED') {
+    console.log(`[WHATSAPP-SEND-SKIPPED] ⚠️ Cannot send message: WhatsApp socket is not connected (status: ${baileysStatus}).`);
+    return { not_connected: true };
+  }
 
   // Resolve direct phone number to guarantee delivery to mobile chat
   let resolvedPhone = cleanPhone(senderPhone);
@@ -3681,7 +3791,7 @@ export async function sendWhatsAppMessage(targetJid, content, senderPhone = '', 
       console.log(`[WHATSAPP-SEND-SUCCESS] ✅ Sent message to ${jid}`);
       finalResult = result;
       // Stop typing presence indicator
-      sock.sendPresenceUpdate('paused', jid).catch(() => {});
+      try { sock.sendPresenceUpdate('paused', jid).catch(() => {}); } catch (_) {}
       // If we successfully delivered to the phone's standard JID, it appears directly in chat
       if (jid.includes('@s.whatsapp.net')) {
         break;
@@ -3692,7 +3802,7 @@ export async function sendWhatsAppMessage(targetJid, content, senderPhone = '', 
   }
 
   if (targetJid) {
-    sock.sendPresenceUpdate('paused', targetJid).catch(() => {});
+    try { sock.sendPresenceUpdate('paused', targetJid).catch(() => {}); } catch (_) {}
   }
 
   return finalResult;
@@ -4242,20 +4352,13 @@ export async function handleIncomingWhatsAppMessage(msg) {
   const cleanCmd = rawText.toLowerCase().trim();
 
   // =========================================================================
-  // GUIDED CHAT SESSION GATE — "Start chat" / "Close chat"
+  // GUIDED CHAT SESSION GATE — "Start chat" / "Close chat" / Smart Trigger
   // =========================================================================
-  // 1. "Start chat"  -> switch the bot ON for this user: welcome + menu, then
-  //                     the guided menu conversation continues as normal.
-  // 2. "Close chat"  -> switch the bot OFF for this user: normal (manual) chat
-  //                     applies and the bot ignores further messages.
-  // 3. Anything else while the bot is OFF is silently ignored (normal chat).
-  // Identical for teachers (staff), parents/students and brand-new numbers.
-  if (isStartChatCommand(rawText)) {
-    // Anti-spam still protects the bot mode, but a throttled trigger is dropped
-    // SILENTLY - the bot must never speak to a user whose chat is closed.
+  const isStartCmd = isStartChatCommand(rawText) || isGreetingOrStartOnly(rawText);
+  if (isStartCmd) {
     const startSafety = checkSafetyLimit(senderPhone);
     if (!startSafety.allowed) {
-      console.log(`[CHAT-GATE] ⏳ Start trigger from +${senderPhone} throttled by anti-spam. Ignored silently (no reply while closed).`);
+      console.log(`[CHAT-GATE] ⏳ Start trigger from +${senderPhone} throttled by anti-spam. Ignored silently.`);
       return;
     }
     const identity = resolveGuidedChatIdentity(senderPhone, rawJidId);
@@ -4279,12 +4382,20 @@ export async function handleIncomingWhatsAppMessage(msg) {
     return;
   }
 
-  // User requirement: The bot responds ONLY when the user explicitly types 'Start chat'.
-  // When the chat is closed/off, normal chat applies and the bot remains 100% silent.
-  const hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
+  // Active or Smart Trigger check: if session is not already open, auto-open it
+  // whenever user sends an actionable keyword, 8-digit ITS number, or menu option
+  let hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
   if (!hasOpenSession) {
-    console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while the bot is OFF. Normal chat mode (silent pass-through). User must type 'Start chat' to activate.`);
-    return;
+    if (isBotInteractionTrigger(rawText) || /^\d{5,10}$/.test(cleanCmd) || cleanCmd.startsWith('/') || cleanCmd.startsWith('mt-')) {
+      const identity = resolveGuidedChatIdentity(senderPhone, rawJidId);
+      openChatSession(senderPhone, identity.role);
+      if (rawJidId && rawJidId !== senderPhone) openChatSession(rawJidId, identity.role);
+      hasOpenSession = true;
+      console.log(`[CHAT-GATE] ⚡ Auto-opened guided chat for +${senderPhone} on active trigger: "${rawText}"`);
+    } else {
+      console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while the bot is OFF. Normal chat mode (silent pass-through).`);
+      return;
+    }
   }
 
   // Rate Limiting & Anti-Spam Check - only ever applies INSIDE an open guided
@@ -6955,6 +7066,20 @@ export function startWhatsAppBotEngine() {
   });
 
   const primaryPort = Number(process.env.PORT) || Number(BOT_CONFIG.PORT) || 2785;
+  let isRetryingListen = false;
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      if (isRetryingListen) return;
+      isRetryingListen = true;
+      console.warn(`[PORT-CONFLICT] ⚠️ Port ${primaryPort} is temporarily busy. Retrying in 3 seconds...`);
+      setTimeout(() => {
+        isRetryingListen = false;
+        try { server.listen(primaryPort, '0.0.0.0'); } catch (_) {}
+      }, 3000);
+    } else {
+      console.error('[SERVER-ERR] Server error:', err.message);
+    }
+  });
   server.listen(primaryPort, '0.0.0.0', () => {
     console.log(`\n======================================================`);
     console.log(`📱 Mauze Tahfeez WhatsApp Bot Engine Online`);

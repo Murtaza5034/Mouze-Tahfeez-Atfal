@@ -15,17 +15,26 @@ set "BOT_LOG=%PROJECT_ROOT%\logs\whatsapp-bot.log"
 set "NODE_EXE=node"
 if exist "C:\Program Files\nodejs\node.exe" set "NODE_EXE=C:\Program Files\nodejs\node.exe"
 
+:: Rotate daemon log if > 5MB
+if exist "%DAEMON_LOG%" (
+    for %%F in ("%DAEMON_LOG%") do (
+        if %%~zF GTR 5242880 (
+            move /y "%DAEMON_LOG%" "%DAEMON_LOG%.old" >nul 2>&1
+        )
+    )
+)
+
 echo ========================================================================= >> "%DAEMON_LOG%"
 echo [%date% %time%] [DAEMON-START] Mauze Tahfeez WhatsApp Bot Super-Daemon active >> "%DAEMON_LOG%"
 echo [%date% %time%] [DAEMON] Root Directory: %PROJECT_ROOT% >> "%DAEMON_LOG%"
 echo [%date% %time%] [DAEMON] Node Executable: %NODE_EXE% >> "%DAEMON_LOG%"
 echo ========================================================================= >> "%DAEMON_LOG%"
 
-:: Wait 3s on boot for network interfaces
-ping 127.0.0.1 -n 4 >nul 2>&1
+:: Initial wait for network interfaces
+ping 127.0.0.1 -n 3 >nul 2>&1
 
 :LOOP
-:: Log rotation: if bot log is > 5MB (5242880 bytes), archive to .old to maintain maximum performance
+:: Rotate bot log if > 5MB
 if exist "%BOT_LOG%" (
     for %%F in ("%BOT_LOG%") do (
         if %%~zF GTR 5242880 (
@@ -34,11 +43,26 @@ if exist "%BOT_LOG%" (
     )
 )
 
+:: Rotate daemon log if > 5MB
+if exist "%DAEMON_LOG%" (
+    for %%F in ("%DAEMON_LOG%") do (
+        if %%~zF GTR 5242880 (
+            move /y "%DAEMON_LOG%" "%DAEMON_LOG%.old" >nul 2>&1
+        )
+    )
+)
+
+:: Check if the bot is already running and listening on port 2785
+netstat -ano | findstr :2785 | findstr LISTENING >nul 2>&1
+if %errorlevel% equ 0 (
+    ping 127.0.0.1 -n 11 >nul 2>&1
+    goto LOOP
+)
+
 echo [%date% %time%] [DAEMON] Launching Mauze Tahfeez WhatsApp Bot Engine... >> "%DAEMON_LOG%"
-echo [%date% %time%] ================= BOT ENGINE START ================= >> "%BOT_LOG%"
 
-call "%NODE_EXE%" --max-old-space-size=2048 "scripts\mauze-whatsapp-bot.js" >> "%BOT_LOG%" 2>&1
+call "%NODE_EXE%" --max-old-space-size=2048 "scripts\mauze-whatsapp-bot.js"
 
-echo [%date% %time%] [DAEMON-WARNING] Bot process exited. Auto-restarting in 2 seconds... >> "%DAEMON_LOG%"
-ping 127.0.0.1 -n 3 >nul 2>&1
+echo [%date% %time%] [DAEMON-WARNING] Bot process exited. Auto-restarting in 5 seconds... >> "%DAEMON_LOG%"
+ping 127.0.0.1 -n 6 >nul 2>&1
 goto LOOP
