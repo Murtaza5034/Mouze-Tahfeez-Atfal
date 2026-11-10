@@ -245,6 +245,38 @@ export default function ActiveNotificationsSection({
 }) {
   const [modalNotif, setModalNotif] = useState(null);
 
+  // Track viewed notifications in local state + localStorage so viewed status persists
+  const [viewedNotifIds, setViewedNotifIds] = useState(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("mauze-viewed-home-notifs") || "[]"
+      );
+    } catch (_) {
+      return [];
+    }
+  });
+
+  const markAsViewed = (id) => {
+    if (!id) return;
+    setViewedNotifIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        localStorage.setItem(
+          "mauze-viewed-home-notifs",
+          JSON.stringify(next)
+        );
+      } catch (_) {}
+      return next;
+    });
+  };
+
+  const handleOpenNotification = (notif) => {
+    if (!notif) return;
+    markAsViewed(notif.id);
+    setModalNotif(notif);
+  };
+
   // Active / undismissed notifications (newest first)
   const activeNotifs = React.useMemo(() => {
     return notifications
@@ -258,20 +290,19 @@ export default function ActiveNotificationsSection({
       .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   }, [notifications, dismissedNotifs, dismissedHomeNotifs]);
 
-  // If user dismissed all active notifications, fallback to showing the latest broadcast/recent notification
-  // so the card is never a useless dead zone
+  // Show ONLY ONE last current notification. When dismissed by user, the next one appears one by one.
   const displayNotifs = React.useMemo(() => {
     if (activeNotifs.length > 0) {
-      return activeNotifs.slice(0, 3);
+      return activeNotifs.slice(0, 1);
     }
-    // If no undismissed notifications exist, check if there's any notification in history
-    const allSorted = [...notifications].sort(
-      (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
-    );
-    return allSorted.slice(0, 1);
-  }, [activeNotifs, notifications]);
+    return [];
+  }, [activeNotifs]);
 
   const hasUnread = activeNotifs.length > 0;
+  const currentNotif = displayNotifs[0] || null;
+  const isCurrentViewed = Boolean(
+    currentNotif?.id && viewedNotifIds.includes(currentNotif.id)
+  );
 
   return (
     <>
@@ -281,24 +312,42 @@ export default function ActiveNotificationsSection({
           <div className="mauze-notifs-header-left">
             <div className="mauze-notifs-bell-icon">
               <Bell size={19} />
-              {hasUnread && <span className="mauze-notifs-bell-pulse" />}
+              {hasUnread && (
+                <span
+                  className={`mauze-notifs-bell-pulse ${
+                    isCurrentViewed ? "pulse-red" : "pulse-green"
+                  }`}
+                />
+              )}
             </div>
             <div>
               <h3 className="mauze-notifs-title">
                 Active Notifications
                 <span
                   className={`mauze-notifs-badge-count ${
-                    hasUnread ? "unread" : ""
+                    hasUnread
+                      ? isCurrentViewed
+                        ? "viewed"
+                        : "unread"
+                      : ""
                   }`}
                 >
                   {hasUnread
-                    ? `${activeNotifs.length} unread`
+                    ? activeNotifs.length > 1
+                      ? `${activeNotifs.length} in queue`
+                      : isCurrentViewed
+                      ? "1 viewed"
+                      : "1 unread"
                     : "All caught up"}
                 </span>
               </h3>
               <p className="mauze-notifs-sub">
                 {hasUnread
-                  ? "Important updates and announcements for you"
+                  ? activeNotifs.length > 1
+                    ? `Showing latest update (${activeNotifs.length - 1} more in queue • dismiss to see next)`
+                    : isCurrentViewed
+                    ? "Notification viewed • click Open for details"
+                    : "New live update for you"
                   : "No pending unread alerts"}
               </p>
             </div>
@@ -315,7 +364,7 @@ export default function ActiveNotificationsSection({
           </button>
         </div>
 
-        {/* Notifications Feed */}
+        {/* Notifications Feed - Shows only 1 current notification */}
         {displayNotifs.length > 0 ? (
           <div className="mauze-notifs-feed">
             {displayNotifs.map((notif, idx) => {
@@ -337,6 +386,10 @@ export default function ActiveNotificationsSection({
                 ? "rgba(39,174,96,0.3)"
                 : "rgba(212,175,55,0.3)";
 
+              const isViewed = Boolean(
+                notif.id && viewedNotifIds.includes(notif.id)
+              );
+
               const rawRedirect =
                 notif.redirect_page ||
                 notif.redirectPage ||
@@ -347,14 +400,14 @@ export default function ActiveNotificationsSection({
               return (
                 <div
                   key={notif.id || idx}
-                  className="mauze-notif-item"
-                  onClick={() => setModalNotif(notif)}
+                  className={`mauze-notif-item ${isViewed ? "item-viewed" : "item-new"}`}
+                  onClick={() => handleOpenNotification(notif)}
                   style={{ cursor: "pointer" }}
                 >
                   {/* Urgency Color Accent Line */}
                   <div
                     className="mauze-notif-item-topbar"
-                    style={{ background: typeColor }}
+                    style={{ background: isViewed ? "#b8860b" : typeColor }}
                   />
 
                   <div className="mauze-notif-item-main">
@@ -364,17 +417,39 @@ export default function ActiveNotificationsSection({
                         background: typeBg,
                         border: `1px solid ${typeBorder}`,
                         color: typeColor,
+                        position: "relative",
                       }}
                     >
                       <Bell size={16} />
+                      {/* Corner dot: Green blinking when unviewed, Red when viewed */}
+                      <span
+                        className={`mauze-notif-corner-pulse ${
+                          isViewed ? "corner-red" : "corner-green"
+                        }`}
+                        title={isViewed ? "Viewed" : "New / Unviewed"}
+                      />
                     </div>
 
                     <div className="mauze-notif-item-content">
                       <div className="mauze-notif-item-meta">
                         <div className="mauze-notif-item-title-row">
+                          {/* Green light blinking glowing (unviewed) -> turns to Red (viewed) */}
+                          <span
+                            className={`mauze-notif-status-light ${
+                              isViewed ? "light-viewed-red" : "light-unviewed-green"
+                            }`}
+                            title={isViewed ? "Viewed notification" : "New unviewed alert (tap to view)"}
+                          />
                           <h4 className="mauze-notif-item-title">
                             {notif.title || "Announcement"}
                           </h4>
+                          <span
+                            className={`mauze-notif-status-badge ${
+                              isViewed ? "badge-viewed" : "badge-live"
+                            }`}
+                          >
+                            {isViewed ? "Viewed" : "Live"}
+                          </span>
                         </div>
                         <span className="mauze-notif-item-time">
                           {formatRelativeTime(notif.created_at)}
@@ -400,7 +475,10 @@ export default function ActiveNotificationsSection({
                         <button
                           type="button"
                           className="mauze-notif-open-btn"
-                          onClick={() => setModalNotif(notif)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenNotification(notif);
+                          }}
                         >
                           <Eye size={12} />
                           <span>Open</span>
@@ -411,7 +489,9 @@ export default function ActiveNotificationsSection({
                           <button
                             type="button"
                             className="mauze-notif-redirect-btn"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markAsViewed(notif.id);
                               if (onRedirect) onRedirect(notif);
                             }}
                           >
@@ -420,13 +500,26 @@ export default function ActiveNotificationsSection({
                           </button>
                         )}
 
-                        {/* Quick Dismiss Button */}
+                        {/* Remaining in queue badge */}
+                        {activeNotifs.length > 1 && (
+                          <span
+                            className="mauze-notif-queue-badge"
+                            title={`${activeNotifs.length - 1} more notification(s) waiting in queue`}
+                          >
+                            +{activeNotifs.length - 1} next in queue
+                          </span>
+                        )}
+
+                        {/* Quick Dismiss Button (removes this one, shows next one by one) */}
                         {onDismissHomeNotif && (
                           <button
                             type="button"
                             className="mauze-notif-dismiss-btn"
-                            onClick={() => onDismissHomeNotif(notif.id)}
-                            title="Dismiss from home"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDismissHomeNotif(notif.id);
+                            }}
+                            title="Dismiss (shows next notification)"
                           >
                             <X size={13} />
                           </button>
