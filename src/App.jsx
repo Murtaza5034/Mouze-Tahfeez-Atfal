@@ -170,9 +170,7 @@ import WhatsAppBotControlCard from "./components/WhatsAppBotControlCard";
 import WhatsAppBotAdminPage from "./components/WhatsAppBotAdminPage";
 import ParentPortalLogsPage from "./components/ParentPortalLogsPage";
 import FloatingCalculator from "./components/FloatingCalculator";
-import ActiveNotificationsSection, {
-  MauzeHomeCopyrightFooter,
-} from "./components/ActiveNotificationsSection";
+import ActiveNotificationsSection from "./components/ActiveNotificationsSection";
 import KibarPortalRoot from "./portals/kibar/KibarPortalRoot";
 import AtfalPortalRoot from "./portals/atfal/AtfalPortalRoot";
 import {
@@ -13054,8 +13052,8 @@ function ParentPortal({
           weeklyResult?.total_score != null
             ? weeklyResult.total_score
             : studentProfile?.latestResult?.total_score != null
-            ? studentProfile.latestResult.total_score
-            : null,
+              ? studentProfile.latestResult.total_score
+              : null,
         latestResult: weeklyResult || studentProfile?.latestResult || null,
       },
       highlights: [
@@ -13953,8 +13951,8 @@ function ParentPortal({
                     notif.url ||
                     ((notif.title &&
                       notif.title.toLowerCase().includes("tahfeez")) ||
-                    (notif.body &&
-                      notif.body.toLowerCase().includes("joined"))
+                      (notif.body &&
+                        notif.body.toLowerCase().includes("joined"))
                       ? "Online Tahfeez"
                       : "");
                   if (!rawRedirect) return;
@@ -13964,7 +13962,7 @@ function ParentPortal({
                       targetPage = decodeURIComponent(
                         targetPage.split("redirectPage=")[1].split("&")[0],
                       );
-                    } catch (_) {}
+                    } catch (_) { }
                   }
                   targetPage = targetPage.replace(/^\/+/, "").trim();
                   if (targetPage.startsWith("Jadwal")) {
@@ -13982,8 +13980,8 @@ function ParentPortal({
                     onSelectChild &&
                       onSelectChild(
                         notif.student_id ||
-                          notif.studentId ||
-                          notif.data?.student_id,
+                        notif.studentId ||
+                        notif.data?.student_id,
                       );
                   }
                   const resolved = resolveRedirectPage(targetPage, "parents");
@@ -14600,7 +14598,7 @@ function ParentPortal({
                 </div>
               </div>
             </div>
-            </div>
+          </div>
         ) : null}
 
         {activePage === "Profile" && (
@@ -16959,9 +16957,6 @@ function ParentPortal({
         {activePage === "Help Videos" && (
           <PortalHelpGuidePage portalType="parent" />
         )}
-
-        {/* Global Footer rendered on all pages */}
-        <MauzeHomeCopyrightFooter />
       </main>
 
       {/* Amazon-style Bottom Navigation for Parent Portal (locked to bottom, 0 footer space) */}
@@ -20704,11 +20699,11 @@ function AdminPortal({
         localStorage.removeItem(`mauze_student_photo_${k}`);
         localStorage.removeItem(`mauze_photo_${k}`);
         localStorage.removeItem(`student_photo_${k}`);
-      } catch (_) {}
+      } catch (_) { }
     });
     try {
       localStorage.removeItem("activeChildPhoto");
-    } catch (_) {}
+    } catch (_) { }
 
     try {
       window.dispatchEvent(
@@ -20716,7 +20711,7 @@ function AdminPortal({
           detail: { studentId: numericSid || docId, photoUrl: "" }
         })
       );
-    } catch (_) {}
+    } catch (_) { }
 
     showAction("success", "Photo deleted successfully. You can now re-upload a new photo.");
   };
@@ -20741,7 +20736,7 @@ function AdminPortal({
       try {
         const fileExt = (file.name.split(".").pop() || "jpg").split("?")[0].toLowerCase();
         const fileName = `student-photos/${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt === "png" ? "png" : "jpg"}`;
-        
+
         let uploadPayload = file;
         if (compressedDataUrl && compressedDataUrl.startsWith("data:")) {
           const blob = dataUrlToBlob(compressedDataUrl);
@@ -20843,15 +20838,15 @@ function AdminPortal({
             localStorage.setItem(`mauze_student_photo_${k}`, cleanUrl);
             localStorage.setItem(`mauze_photo_${k}`, cleanUrl);
             localStorage.setItem(`student_photo_${k}`, cleanUrl);
-          } catch (_) {}
+          } catch (_) { }
         });
         try {
           localStorage.setItem("activeChildPhoto", cleanUrl);
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           window.dispatchEvent(new CustomEvent("student-photo-updated", { detail: { studentId: numericSid || docId, photoUrl: cleanUrl } }));
-        } catch (_) {}
+        } catch (_) { }
       }
 
       showAction("success", "Photo uploaded & profile picture updated everywhere!");
@@ -20924,7 +20919,7 @@ function AdminPortal({
       if (s.id && String(s.id) !== String(numericSid)) {
         try {
           await supabase.from(targetTable).update(payload).eq("id", s.id);
-        } catch (_) {}
+        } catch (_) { }
       }
 
       const { error } = await supabase.from(targetTable).upsert(payload, { onConflict: "student_id" });
@@ -20970,16 +20965,16 @@ function AdminPortal({
             localStorage.setItem(`mauze_student_photo_${k}`, finalPhoto);
             localStorage.setItem(`mauze_photo_${k}`, finalPhoto);
             localStorage.setItem(`student_photo_${k}`, finalPhoto);
-          } catch (_) {}
+          } catch (_) { }
         });
-        try { localStorage.setItem("activeChildPhoto", finalPhoto); } catch (_) {}
+        try { localStorage.setItem("activeChildPhoto", finalPhoto); } catch (_) { }
       } else {
         candidateKeys.forEach((k) => {
           try {
             localStorage.removeItem(`mauze_student_photo_${k}`);
             localStorage.removeItem(`mauze_photo_${k}`);
             localStorage.removeItem(`student_photo_${k}`);
-          } catch (_) {}
+          } catch (_) { }
         });
       }
 
@@ -20998,7 +20993,7 @@ function AdminPortal({
                 image: finalPhoto
               })
               .eq("student_id", sid);
-          } catch (_) {}
+          } catch (_) { }
         });
       }
 
@@ -21438,7 +21433,7 @@ function AdminPortal({
                 : stu
             )
           );
-        } catch (_) {}
+        } catch (_) { }
       }
       onShowAction("success", "Photo uploaded & profile picture updated!");
     } catch (err) {
@@ -34709,9 +34704,6 @@ function AdminPortal({
             </div>
           </div>
         )}
-
-        {/* Global Footer rendered on all pages */}
-        <MauzeHomeCopyrightFooter />
       </main>
 
       {/* WhatsApp Confirmation Popup — shown when results go live and auto-send is enabled */}
@@ -38959,8 +38951,8 @@ function TeacherPortal({
                       notif.url ||
                       ((notif.title &&
                         notif.title.toLowerCase().includes("tahfeez")) ||
-                      (notif.body &&
-                        notif.body.toLowerCase().includes("joined"))
+                        (notif.body &&
+                          notif.body.toLowerCase().includes("joined"))
                         ? "Online Tahfeez"
                         : "");
                     if (!rawRedirect) return;
@@ -38970,7 +38962,7 @@ function TeacherPortal({
                         targetPage = decodeURIComponent(
                           targetPage.split("redirectPage=")[1].split("&")[0],
                         );
-                      } catch (_) {}
+                      } catch (_) { }
                     }
                     targetPage = targetPage.replace(/^\/+/, "").trim();
                     if (targetPage.startsWith("Jadwal")) {
@@ -38988,8 +38980,8 @@ function TeacherPortal({
                       setActiveStudentId &&
                         setActiveStudentId(
                           notif.student_id ||
-                            notif.studentId ||
-                            notif.data?.student_id,
+                          notif.studentId ||
+                          notif.data?.student_id,
                         );
                     }
                     const resolved = resolveRedirectPage(targetPage, "teacher");
@@ -39044,8 +39036,8 @@ function TeacherPortal({
                         </h4>
                         <span
                           className={`badal-home-pill ${shiftedBadalStudents.length === 0
-                              ? "pill-regular"
-                              : ""
+                            ? "pill-regular"
+                            : ""
                             }`}
                         >
                           {shiftedBadalStudents.length > 0 ? (
@@ -39114,8 +39106,8 @@ function TeacherPortal({
                       <div className="badal-modal-header-left">
                         <div
                           className={`badal-modal-icon-bubble ${shiftedBadalStudents.length === 0
-                              ? "bubble-regular"
-                              : ""
+                            ? "bubble-regular"
+                            : ""
                             }`}
                         >
                           {shiftedBadalStudents.length > 0 ? (
@@ -44026,7 +44018,7 @@ function TeacherPortal({
                   </div>
                 </div>
               )}
-              </div>
+            </div>
           ) : activePage === "Inbox" ? (
             <div className="inbox-container fade-in mauze-premium-notifications">
               <div
@@ -45398,9 +45390,6 @@ function TeacherPortal({
             <PortalHelpGuidePage portalType="teacher" />
           ) : null}
         </section>
-
-        {/* Global Footer rendered on all pages */}
-        <MauzeHomeCopyrightFooter />
       </main>
 
       {teacherDownloadPopup && (
