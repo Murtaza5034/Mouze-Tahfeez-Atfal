@@ -14600,7 +14600,6 @@ function ParentPortal({
                 </div>
               </div>
             </div>
-            <MauzeHomeCopyrightFooter />
             </div>
         ) : null}
 
@@ -16960,6 +16959,9 @@ function ParentPortal({
         {activePage === "Help Videos" && (
           <PortalHelpGuidePage portalType="parent" />
         )}
+
+        {/* Global Footer rendered on all pages */}
+        <MauzeHomeCopyrightFooter />
       </main>
 
       {/* Amazon-style Bottom Navigation for Parent Portal (locked to bottom, 0 footer space) */}
@@ -34707,6 +34709,9 @@ function AdminPortal({
             </div>
           </div>
         )}
+
+        {/* Global Footer rendered on all pages */}
+        <MauzeHomeCopyrightFooter />
       </main>
 
       {/* WhatsApp Confirmation Popup — shown when results go live and auto-send is enabled */}
@@ -35138,6 +35143,13 @@ function AdminPortal({
           }
         />
       )}
+
+      {/* Pinned Bottom Copyright Bar for Admin */}
+      <div className="admin-pinned-copyright-bar">
+        <span className="amazon-nav-pinned-bullet">✦</span>
+        <span className="amazon-nav-pinned-text">© Mauze Tahfeez - Galiakot.</span>
+        <span className="amazon-nav-pinned-bullet">✦</span>
+      </div>
     </div>
   );
 }
@@ -44016,7 +44028,6 @@ function TeacherPortal({
                   </div>
                 </div>
               )}
-              <MauzeHomeCopyrightFooter />
               </div>
           ) : activePage === "Inbox" ? (
             <div className="inbox-container fade-in mauze-premium-notifications">
@@ -45389,6 +45400,9 @@ function TeacherPortal({
             <PortalHelpGuidePage portalType="teacher" />
           ) : null}
         </section>
+
+        {/* Global Footer rendered on all pages */}
+        <MauzeHomeCopyrightFooter />
       </main>
 
       {teacherDownloadPopup && (

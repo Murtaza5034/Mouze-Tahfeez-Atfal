@@ -90,6 +90,13 @@ export default function AmazonBottomNav({
       className={`amazon-bottom-nav ${isKeyboardOpen || isHidden ? "keyboard-hidden nav-hidden" : ""}`}
       aria-label="Portal Bottom Navigation"
     >
+      {/* Pinned Copyright Ribbon across all pages */}
+      <div className="amazon-nav-pinned-footer" title="Mauze Tahfeez - Galiakot">
+        <span className="amazon-nav-pinned-bullet">✦</span>
+        <span className="amazon-nav-pinned-text">© Mauze Tahfeez - Galiakot.</span>
+        <span className="amazon-nav-pinned-bullet">✦</span>
+      </div>
+
       <div className="amazon-nav-tabs-wrapper">
         {/* Subtle Top Indicator Bar */}
         {hasActive && (

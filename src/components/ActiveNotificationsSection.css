@@ -673,7 +673,7 @@
   width: 100%;
   margin-top: 36px;
   margin-bottom: 24px;
-  padding: 16px 0 10px 0;
+  padding: 16px 0 95px 0;
   text-align: center;
   position: relative;
   box-sizing: border-box;
@@ -710,6 +710,60 @@
   color: #7d6553;
   letter-spacing: 0.04em;
   line-height: 1.5;
+}
+
+/* ==========================================================================
+   PINNED COPYRIGHT STRIP ON BOTTOM NAV & ADMIN PORTAL
+   ========================================================================== */
+
+.amazon-nav-pinned-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.03) 0%, rgba(212, 175, 55, 0.16) 50%, rgba(212, 175, 55, 0.03) 100%);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.22);
+  box-sizing: border-box;
+  pointer-events: none;
+  user-select: none;
+}
+
+.amazon-nav-pinned-text {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #7d6553;
+  white-space: nowrap;
+}
+
+.amazon-nav-pinned-bullet {
+  color: #d4af37;
+  font-size: 0.58rem;
+  opacity: 0.85;
+}
+
+.admin-pinned-copyright-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+  z-index: 999;
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
 }
 
 /* ==========================================================================
@@ -808,5 +862,31 @@
 
 .dark-theme .mauze-copyright-text,
 .dark-mode .mauze-copyright-text {
-  color: #9c8471;
+  color: #cbb49e;
 }
+
+.dark-theme .amazon-nav-pinned-footer,
+.dark-mode .amazon-nav-pinned-footer,
+[data-theme="dark"] .amazon-nav-pinned-footer,
+[data-theme="cyber-neon"] .amazon-nav-pinned-footer,
+[data-theme="ashara"] .amazon-nav-pinned-footer {
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.04) 0%, rgba(212, 175, 55, 0.2) 50%, rgba(212, 175, 55, 0.04) 100%);
+  border-bottom-color: rgba(212, 175, 55, 0.28);
+}
+
+.dark-theme .amazon-nav-pinned-text,
+.dark-mode .amazon-nav-pinned-text,
+[data-theme="dark"] .amazon-nav-pinned-text,
+[data-theme="cyber-neon"] .amazon-nav-pinned-text,
+[data-theme="ashara"] .amazon-nav-pinned-text {
+  color: #fceec5;
+}
+
+.dark-theme .admin-pinned-copyright-bar,
+.dark-mode .admin-pinned-copyright-bar,
+[data-theme="dark"] .admin-pinned-copyright-bar {
+  background: rgba(22, 18, 15, 0.92);
+  border-top-color: rgba(212, 175, 55, 0.28);
+}
+
+
