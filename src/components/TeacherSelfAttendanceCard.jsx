@@ -30,13 +30,7 @@ import {
   openDeviceLocationSettings,
 } from "../utils/attendanceSettingsHelper";
 import "./TeacherSelfAttendanceCard.css";
-import {
-  isZeroOpenBridgeAvailable,
-  hasZeroOpenBackgroundPermission,
-  syncZeroOpenAttendance,
-  requestZeroOpenBackgroundPermission,
-  notifyNativeAttendanceMarked,
-} from "../utils/attendanceBackgroundSync";
+import { notifyNativeAttendanceMarked } from "../utils/attendanceBackgroundSync";
 
 /**
  * Format a Date object or timestamp into 12-hour display string (e.g. "@ 4:26 PM")
@@ -507,53 +501,6 @@ export default function TeacherSelfAttendanceCard({
     if (typeof window === "undefined" || !window.localStorage) return false;
     return localStorage.getItem(`mauze_loc_disabled_${todayKey}`) === "true";
   }, [todayKey]);
-
-  // -------------------------------------------------------------------------
-  // Zero-open background service sync (Android app only — no-op on web).
-  // Pushes teacher + venue context to native so attendance marks even
-  // with the app fully closed. Re-syncs on every mount/settings change.
-  // -------------------------------------------------------------------------
-  const [zeroOpenBridge, setZeroOpenBridge] = useState(false);
-  const [zeroOpenBgPerm, setZeroOpenBgPerm] = useState(null);
-
-  useEffect(() => {
-    if (!teacherId || !settingsLoaded) return;
-    try {
-      if (isZeroOpenBridgeAvailable()) {
-        setZeroOpenBridge(true);
-        syncZeroOpenAttendance({
-          teacherId,
-          teacherName,
-          isKibar: isKibarTeacher,
-          settings,
-        });
-        setZeroOpenBgPerm(hasZeroOpenBackgroundPermission());
-      }
-    } catch (_) {}
-  }, [teacherId, teacherName, isKibarTeacher, settings, settingsLoaded]);
-
-  useEffect(() => {
-    const onBgResult = (e) => {
-      try {
-        setZeroOpenBgPerm(Boolean(e?.detail?.granted));
-      } catch (_) {}
-    };
-    const recheck = () => {
-      try {
-        if (isZeroOpenBridgeAvailable()) {
-          setZeroOpenBgPerm(hasZeroOpenBackgroundPermission());
-        }
-      } catch (_) {}
-    };
-    window.addEventListener("mauze-bg-location-result", onBgResult);
-    document.addEventListener("visibilitychange", recheck);
-    window.addEventListener("focus", recheck);
-    return () => {
-      window.removeEventListener("mauze-bg-location-result", onBgResult);
-      document.removeEventListener("visibilitychange", recheck);
-      window.removeEventListener("focus", recheck);
-    };
-  }, []);
 
   // Reset auto-mark guard each new day, or lock it permanently when already marked
   useEffect(() => {
@@ -1206,48 +1153,6 @@ export default function TeacherSelfAttendanceCard({
               <span>Closes in {windowStatus.minutesRemaining}m</span>
             </div>
           </div>
-
-          {/* Zero-open status (Android app only) */}
-          {zeroOpenBridge && zeroOpenBgPerm === false && !isAlreadyMarked ? (
-            <button
-              type="button"
-              onClick={() => requestZeroOpenBackgroundPermission()}
-              title="Allow background location for zero-open auto-mark"
-              style={{
-                marginTop: 8,
-                width: "100%",
-                border: "1px solid rgba(99,102,241,0.45)",
-                background: "linear-gradient(135deg,#eef2ff,#f5f3ff)",
-                color: "#3730a3",
-                borderRadius: 12,
-                padding: "8px 10px",
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              🌙 Zero-open ready — tap to Allow all the time, then attendance
-              marks even with the app closed
-            </button>
-          ) : null}
-          {zeroOpenBridge && zeroOpenBgPerm === true && !isAlreadyMarked ? (
-            <div
-              style={{
-                marginTop: 8,
-                width: "100%",
-                border: "1px solid rgba(39,174,96,0.4)",
-                background: "linear-gradient(135deg,#ecfdf5,#f0fdf4)",
-                color: "#166534",
-                borderRadius: 12,
-                padding: "7px 10px",
-                fontSize: 12,
-                fontWeight: 700,
-                textAlign: "center",
-              }}
-            >
-              🌙 Zero-open active — attendance will mark even with the app closed
-            </div>
-          ) : null}
 
           {/* Instant Auto-Mark pulse (when inside venue) */}
           {isInsideGeofence && !isAlreadyMarked && autoMarkCountdown !== null && (

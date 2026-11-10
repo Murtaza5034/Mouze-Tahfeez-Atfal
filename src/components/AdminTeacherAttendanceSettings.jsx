@@ -27,7 +27,8 @@ import {
   checkAttendanceWindow,
   getExactUserLocation,
 } from "../utils/attendanceSettingsHelper";
-import { loadGoogleMapsApi } from "../utils/googleMapsLoader";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import {
   AdminTeacherRankingModal,
   AdminTeacherRankingTriggerButton,
@@ -43,6 +44,14 @@ const ALL_DAYS = [
   "Friday",
   "Saturday",
 ];
+
+// Google Maps Tile Endpoints (Streets, Satellite, Hybrid, Terrain)
+const GOOGLE_TILE_URLS = {
+  roadmap: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+  satellite: "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+  hybrid: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+  terrain: "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}",
+};
 
 // Original Google Map Types
 const GOOGLE_MAP_TYPES = {
@@ -127,10 +136,13 @@ export default function AdminTeacherAttendanceSettings({
   const googleMapRef = useRef(null);
   const googleMarkerRef = useRef(null);
   const googleCircleRef = useRef(null);
-  const googleInfoWindowRef = useRef(null);
-  const googleAutocompleteRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const searchTimeoutRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const radiusRef = useRef(radius);
+  radiusRef.current = radius;
+  const venueNameRef = useRef(venueName);
+  venueNameRef.current = venueName;
 
   // Load settings on section change
   const loadSettings = useCallback(async (sectionKey) => {
@@ -161,219 +173,167 @@ export default function AdminTeacherAttendanceSettings({
   }, [selectedSection, loadSettings]);
 
   // -------------------------------------------------------------------------
-  // Initialize Original Google Maps API
+  // Initialize Leaflet Google Maps View (Streets, Satellite, Hybrid, Terrain)
   // -------------------------------------------------------------------------
   useEffect(() => {
     let isMounted = true;
+    if (!mapContainerRef.current) return;
 
-    async function initGoogleMap() {
-      if (!mapContainerRef.current) return;
+    const lat = Number(venueLat) || DEFAULT_ATTENDANCE_SETTINGS.venue_lat;
+    const lng = Number(venueLng) || DEFAULT_ATTENDANCE_SETTINGS.venue_lng;
+    const rad = Number(radius) || DEFAULT_ATTENDANCE_SETTINGS.radius;
 
-      const lat = Number(venueLat) || DEFAULT_ATTENDANCE_SETTINGS.venue_lat;
-      const lng = Number(venueLng) || DEFAULT_ATTENDANCE_SETTINGS.venue_lng;
-      const rad = Number(radius) || DEFAULT_ATTENDANCE_SETTINGS.radius;
+    try {
+      if (!googleMapRef.current) {
+        const map = L.map(mapContainerRef.current, {
+          center: [lat, lng],
+          zoom: 19,
+          maxZoom: 21,
+          zoomControl: true,
+          attributionControl: false,
+        });
 
-      try {
-        const googleMaps = await loadGoogleMapsApi();
-        if (!isMounted || !mapContainerRef.current) return;
-
-        if (!googleMapRef.current) {
-          // Create Original Google Maps Instance
-          const map = new googleMaps.Map(mapContainerRef.current, {
-            center: { lat, lng },
-            zoom: 19,
-            mapTypeId: activeMapLayerKey || "roadmap",
-            mapTypeControl: false,
-            streetViewControl: true,
-            fullscreenControl: true,
-            zoomControl: true,
-            gestureHandling: "greedy",
-            styles: [
-              {
-                featureType: "poi",
-                elementType: "labels",
-                stylers: [{ visibility: "on" }],
-              },
-            ],
-          });
-
-          // Custom Gold Mosque Pin Icon SVG
-          const mosquePinSvg = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
-            <svg xmlns="http://www.w3.org/2000/svg" width="46" height="54" viewBox="0 0 46 54">
-              <defs>
-                <filter id="shadow" x="-30%" y="-20%" width="160%" height="160%">
-                  <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#000000" flood-opacity="0.4"/>
-                </filter>
-                <linearGradient id="goldPin" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#fae392"/>
-                  <stop offset="45%" stop-color="#d4af37"/>
-                  <stop offset="100%" stop-color="#997a15"/>
-                </linearGradient>
-              </defs>
-              <path d="M23 2 C11.5 2 2 11.5 2 23 C2 35 23 52 23 52 C23 52 44 35 44 23 C44 11.5 34.5 2 23 2 Z" fill="url(#goldPin)" stroke="#ffffff" stroke-width="2.5" filter="url(#shadow)"/>
-              <circle cx="23" cy="22" r="14.5" fill="#ffffff"/>
-              <text x="23" y="27" font-size="16" text-anchor="middle" dominant-baseline="middle">🕌</text>
-            </svg>
-          `)}`;
-
-          const marker = new googleMaps.Marker({
-            position: { lat, lng },
-            map,
-            draggable: true,
-            title: venueName || "Venue Location",
-            animation: googleMaps.Animation.DROP,
-            icon: {
-              url: mosquePinSvg,
-              scaledSize: new googleMaps.Size(42, 50),
-              anchor: new googleMaps.Point(21, 50),
-            },
-          });
-
-          const circle = new googleMaps.Circle({
-            map,
-            center: { lat, lng },
-            radius: rad,
-            fillColor: "#d4af37",
-            fillOpacity: 0.22,
-            strokeColor: "#b8941f",
-            strokeOpacity: 0.85,
-            strokeWeight: 2.5,
-            clickable: false,
-          });
-
-          const infoWindow = new googleMaps.InfoWindow({
-            content: `<div style="font-family:inherit;padding:4px 6px;color:#2c2518;">
-              <strong style="font-size:13px;color:#856404;">🕌 ${venueName || "Attendance Venue"}</strong><br/>
-              <span style="font-size:11px;color:#666;">Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)}</span><br/>
-              <span style="font-size:11px;color:#2e7d32;font-weight:bold;">Radius: ${rad}m</span>
-            </div>`,
-          });
-
-          marker.addListener("click", () => {
-            infoWindow.open(map, marker);
-          });
-
-          // Marker dragging
-          marker.addListener("drag", (e) => {
-            const curLat = e.latLng.lat();
-            const curLng = e.latLng.lng();
-            circle.setCenter({ lat: curLat, lng: curLng });
-          });
-
-          marker.addListener("dragend", (e) => {
-            const curLat = e.latLng.lat();
-            const curLng = e.latLng.lng();
-            const rLat = Math.round(curLat * 1e7) / 1e7;
-            const rLng = Math.round(curLng * 1e7) / 1e7;
-            setVenueLat(rLat);
-            setVenueLng(rLng);
-            circle.setCenter({ lat: curLat, lng: curLng });
-            infoWindow.setContent(
-              `<div style="font-family:inherit;padding:4px 6px;color:#2c2518;">
-                <strong style="font-size:13px;color:#856404;">🕌 ${venueName || "Attendance Venue"}</strong><br/>
-                <span style="font-size:11px;color:#666;">Lat: ${rLat.toFixed(6)}, Lng: ${rLng.toFixed(6)}</span><br/>
-                <span style="font-size:11px;color:#2e7d32;font-weight:bold;">Radius: ${radius}m</span>
-              </div>`
-            );
-          });
-
-          // Map click
-          map.addListener("click", (e) => {
-            const clickLat = e.latLng.lat();
-            const clickLng = e.latLng.lng();
-            const rLat = Math.round(clickLat * 1e7) / 1e7;
-            const rLng = Math.round(clickLng * 1e7) / 1e7;
-            setVenueLat(rLat);
-            setVenueLng(rLng);
-            marker.setPosition({ lat: clickLat, lng: clickLng });
-            circle.setCenter({ lat: clickLat, lng: clickLng });
-            infoWindow.setContent(
-              `<div style="font-family:inherit;padding:4px 6px;color:#2c2518;">
-                <strong style="font-size:13px;color:#856404;">🕌 ${venueName || "Attendance Venue"}</strong><br/>
-                <span style="font-size:11px;color:#666;">Lat: ${rLat.toFixed(6)}, Lng: ${rLng.toFixed(6)}</span><br/>
-                <span style="font-size:11px;color:#2e7d32;font-weight:bold;">Radius: ${radius}m</span>
-              </div>`
-            );
-          });
-
-          googleMapRef.current = map;
-          googleMarkerRef.current = marker;
-          googleCircleRef.current = circle;
-          googleInfoWindowRef.current = infoWindow;
-
-          // Setup Google Places Autocomplete if available
-          if (searchInputRef.current && googleMaps.places) {
-            try {
-              const autocomplete = new googleMaps.places.Autocomplete(searchInputRef.current, {
-                fields: ["geometry", "name", "formatted_address"],
-              });
-              autocomplete.bindTo("bounds", map);
-
-              autocomplete.addListener("place_changed", () => {
-                const place = autocomplete.getPlace();
-                if (place.geometry && place.geometry.location) {
-                  const pLat = place.geometry.location.lat();
-                  const pLng = place.geometry.location.lng();
-                  const rLat = Math.round(pLat * 1e7) / 1e7;
-                  const rLng = Math.round(pLng * 1e7) / 1e7;
-
-                  setVenueLat(rLat);
-                  setVenueLng(rLng);
-                  if (place.name) {
-                    setVenueName(place.name);
-                  }
-                  setSearchQuery(place.formatted_address || place.name || "");
-
-                  map.setCenter({ lat: pLat, lng: pLng });
-                  map.setZoom(19);
-                  marker.setPosition({ lat: pLat, lng: pLng });
-                  circle.setCenter({ lat: pLat, lng: pLng });
-
-                  if (onShowAction) {
-                    onShowAction(
-                      "success",
-                      `Google Map centered to: ${place.name || place.formatted_address}`
-                    );
-                  }
-                }
-              });
-              googleAutocompleteRef.current = autocomplete;
-            } catch (autoErr) {
-              console.warn("Places autocomplete setup warning:", autoErr);
-            }
+        const tileLayer = L.tileLayer(
+          GOOGLE_TILE_URLS[activeMapLayerKey] || GOOGLE_TILE_URLS.roadmap,
+          {
+            maxZoom: 21,
+            subdomains: ["mt0", "mt1", "mt2", "mt3"],
           }
-        } else {
-          // Update existing Google Map
-          const map = googleMapRef.current;
-          const marker = googleMarkerRef.current;
-          const circle = googleCircleRef.current;
+        ).addTo(map);
 
-          if (map && marker && circle) {
-            const newPos = { lat, lng };
-            marker.setPosition(newPos);
-            circle.setCenter(newPos);
-            circle.setRadius(rad);
-          }
+        const mosqueIcon = L.divIcon({
+          className: "mauze-leaflet-mosque-pin",
+          html: `
+            <div style="position:relative; width:44px; height:52px; transform:translate(-22px, -52px); filter:drop-shadow(0 4px 6px rgba(0,0,0,0.45)); cursor:grab;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="44" height="52" viewBox="0 0 46 54">
+                <defs>
+                  <linearGradient id="goldPinLeaflet" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fae392"/>
+                    <stop offset="45%" stop-color="#d4af37"/>
+                    <stop offset="100%" stop-color="#997a15"/>
+                  </linearGradient>
+                </defs>
+                <path d="M23 2 C11.5 2 2 11.5 2 23 C2 35 23 52 23 52 C23 52 44 35 44 23 C44 11.5 34.5 2 23 2 Z" fill="url(#goldPinLeaflet)" stroke="#ffffff" stroke-width="2.5"/>
+                <circle cx="23" cy="22" r="14.5" fill="#ffffff"/>
+                <text x="23" y="27" font-size="16" text-anchor="middle" dominant-baseline="middle">🕌</text>
+              </svg>
+            </div>
+          `,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+
+        const marker = L.marker([lat, lng], {
+          icon: mosqueIcon,
+          draggable: true,
+          autoPan: true,
+        }).addTo(map);
+
+        const circle = L.circle([lat, lng], {
+          radius: rad,
+          color: "#b8941f",
+          weight: 2.5,
+          opacity: 0.85,
+          fillColor: "#d4af37",
+          fillOpacity: 0.22,
+        }).addTo(map);
+
+        const updatePopup = (tLat, tLng, tRad, tName) => {
+          marker.bindPopup(`
+            <div style="font-family:inherit;padding:4px 6px;color:#2c2518;min-width:140px;">
+              <strong style="font-size:13px;color:#856404;">🕌 ${tName || "Attendance Venue"}</strong><br/>
+              <span style="font-size:11px;color:#666;">Lat: ${Number(tLat).toFixed(6)}, Lng: ${Number(tLng).toFixed(6)}</span><br/>
+              <span style="font-size:11px;color:#2e7d32;font-weight:bold;">Radius: ${tRad}m</span>
+            </div>
+          `);
+        };
+        updatePopup(lat, lng, rad, venueName);
+
+        marker.on("drag", (e) => {
+          const cur = e.target.getLatLng();
+          circle.setLatLng(cur);
+        });
+
+        marker.on("dragend", (e) => {
+          const cur = e.target.getLatLng();
+          const rLat = Math.round(cur.lat * 1e7) / 1e7;
+          const rLng = Math.round(cur.lng * 1e7) / 1e7;
+          setVenueLat(rLat);
+          setVenueLng(rLng);
+          circle.setLatLng(cur);
+          updatePopup(rLat, rLng, radiusRef.current, venueNameRef.current);
+        });
+
+        map.on("click", (e) => {
+          const { lat: cLat, lng: cLng } = e.latlng;
+          const rLat = Math.round(cLat * 1e7) / 1e7;
+          const rLng = Math.round(cLng * 1e7) / 1e7;
+          setVenueLat(rLat);
+          setVenueLng(rLng);
+          marker.setLatLng([cLat, cLng]);
+          circle.setLatLng([cLat, cLng]);
+          updatePopup(rLat, rLng, radiusRef.current, venueNameRef.current);
+        });
+
+        googleMapRef.current = map;
+        tileLayerRef.current = tileLayer;
+        googleMarkerRef.current = marker;
+        googleCircleRef.current = circle;
+
+        setTimeout(() => {
+          if (map) map.invalidateSize();
+        }, 250);
+      } else {
+        const marker = googleMarkerRef.current;
+        const circle = googleCircleRef.current;
+        if (marker && circle) {
+          marker.setLatLng([lat, lng]);
+          circle.setLatLng([lat, lng]);
+          circle.setRadius(rad);
         }
-      } catch (err) {
-        console.warn("Google Maps API initialization notice:", err);
-      } finally {
-        if (isMounted) setIsMapLoading(false);
       }
+    } catch (err) {
+      console.warn("Map initialization notice:", err);
+    } finally {
+      if (isMounted) setIsMapLoading(false);
     }
-
-    initGoogleMap();
 
     return () => {
       isMounted = false;
     };
-  }, [venueLat, venueLng, radius, venueName, activeMapLayerKey, onShowAction]);
+  }, []);
+
+  // Keep marker & circle synced with venueLat/venueLng/radius updates
+  useEffect(() => {
+    if (!googleMapRef.current || !googleMarkerRef.current || !googleCircleRef.current) return;
+    const lat = Number(venueLat) || DEFAULT_ATTENDANCE_SETTINGS.venue_lat;
+    const lng = Number(venueLng) || DEFAULT_ATTENDANCE_SETTINGS.venue_lng;
+    const rad = Number(radius) || DEFAULT_ATTENDANCE_SETTINGS.radius;
+
+    const curPos = googleMarkerRef.current.getLatLng();
+    if (Math.abs(curPos.lat - lat) > 1e-6 || Math.abs(curPos.lng - lng) > 1e-6) {
+      googleMarkerRef.current.setLatLng([lat, lng]);
+      googleCircleRef.current.setLatLng([lat, lng]);
+      googleMapRef.current.panTo([lat, lng]);
+    }
+    googleCircleRef.current.setRadius(rad);
+  }, [venueLat, venueLng, radius]);
+
+  // Cleanup Leaflet map on unmount
+  useEffect(() => {
+    return () => {
+      if (googleMapRef.current) {
+        googleMapRef.current.remove();
+        googleMapRef.current = null;
+      }
+    };
+  }, []);
 
   // Switch Map Layer (Google Streets, Satellite, Hybrid, Terrain)
   const handleSwitchMapLayer = (layerKey) => {
     setActiveMapLayerKey(layerKey);
-    if (googleMapRef.current) {
-      googleMapRef.current.setMapTypeId(layerKey);
+    if (tileLayerRef.current) {
+      tileLayerRef.current.setUrl(GOOGLE_TILE_URLS[layerKey] || GOOGLE_TILE_URLS.roadmap);
     }
   };
 
@@ -383,9 +343,9 @@ export default function AdminTeacherAttendanceSettings({
     setVenueLat(val);
     if (!isNaN(num) && googleMapRef.current && googleMarkerRef.current && googleCircleRef.current) {
       const currentLng = Number(venueLng) || DEFAULT_ATTENDANCE_SETTINGS.venue_lng;
-      const pos = { lat: num, lng: currentLng };
-      googleMarkerRef.current.setPosition(pos);
-      googleCircleRef.current.setCenter(pos);
+      const pos = [num, currentLng];
+      googleMarkerRef.current.setLatLng(pos);
+      googleCircleRef.current.setLatLng(pos);
       googleMapRef.current.panTo(pos);
     }
   };
@@ -395,9 +355,9 @@ export default function AdminTeacherAttendanceSettings({
     setVenueLng(val);
     if (!isNaN(num) && googleMapRef.current && googleMarkerRef.current && googleCircleRef.current) {
       const currentLat = Number(venueLat) || DEFAULT_ATTENDANCE_SETTINGS.venue_lat;
-      const pos = { lat: currentLat, lng: num };
-      googleMarkerRef.current.setPosition(pos);
-      googleCircleRef.current.setCenter(pos);
+      const pos = [currentLat, num];
+      googleMarkerRef.current.setLatLng(pos);
+      googleCircleRef.current.setLatLng(pos);
       googleMapRef.current.panTo(pos);
     }
   };
@@ -411,7 +371,7 @@ export default function AdminTeacherAttendanceSettings({
   };
 
   // -------------------------------------------------------------------------
-  // Location Search via Google Geocoder / Places
+  // Location Search via OpenStreetMap / Coordinates parser
   // -------------------------------------------------------------------------
   const executeSearch = async (query) => {
     if (!query || query.trim().length < 2) {
@@ -422,42 +382,53 @@ export default function AdminTeacherAttendanceSettings({
 
     setIsSearching(true);
     try {
-      if (typeof window !== "undefined" && window.google?.maps?.Geocoder) {
-        const geocoder = new window.google.maps.Geocoder();
-        geocoder.geocode({ address: query.trim() }, (results, status) => {
-          setIsSearching(false);
-          if (status === "OK" && results && results.length > 0) {
-            const mapped = results.slice(0, 6).map((r) => ({
-              place_id: r.place_id,
-              name: r.formatted_address.split(",")[0],
-              display_name: r.formatted_address,
-              lat: r.geometry.location.lat(),
-              lon: r.geometry.location.lng(),
-            }));
-            setSearchResults(mapped);
-            setShowSearchResults(true);
-          } else {
-            setSearchResults([]);
-            setShowSearchResults(false);
-          }
-        });
-      } else {
-        // Fallback geocoding if Google API is still bootstrapping
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-            query.trim()
-          )}&limit=6&addressdetails=1`,
-          { headers: { "Accept-Language": "en" } }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          setSearchResults(data || []);
+      // Check if user entered coordinates directly (e.g. "23.5358, 74.0045")
+      const coordMatch = query.trim().match(/^(-?\d+(\.\d+)?)[,\s]+(-?\d+(\.\d+)?)$/);
+      if (coordMatch) {
+        const cLat = parseFloat(coordMatch[1]);
+        const cLng = parseFloat(coordMatch[3]);
+        if (
+          !isNaN(cLat) &&
+          !isNaN(cLng) &&
+          cLat >= -90 &&
+          cLat <= 90 &&
+          cLng >= -180 &&
+          cLng <= 180
+        ) {
+          setSearchResults([
+            {
+              place_id: "coords",
+              name: `Coordinates (${cLat.toFixed(6)}, ${cLng.toFixed(6)})`,
+              display_name: `Latitude: ${cLat}, Longitude: ${cLng}`,
+              lat: cLat,
+              lon: cLng,
+            },
+          ]);
           setShowSearchResults(true);
+          setIsSearching(false);
+          return;
         }
-        setIsSearching(false);
+      }
+
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+          query.trim()
+        )}&limit=6&addressdetails=1`,
+        { headers: { "Accept-Language": "en" } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setSearchResults(data || []);
+        setShowSearchResults(true);
+      } else {
+        setSearchResults([]);
+        setShowSearchResults(false);
       }
     } catch (err) {
       console.warn("Location search error:", err);
+      setSearchResults([]);
+      setShowSearchResults(false);
+    } finally {
       setIsSearching(false);
     }
   };
@@ -489,17 +460,16 @@ export default function AdminTeacherAttendanceSettings({
     setVenueLat(roundLat);
     setVenueLng(roundLng);
 
-    const placeTitle = item.name || item.display_name.split(",")[0];
+    const placeTitle = item.name || (item.display_name && item.display_name.split(",")[0]);
     if (placeTitle && placeTitle.trim()) {
       setVenueName(placeTitle.trim());
     }
 
     if (googleMapRef.current && googleMarkerRef.current && googleCircleRef.current) {
-      const pos = { lat: roundLat, lng: roundLng };
-      googleMarkerRef.current.setPosition(pos);
-      googleCircleRef.current.setCenter(pos);
-      googleMapRef.current.setCenter(pos);
-      googleMapRef.current.setZoom(19);
+      const pos = [roundLat, roundLng];
+      googleMarkerRef.current.setLatLng(pos);
+      googleCircleRef.current.setLatLng(pos);
+      googleMapRef.current.setView(pos, 19);
     }
 
     setShowSearchResults(false);
@@ -561,12 +531,11 @@ export default function AdminTeacherAttendanceSettings({
     setSearchQuery("");
 
     if (googleMapRef.current && googleMarkerRef.current && googleCircleRef.current) {
-      const pos = { lat: defLat, lng: defLng };
-      googleMarkerRef.current.setPosition(pos);
-      googleCircleRef.current.setCenter(pos);
+      const pos = [defLat, defLng];
+      googleMarkerRef.current.setLatLng(pos);
+      googleCircleRef.current.setLatLng(pos);
       googleCircleRef.current.setRadius(defRad);
-      googleMapRef.current.setCenter(pos);
-      googleMapRef.current.setZoom(19);
+      googleMapRef.current.setView(pos, 19);
     }
 
     if (onShowAction) {
@@ -586,11 +555,10 @@ export default function AdminTeacherAttendanceSettings({
       setVenueLng(roundLng);
 
       if (googleMapRef.current && googleMarkerRef.current && googleCircleRef.current) {
-        const pos = { lat: roundLat, lng: roundLng };
-        googleMarkerRef.current.setPosition(pos);
-        googleCircleRef.current.setCenter(pos);
-        googleMapRef.current.setCenter(pos);
-        googleMapRef.current.setZoom(19);
+        const pos = [roundLat, roundLng];
+        googleMarkerRef.current.setLatLng(pos);
+        googleCircleRef.current.setLatLng(pos);
+        googleMapRef.current.setView(pos, 19);
       }
 
       if (onShowAction) {

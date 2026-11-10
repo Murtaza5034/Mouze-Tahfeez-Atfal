@@ -58,23 +58,6 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- Zero-open teacher attendance: location foreground service -->
-        <service
-            android:name=".AttendanceAutoMarkService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
-        <!-- Zero-open teacher attendance: restart after reboot / app update -->
-        <receiver
-            android:name=".AttendanceBootReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
         <!-- Default Notification Channel and Icon for Firebase Cloud Messaging -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
@@ -91,13 +74,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Geolocation Permissions for Teacher Attendance -->
+    <!-- Geolocation Permissions for Teacher Attendance (Foreground Only) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Zero-open auto-mark: background location + location foreground service -->
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Strip background location & foreground location service permissions for Google Play compliance -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />

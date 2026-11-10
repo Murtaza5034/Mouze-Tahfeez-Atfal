@@ -337,6 +337,18 @@
   z-index: 1;
 }
 
+.att-map-container .leaflet-container {
+  font-family: inherit;
+  width: 100%;
+  height: 100%;
+  background: #fdfbf7;
+}
+
+.mauze-leaflet-mosque-pin {
+  background: transparent !important;
+  border: none !important;
+}
+
 .att-map-wrapper {
   position: relative;
   width: 100%;
