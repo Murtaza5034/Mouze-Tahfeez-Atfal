@@ -312,13 +312,6 @@ export default function ActiveNotificationsSection({
           <div className="mauze-notifs-header-left">
             <div className="mauze-notifs-bell-icon">
               <Bell size={19} />
-              {hasUnread && (
-                <span
-                  className={`mauze-notifs-bell-pulse ${
-                    isCurrentViewed ? "pulse-red" : "pulse-green"
-                  }`}
-                />
-              )}
             </div>
             <div>
               <h3 className="mauze-notifs-title">
@@ -417,17 +410,9 @@ export default function ActiveNotificationsSection({
                         background: typeBg,
                         border: `1px solid ${typeBorder}`,
                         color: typeColor,
-                        position: "relative",
                       }}
                     >
                       <Bell size={16} />
-                      {/* Corner dot: Green blinking when unviewed, Red when viewed */}
-                      <span
-                        className={`mauze-notif-corner-pulse ${
-                          isViewed ? "corner-red" : "corner-green"
-                        }`}
-                        title={isViewed ? "Viewed" : "New / Unviewed"}
-                      />
                     </div>
 
                     <div className="mauze-notif-item-content">

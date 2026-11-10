@@ -35486,6 +35486,113 @@ function TeacherPortal({
     getAssignedRoles(user).includes("kibar-teacher") ||
     (typeof window !== "undefined" && window.location?.href?.includes("kibar"));
 
+  // Filter notifications strictly by role, portal (Atfal vs Kibar), and assigned student group
+  const teacherFilteredNotifications = useMemo(() => {
+    if (!Array.isArray(notifications)) return [];
+
+    const myStudentIds = new Set();
+    const myStudentNames = [];
+
+    (filteredStudents || []).forEach((s) => {
+      if (!s) return;
+      [s.id, s.student_id, s.studentId, s.its].forEach((val) => {
+        if (val) myStudentIds.add(String(val).toLowerCase().trim());
+      });
+      const name = String(s.name || s.student_name || "").toLowerCase().trim();
+      if (name.length >= 3) myStudentNames.push(name);
+    });
+
+    const myTeacherIdentifiers = [
+      user?.id,
+      user?.email,
+      user?.username,
+      user?.its,
+      teacherIdentity,
+      portalAccess?.teacher_id,
+      portalAccess?.teacher_name,
+      portalAccess?.its_number,
+      portalAccess?.full_name,
+    ]
+      .filter(Boolean)
+      .map((x) => String(x).toLowerCase().trim());
+
+    return notifications.filter((notif) => {
+      if (!notif) return false;
+
+      // 1. Portal section match: Atfal vs Kibar
+      const notifSection = String(
+        notif.section || notif.portal_section || notif.data?.section || ""
+      ).toLowerCase().trim();
+      if (isKibarTeacher) {
+        if (notifSection === "atfal") return false;
+      } else {
+        if (notifSection === "kibar") return false;
+      }
+
+      const tUser = String(notif.target_user || "").toLowerCase().trim();
+      const tRole = String(notif.target_role || "").toLowerCase().trim();
+      const titleLower = String(notif.title || "").toLowerCase();
+      const bodyLower = String(notif.body || "").toLowerCase();
+      const notifStudentId = String(
+        notif.data?.studentId ||
+        notif.data?.student_id ||
+        notif.student_id ||
+        notif.studentId ||
+        ""
+      ).toLowerCase().trim();
+
+      // 2. Explicit target user: must match this teacher or one of their group students
+      if (tUser && tUser !== "all" && tUser !== "everyone" && tUser !== "broadcast") {
+        const matchesTeacher = myTeacherIdentifiers.some(
+          (id) => id === tUser || (tUser.length >= 3 && (id.includes(tUser) || tUser.includes(id)))
+        );
+        const matchesMyStudent = myStudentIds.has(tUser);
+        if (!matchesTeacher && !matchesMyStudent) {
+          return false;
+        }
+        return true;
+      }
+
+      // 3. Student-specific notifications (Badal updates, progress, leave, attendance)
+      const isStudentSpecific =
+        Boolean(notifStudentId) ||
+        titleLower.includes("badal") ||
+        bodyLower.includes("badal") ||
+        bodyLower.includes("updated progress for") ||
+        bodyLower.includes("today's tahfeez progress for") ||
+        titleLower.includes("leave request") ||
+        bodyLower.includes("leave application");
+
+      if (isStudentSpecific) {
+        if (notifStudentId && myStudentIds.has(notifStudentId)) {
+          return true;
+        }
+        const mentionsMyStudent = myStudentNames.some((sName) =>
+          titleLower.includes(sName) || bodyLower.includes(sName)
+        );
+        if (mentionsMyStudent) {
+          return true;
+        }
+        return false;
+      }
+
+      // 4. Role targeting: must match teacher role for this portal
+      if (!tRole || tRole === "all" || tRole === "everyone" || tRole === "broadcast") {
+        return true;
+      }
+      if (
+        tRole === "teacher" ||
+        tRole === "teachers" ||
+        tRole === "staff" ||
+        (isKibarTeacher && tRole === "kibar-teacher")
+      ) {
+        return true;
+      }
+
+      return false;
+    });
+  }, [notifications, filteredStudents, teacherIdentity, portalAccess, user, isKibarTeacher]);
+
   const [showFatemiCalPicker, setShowFatemiCalPicker] = useState(false);
   const fatemiCal = useMemo(() => getFatemiCalendarMap(), []);
 
@@ -38935,7 +39042,7 @@ function TeacherPortal({
                 }}
               >
                 <ActiveNotificationsSection
-                  notifications={notifications}
+                  notifications={teacherFilteredNotifications}
                   dismissedNotifs={dismissedNotifs}
                   dismissedHomeNotifs={dismissedHomeNotifs}
                   onDismissHomeNotif={onDismissHomeNotif}
@@ -44033,13 +44140,13 @@ function TeacherPortal({
                   <h2>Notifications Inbox</h2>
                   <p>Track all system and direct alerts</p>
                 </div>
-                {notifications.filter((n) => !dismissedNotifs.includes(n.id))
+                {teacherFilteredNotifications.filter((n) => !dismissedNotifs.includes(n.id))
                   .length > 0 && (
                     <button
                       className="clear-history-btn"
                       onClick={() =>
                         onClearAllNotifs(
-                          notifications
+                          teacherFilteredNotifications
                             .filter((n) => !dismissedNotifs.includes(n.id))
                             .map((n) => n.id),
                         )
@@ -44050,10 +44157,10 @@ function TeacherPortal({
                   )}
               </div>
 
-              {notifications.filter((n) => !dismissedNotifs.includes(n.id))
+              {teacherFilteredNotifications.filter((n) => !dismissedNotifs.includes(n.id))
                 .length > 0 ? (
                 <div className="premium-notifications-list">
-                  {notifications
+                  {teacherFilteredNotifications
                     .filter((n) => !dismissedNotifs.includes(n.id))
                     .map((n, i) => (
                       <div
@@ -49874,41 +49981,136 @@ export default function App() {
       if (!notif) return false;
       if (portalRole === "admin" || portalRole === "kibar-admin") return true;
 
+      const curRole = String(portalRole || "").toLowerCase().trim();
+      const isUserKibar =
+        curRole.includes("kibar") ||
+        (typeof getSectionScope === "function" && getSectionScope() === "kibar");
+
+      // 1. Portal section match (Kibar vs Atfal)
+      const notifSection = String(
+        notif.section ||
+        notif.portal_section ||
+        notif.data?.section ||
+        notif.data?.portal_section ||
+        ""
+      ).toLowerCase().trim();
+
+      if (isUserKibar) {
+        if (notifSection === "atfal") return false;
+      } else {
+        if (notifSection === "kibar") return false;
+      }
+
       const tRole = String(notif.target_role || "").toLowerCase().trim();
       const tUser = String(notif.target_user || "").toLowerCase().trim();
+      const titleLower = String(notif.title || "").toLowerCase();
+      const bodyLower = String(notif.body || "").toLowerCase();
+      const notifStudentId = String(
+        notif.data?.studentId ||
+        notif.data?.student_id ||
+        notif.student_id ||
+        notif.studentId ||
+        ""
+      ).toLowerCase().trim();
 
-      // 1. If specific target user is set
-      if (tUser && tUser !== "all" && tUser !== "everyone") {
-        const candidateMatches = [
-          user?.id,
-          user?.email,
-          user?.username,
-          user?.its,
-          portalAccess?.its_number,
-          portalAccess?.teacher_id,
-          portalAccess?.teacher_name,
-          parentData?.studentProfile?.id,
-          parentData?.studentProfile?.student_id,
-          parentData?.studentProfile?.its,
-          parentData?.studentProfile?.name,
-        ]
-          .filter(Boolean)
-          .map((s) => String(s).toLowerCase().trim());
+      // Gather candidate matches for this logged in user
+      const candidateMatches = [
+        user?.id,
+        user?.email,
+        user?.username,
+        user?.its,
+        portalAccess?.its_number,
+        portalAccess?.teacher_id,
+        portalAccess?.teacher_name,
+        portalAccess?.full_name,
+        teacherData?.teacherIdentity,
+        parentData?.studentProfile?.id,
+        parentData?.studentProfile?.student_id,
+        parentData?.studentProfile?.its,
+        parentData?.studentProfile?.name,
+      ]
+        .filter(Boolean)
+        .map((s) => String(s).toLowerCase().trim());
 
-        if (candidateMatches.includes(tUser)) return true;
-        if (
-          candidateMatches.some(
-            (c) =>
-              c === tUser ||
-              (tUser.length >= 3 &&
-                (c.includes(tUser) || tUser.includes(c))),
-          )
-        ) {
+      // If user is a teacher, also collect their assigned students' IDs and names
+      const teacherStudentIds = new Set();
+      const teacherStudentNames = [];
+      if (curRole === "teacher" || curRole === "kibar-teacher") {
+        (teacherData?.filteredStudents || []).forEach((s) => {
+          if (!s) return;
+          [s.id, s.student_id, s.studentId, s.its].forEach((v) => {
+            if (v) teacherStudentIds.add(String(v).toLowerCase().trim());
+          });
+          const n = String(s.name || s.student_name || "").toLowerCase().trim();
+          if (n.length >= 3) teacherStudentNames.push(n);
+        });
+      }
+
+      // 2. Explicit target user handling
+      if (tUser && tUser !== "all" && tUser !== "everyone" && tUser !== "broadcast") {
+        const matchesUser = candidateMatches.some(
+          (c) =>
+            c === tUser ||
+            (tUser.length >= 3 && (c.includes(tUser) || tUser.includes(c))),
+        );
+        const matchesTeacherStudent = teacherStudentIds.has(tUser);
+        if (matchesUser || matchesTeacherStudent) {
           return true;
+        }
+        // Notification is explicitly targeted to someone else: MUST NOT LEAK!
+        return false;
+      }
+
+      // 3. Student-specific notifications (Badal updates, student progress, leave, attendance)
+      const isStudentSpecific =
+        Boolean(notifStudentId) ||
+        titleLower.includes("badal") ||
+        bodyLower.includes("badal") ||
+        bodyLower.includes("updated progress for") ||
+        bodyLower.includes("today's tahfeez progress for") ||
+        titleLower.includes("leave request") ||
+        bodyLower.includes("leave application");
+
+      if (isStudentSpecific) {
+        if (curRole === "teacher" || curRole === "kibar-teacher") {
+          if (notifStudentId && teacherStudentIds.has(notifStudentId)) {
+            return true;
+          }
+          const mentionsMyStudent = teacherStudentNames.some(
+            (sn) => titleLower.includes(sn) || bodyLower.includes(sn),
+          );
+          if (mentionsMyStudent) {
+            return true;
+          }
+          return false;
+        } else if (
+          curRole === "parents" ||
+          curRole === "student" ||
+          curRole === "kibar-student"
+        ) {
+          const parentSid = String(
+            parentData?.studentProfile?.id ||
+              parentData?.studentProfile?.student_id ||
+              "",
+          ).toLowerCase().trim();
+          const parentSname = String(
+            parentData?.studentProfile?.name || "",
+          ).toLowerCase().trim();
+          if (notifStudentId && parentSid && notifStudentId === parentSid) {
+            return true;
+          }
+          if (
+            parentSname &&
+            parentSname.length >= 3 &&
+            (titleLower.includes(parentSname) || bodyLower.includes(parentSname))
+          ) {
+            return true;
+          }
+          return false;
         }
       }
 
-      // 2. Target role matching
+      // 4. Role targeting
       if (
         !tRole ||
         tRole === "all" ||
@@ -49918,12 +50120,17 @@ export default function App() {
         return true;
       }
 
-      const curRole = String(portalRole || "").toLowerCase().trim();
-      if (tRole === curRole) return true;
+      const curRoleLower = curRole;
+      if (tRole === curRoleLower) return true;
 
       if (
         (curRole === "teacher" || curRole === "kibar-teacher") &&
-        ["teacher", "teachers", "kibar-teacher", "staff"].includes(tRole)
+        [
+          "teacher",
+          "teachers",
+          "staff",
+          isUserKibar ? "kibar-teacher" : "teacher",
+        ].includes(tRole)
       ) {
         return true;
       }
@@ -49937,7 +50144,7 @@ export default function App() {
           "parent",
           "student",
           "students",
-          "kibar-student",
+          isUserKibar ? "kibar-student" : "student",
         ].includes(tRole)
       ) {
         return true;
