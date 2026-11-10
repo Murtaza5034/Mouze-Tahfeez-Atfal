@@ -170,6 +170,9 @@ import WhatsAppBotControlCard from "./components/WhatsAppBotControlCard";
 import WhatsAppBotAdminPage from "./components/WhatsAppBotAdminPage";
 import ParentPortalLogsPage from "./components/ParentPortalLogsPage";
 import FloatingCalculator from "./components/FloatingCalculator";
+import ActiveNotificationsSection, {
+  MauzeHomeCopyrightFooter,
+} from "./components/ActiveNotificationsSection";
 import KibarPortalRoot from "./portals/kibar/KibarPortalRoot";
 import AtfalPortalRoot from "./portals/atfal/AtfalPortalRoot";
 import {
@@ -13932,441 +13935,62 @@ function ParentPortal({
               />
             )}
 
-            <div style={{ width: "100%", marginBottom: "24px" }}>
-              {/* Notification Section Header */}
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: "14px",
+            <div style={{ width: "100%", marginBottom: "18px" }}>
+              <ActiveNotificationsSection
+                notifications={notifications}
+                dismissedNotifs={dismissedNotifs}
+                dismissedHomeNotifs={dismissedHomeNotifs}
+                onDismissHomeNotif={onDismissHomeNotif}
+                onOpenInbox={() => {
+                  setActivePage("Inbox");
+                  setMenuOpen && setMenuOpen(false);
                 }}
-              >
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "9px" }}
-                >
-                  <div
-                    style={{
-                      width: "34px",
-                      height: "34px",
-                      borderRadius: "10px",
-                      background:
-                        "linear-gradient(135deg, rgba(212,175,55,0.18), rgba(212,175,55,0.07))",
-                      border: "1px solid rgba(212,175,55,0.28)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Bell size={17} style={{ color: "var(--primary-gold)" }} />
-                  </div>
-                  <div>
-                    <h3
-                      style={{
-                        margin: 0,
-                        fontSize: "1rem",
-                        fontWeight: 800,
-                        color: "var(--deep-brown)",
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      Active Notifications
-                    </h3>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "0.7rem",
-                        color: "var(--soft-brown)",
-                        opacity: 0.8,
-                      }}
-                    >
-                      {
-                        notifications.filter(
-                          (n) =>
-                            !dismissedNotifs.includes(n.id) &&
-                            !dismissedHomeNotifs.includes(n.id) &&
-                            new Date(n.created_at).toDateString() ===
-                            new Date().toDateString(),
-                        ).length
-                      }{" "}
-                      unread
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    setActivePage("Inbox");
-                    setMenuOpen && setMenuOpen(false);
-                  }}
-                  style={{
-                    background:
-                      "linear-gradient(135deg, rgba(212,175,55,0.15), rgba(212,175,55,0.07))",
-                    border: "1px solid rgba(212,175,55,0.3)",
-                    borderRadius: "10px",
-                    padding: "6px 13px",
-                    color: "var(--primary-gold)",
-                    fontWeight: 700,
-                    fontSize: "0.75rem",
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    transition: "transform 0.15s",
-                  }}
-                  onMouseEnter={(e) =>
-                    (e.currentTarget.style.transform = "scale(1.04)")
-                  }
-                  onMouseLeave={(e) =>
-                    (e.currentTarget.style.transform = "scale(1)")
-                  }
-                >
-                  <Bell size={13} /> Open Page
-                </button>
-              </div>
-              {/* Notification Cards */}
-              {(() => {
-                const activeNotifs = notifications
-                  .filter(
-                    (n) =>
-                      !dismissedNotifs.includes(n.id) &&
-                      !dismissedHomeNotifs.includes(n.id) &&
-                      new Date(n.created_at).toDateString() ===
-                      new Date().toDateString(),
-                  )
-                  .slice(0, 1);
-                if (activeNotifs.length === 0) {
-                  return (
-                    <div
-                      style={{
-                        padding: "22px 16px",
-                        borderRadius: "14px",
-                        textAlign: "center",
-                        background: "rgba(255,255,255,0.5)",
-                        border: "1px dashed rgba(212,175,55,0.25)",
-                      }}
-                    >
-                      <Bell
-                        size={28}
-                        style={{
-                          color: "var(--primary-gold)",
-                          opacity: 0.3,
-                          marginBottom: "8px",
-                        }}
-                      />
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: "0.88rem",
-                          color: "var(--soft-brown)",
-                          fontWeight: 600,
-                        }}
-                      >
-                        No active notifications
-                      </p>
-                      <p
-                        style={{
-                          margin: "4px 0 0",
-                          fontSize: "0.75rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        You're all caught up!
-                      </p>
-                    </div>
-                  );
-                }
-                return (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "10px",
-                    }}
-                  >
-                    {activeNotifs.map((notif, idx) => {
-                      const timeAgo = (() => {
-                        const diff =
-                          Date.now() - new Date(notif.created_at).getTime();
-                        const mins = Math.floor(diff / 60000);
-                        const hrs = Math.floor(mins / 60);
-                        const days = Math.floor(hrs / 24);
-                        if (days > 0) return days + "d ago";
-                        if (hrs > 0) return hrs + "h ago";
-                        if (mins > 0) return mins + "m ago";
-                        return "Just now";
-                      })();
-                      const isUrgent = notif.type === "urgent";
-                      const isSuccess = notif.type === "success";
-                      const typeColor = isUrgent
-                        ? "#e74c3c"
-                        : isSuccess
-                          ? "#27ae60"
-                          : "var(--primary-gold)";
-                      const typeBg = isUrgent
-                        ? "rgba(231,76,60,0.08)"
-                        : isSuccess
-                          ? "rgba(39,174,96,0.08)"
-                          : "rgba(212,175,55,0.08)";
-                      const typeBorder = isUrgent
-                        ? "rgba(231,76,60,0.22)"
-                        : isSuccess
-                          ? "rgba(39,174,96,0.22)"
-                          : "rgba(212,175,55,0.22)";
-                      return (
-                        <div
-                          key={notif.id || idx}
-                          style={{
-                            borderRadius: "14px",
-                            overflow: "hidden",
-                            position: "relative",
-                            background:
-                              "linear-gradient(135deg, rgba(255,255,255,0.97), rgba(255,252,245,0.92))",
-                            border: `1px solid ${typeBorder}`,
-                            boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
-                          }}
-                        >
-                          {/* Colored accent bar */}
-                          <div
-                            style={{
-                              height: "3px",
-                              background: `linear-gradient(90deg, ${typeColor}, ${typeColor}88)`,
-                            }}
-                          />
-                          <div style={{ padding: "12px 14px" }}>
-                            {/* Top: icon + title + time */}
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "flex-start",
-                                gap: "10px",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: "36px",
-                                  height: "36px",
-                                  borderRadius: "10px",
-                                  flexShrink: 0,
-                                  background: typeBg,
-                                  border: `1px solid ${typeBorder}`,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  marginTop: "1px",
-                                }}
-                              >
-                                <Bell size={15} style={{ color: typeColor }} />
-                              </div>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                    marginBottom: "3px",
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      fontSize: "0.88rem",
-                                      fontWeight: 800,
-                                      color: "var(--primary-dark)",
-                                      flex: 1,
-                                      whiteSpace: "nowrap",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                    }}
-                                  >
-                                    {notif.title}
-                                  </span>
-                                  <span
-                                    style={{
-                                      fontSize: "0.65rem",
-                                      color: "var(--text-muted)",
-                                      fontWeight: 600,
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    {timeAgo}
-                                  </span>
-                                </div>
-                                <p
-                                  style={{
-                                    margin: "0 0 10px",
-                                    fontSize: "0.8rem",
-                                    color: "var(--soft-brown)",
-                                    lineHeight: "1.45",
-                                    display: "-webkit-box",
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: "vertical",
-                                    overflow: "hidden",
-                                  }}
-                                >
-                                  {notif.body}
-                                </p>
-                                {/* Action row */}
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "7px",
-                                    flexWrap: "wrap",
-                                  }}
-                                >
-                                  <button
-                                    onClick={(e) =>
-                                      openNotificationDetail(e, notif)
-                                    }
-                                    style={{
-                                      background: `linear-gradient(135deg, ${typeColor}22, ${typeColor}11)`,
-                                      border: `1px solid ${typeBorder}`,
-                                      borderRadius: "8px",
-                                      padding: "5px 12px",
-                                      color: typeColor,
-                                      fontWeight: 700,
-                                      fontSize: "0.72rem",
-                                      cursor: "pointer",
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: "4px",
-                                      transition: "transform 0.15s",
-                                    }}
-                                    onMouseEnter={(e) =>
-                                    (e.currentTarget.style.transform =
-                                      "scale(1.04)")
-                                    }
-                                    onMouseLeave={(e) =>
-                                    (e.currentTarget.style.transform =
-                                      "scale(1)")
-                                    }
-                                  >
-                                    <svg
-                                      width="11"
-                                      height="11"
-                                      viewBox="0 0 24 24"
-                                      fill="currentColor"
-                                    >
-                                      <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                                    </svg>
-                                    Open
-                                  </button>
-                                  {(() => {
-                                    const rawRedirect =
-                                      notif.redirect_page ||
-                                      notif.redirectPage ||
-                                      notif.data?.redirectPage ||
-                                      notif.url ||
-                                      ((notif.title &&
-                                        notif.title
-                                          .toLowerCase()
-                                          .includes("tahfeez")) ||
-                                        (notif.body &&
-                                          notif.body
-                                            .toLowerCase()
-                                            .includes("joined"))
-                                        ? "Online Tahfeez"
-                                        : "");
-                                    if (!rawRedirect) return null;
-                                    return (
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          let targetPage = rawRedirect;
-                                          if (
-                                            targetPage.includes("redirectPage=")
-                                          ) {
-                                            try {
-                                              targetPage = decodeURIComponent(
-                                                targetPage
-                                                  .split("redirectPage=")[1]
-                                                  .split("&")[0],
-                                              );
-                                            } catch (_) { }
-                                          }
-                                          targetPage = targetPage
-                                            .replace(/^\/+/, "")
-                                            .trim();
-                                          if (targetPage.startsWith("Jadwal")) {
-                                            const parts = targetPage.split(":");
-                                            if (parts[1]) {
-                                              onSelectChild &&
-                                                onSelectChild(parts[1]);
-                                            }
-                                            targetPage = "Jadwal";
-                                          }
-                                          if (
-                                            notif.student_id ||
-                                            notif.studentId ||
-                                            notif.data?.student_id
-                                          ) {
-                                            onSelectChild &&
-                                              onSelectChild(
-                                                notif.student_id ||
-                                                notif.studentId ||
-                                                notif.data?.student_id,
-                                              );
-                                          }
-                                          const resolved = resolveRedirectPage(
-                                            targetPage,
-                                            "parents",
-                                          );
-                                          setActivePage(resolved);
-                                        }}
-                                        style={{
-                                          background: "rgba(0,0,0,0.04)",
-                                          border:
-                                            "1px solid var(--primary-gold)",
-                                          color: "var(--primary-gold)",
-                                          borderRadius: "8px",
-                                          padding: "5px 10px",
-                                          fontWeight: 700,
-                                          fontSize: "0.72rem",
-                                          cursor: "pointer",
-                                          display: "flex",
-                                          alignItems: "center",
-                                          gap: "4px",
-                                          transition: "background 0.15s",
-                                        }}
-                                        onMouseEnter={(e) =>
-                                        (e.currentTarget.style.background =
-                                          "rgba(212,175,55,0.12)")
-                                        }
-                                        onMouseLeave={(e) =>
-                                        (e.currentTarget.style.background =
-                                          "rgba(0,0,0,0.04)")
-                                        }
-                                        title="Go to page"
-                                      >
-                                        <ChevronRight size={11} /> GO TO PAGE
-                                      </button>
-                                    );
-                                  })()}
-                                  <span
-                                    style={{
-                                      marginLeft: "auto",
-                                      background: typeBg,
-                                      color: typeColor,
-                                      border: `1px solid ${typeBorder}`,
-                                      borderRadius: "5px",
-                                      padding: "1px 7px",
-                                      fontSize: "0.63rem",
-                                      fontWeight: 700,
-                                      textTransform: "capitalize",
-                                    }}
-                                  >
-                                    {notif.type || "alert"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
+                onRedirect={(notif) => {
+                  const rawRedirect =
+                    notif.redirect_page ||
+                    notif.redirectPage ||
+                    notif.data?.redirectPage ||
+                    notif.url ||
+                    ((notif.title &&
+                      notif.title.toLowerCase().includes("tahfeez")) ||
+                    (notif.body &&
+                      notif.body.toLowerCase().includes("joined"))
+                      ? "Online Tahfeez"
+                      : "");
+                  if (!rawRedirect) return;
+                  let targetPage = rawRedirect;
+                  if (targetPage.includes("redirectPage=")) {
+                    try {
+                      targetPage = decodeURIComponent(
+                        targetPage.split("redirectPage=")[1].split("&")[0],
                       );
-                    })}
-                  </div>
-                );
-              })()}
+                    } catch (_) {}
+                  }
+                  targetPage = targetPage.replace(/^\/+/, "").trim();
+                  if (targetPage.startsWith("Jadwal")) {
+                    const parts = targetPage.split(":");
+                    if (parts[1]) {
+                      onSelectChild && onSelectChild(parts[1]);
+                    }
+                    targetPage = "Jadwal";
+                  }
+                  if (
+                    notif.student_id ||
+                    notif.studentId ||
+                    notif.data?.student_id
+                  ) {
+                    onSelectChild &&
+                      onSelectChild(
+                        notif.student_id ||
+                          notif.studentId ||
+                          notif.data?.student_id,
+                      );
+                  }
+                  const resolved = resolveRedirectPage(targetPage, "parents");
+                  setActivePage(resolved);
+                  setMenuOpen && setMenuOpen(false);
+                }}
+              />
             </div>
 
             {/* Direct Access Quran Premium Card */}
@@ -14976,7 +14600,8 @@ function ParentPortal({
                 </div>
               </div>
             </div>
-          </div>
+            <MauzeHomeCopyrightFooter />
+            </div>
         ) : null}
 
         {activePage === "Profile" && (
@@ -39303,458 +38928,65 @@ function TeacherPortal({
               <div
                 style={{
                   width: "100%",
-                  marginTop: "32px",
-                  marginBottom: "24px",
+                  marginTop: "20px",
+                  marginBottom: "16px",
                 }}
               >
-                {/* Notification Section Header */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: "14px",
+                <ActiveNotificationsSection
+                  notifications={notifications}
+                  dismissedNotifs={dismissedNotifs}
+                  dismissedHomeNotifs={dismissedHomeNotifs}
+                  onDismissHomeNotif={onDismissHomeNotif}
+                  onOpenInbox={() => {
+                    setActivePage("Inbox");
+                    setMenuOpen && setMenuOpen(false);
                   }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "9px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: "34px",
-                        height: "34px",
-                        borderRadius: "10px",
-                        background:
-                          "linear-gradient(135deg, rgba(212,175,55,0.18), rgba(212,175,55,0.07))",
-                        border: "1px solid rgba(212,175,55,0.28)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Bell
-                        size={17}
-                        style={{ color: "var(--primary-gold)" }}
-                      />
-                    </div>
-                    <div>
-                      <h3
-                        style={{
-                          margin: 0,
-                          fontSize: "1rem",
-                          fontWeight: 800,
-                          color: "var(--deep-brown)",
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        Active Notifications
-                      </h3>
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: "0.7rem",
-                          color: "var(--soft-brown)",
-                          opacity: 0.8,
-                        }}
-                      >
-                        {
-                          notifications.filter(
-                            (n) =>
-                              !dismissedNotifs.includes(n.id) &&
-                              !dismissedHomeNotifs.includes(n.id) &&
-                              new Date(n.created_at).toDateString() ===
-                              new Date().toDateString(),
-                          ).length
-                        }{" "}
-                        unread
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setActivePage("Inbox");
-                      setMenuOpen && setMenuOpen(false);
-                    }}
-                    style={{
-                      background:
-                        "linear-gradient(135deg, rgba(212,175,55,0.15), rgba(212,175,55,0.07))",
-                      border: "1px solid rgba(212,175,55,0.3)",
-                      borderRadius: "10px",
-                      padding: "6px 13px",
-                      color: "var(--primary-gold)",
-                      fontWeight: 700,
-                      fontSize: "0.75rem",
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "5px",
-                      transition: "transform 0.15s",
-                    }}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.transform = "scale(1.04)")
-                    }
-                    onMouseLeave={(e) =>
-                      (e.currentTarget.style.transform = "scale(1)")
-                    }
-                  >
-                    <Bell size={13} /> Open Page
-                  </button>
-                </div>
-                {/* Notification Cards */}
-                {(() => {
-                  const activeNotifs = notifications
-                    .filter(
-                      (n) =>
-                        !dismissedNotifs.includes(n.id) &&
-                        !dismissedHomeNotifs.includes(n.id) &&
-                        new Date(n.created_at).toDateString() ===
-                        new Date().toDateString(),
-                    )
-                    .slice(0, 1);
-                  if (activeNotifs.length === 0) {
-                    return (
-                      <div
-                        style={{
-                          padding: "22px 16px",
-                          borderRadius: "14px",
-                          textAlign: "center",
-                          background: "rgba(255,255,255,0.5)",
-                          border: "1px dashed rgba(212,175,55,0.25)",
-                        }}
-                      >
-                        <Bell
-                          size={28}
-                          style={{
-                            color: "var(--primary-gold)",
-                            opacity: 0.3,
-                            marginBottom: "8px",
-                          }}
-                        />
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "0.88rem",
-                            color: "var(--soft-brown)",
-                            fontWeight: 600,
-                          }}
-                        >
-                          No active notifications
-                        </p>
-                        <p
-                          style={{
-                            margin: "4px 0 0",
-                            fontSize: "0.75rem",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          You're all caught up!
-                        </p>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "10px",
-                      }}
-                    >
-                      {activeNotifs.map((notif, idx) => {
-                        const timeAgo = (() => {
-                          const diff =
-                            Date.now() - new Date(notif.created_at).getTime();
-                          const mins = Math.floor(diff / 60000);
-                          const hrs = Math.floor(mins / 60);
-                          const days = Math.floor(hrs / 24);
-                          if (days > 0) return days + "d ago";
-                          if (hrs > 0) return hrs + "h ago";
-                          if (mins > 0) return mins + "m ago";
-                          return "Just now";
-                        })();
-                        const isUrgent = notif.type === "urgent";
-                        const isSuccess = notif.type === "success";
-                        const typeColor = isUrgent
-                          ? "#e74c3c"
-                          : isSuccess
-                            ? "#27ae60"
-                            : "var(--primary-gold)";
-                        const typeBg = isUrgent
-                          ? "rgba(231,76,60,0.08)"
-                          : isSuccess
-                            ? "rgba(39,174,96,0.08)"
-                            : "rgba(212,175,55,0.08)";
-                        const typeBorder = isUrgent
-                          ? "rgba(231,76,60,0.22)"
-                          : isSuccess
-                            ? "rgba(39,174,96,0.22)"
-                            : "rgba(212,175,55,0.22)";
-                        return (
-                          <div
-                            key={notif.id || idx}
-                            style={{
-                              borderRadius: "14px",
-                              overflow: "hidden",
-                              position: "relative",
-                              background:
-                                "linear-gradient(135deg, rgba(255,255,255,0.97), rgba(255,252,245,0.92))",
-                              border: `1px solid ${typeBorder}`,
-                              boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
-                            }}
-                          >
-                            {/* Colored accent bar */}
-                            <div
-                              style={{
-                                height: "3px",
-                                background: `linear-gradient(90deg, ${typeColor}, ${typeColor}88)`,
-                              }}
-                            />
-                            <div style={{ padding: "12px 14px" }}>
-                              {/* Top: icon + title + time */}
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "flex-start",
-                                  gap: "10px",
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    width: "36px",
-                                    height: "36px",
-                                    borderRadius: "10px",
-                                    flexShrink: 0,
-                                    background: typeBg,
-                                    border: `1px solid ${typeBorder}`,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    marginTop: "1px",
-                                  }}
-                                >
-                                  <Bell
-                                    size={15}
-                                    style={{ color: typeColor }}
-                                  />
-                                </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: "6px",
-                                      marginBottom: "3px",
-                                    }}
-                                  >
-                                    <span
-                                      style={{
-                                        fontSize: "0.88rem",
-                                        fontWeight: 800,
-                                        color: "var(--primary-dark)",
-                                        flex: 1,
-                                        whiteSpace: "nowrap",
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                      }}
-                                    >
-                                      {notif.title}
-                                    </span>
-                                    <span
-                                      style={{
-                                        fontSize: "0.65rem",
-                                        color: "var(--text-muted)",
-                                        fontWeight: 600,
-                                        flexShrink: 0,
-                                      }}
-                                    >
-                                      {timeAgo}
-                                    </span>
-                                  </div>
-                                  <p
-                                    style={{
-                                      margin: "0 0 10px",
-                                      fontSize: "0.8rem",
-                                      color: "var(--soft-brown)",
-                                      lineHeight: "1.45",
-                                      display: "-webkit-box",
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: "vertical",
-                                      overflow: "hidden",
-                                    }}
-                                  >
-                                    {notif.body}
-                                  </p>
-                                  {/* Action row */}
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: "7px",
-                                      flexWrap: "wrap",
-                                    }}
-                                  >
-                                    <button
-                                      onClick={(e) =>
-                                        openNotificationDetail(e, notif)
-                                      }
-                                      style={{
-                                        background: `linear-gradient(135deg, ${typeColor}22, ${typeColor}11)`,
-                                        border: `1px solid ${typeBorder}`,
-                                        borderRadius: "8px",
-                                        padding: "5px 12px",
-                                        color: typeColor,
-                                        fontWeight: 700,
-                                        fontSize: "0.72rem",
-                                        cursor: "pointer",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: "4px",
-                                        transition: "transform 0.15s",
-                                      }}
-                                      onMouseEnter={(e) =>
-                                      (e.currentTarget.style.transform =
-                                        "scale(1.04)")
-                                      }
-                                      onMouseLeave={(e) =>
-                                      (e.currentTarget.style.transform =
-                                        "scale(1)")
-                                      }
-                                    >
-                                      <svg
-                                        width="11"
-                                        height="11"
-                                        viewBox="0 0 24 24"
-                                        fill="currentColor"
-                                      >
-                                        <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                                      </svg>
-                                      Open
-                                    </button>
-                                    {(() => {
-                                      const rawRedirect =
-                                        notif.redirect_page ||
-                                        notif.redirectPage ||
-                                        notif.data?.redirectPage ||
-                                        notif.url ||
-                                        ((notif.title &&
-                                          notif.title
-                                            .toLowerCase()
-                                            .includes("tahfeez")) ||
-                                          (notif.body &&
-                                            notif.body
-                                              .toLowerCase()
-                                              .includes("joined"))
-                                          ? "Online Tahfeez"
-                                          : "");
-                                      if (!rawRedirect) return null;
-                                      return (
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            let targetPage = rawRedirect;
-                                            if (
-                                              targetPage.includes(
-                                                "redirectPage=",
-                                              )
-                                            ) {
-                                              try {
-                                                targetPage = decodeURIComponent(
-                                                  targetPage
-                                                    .split("redirectPage=")[1]
-                                                    .split("&")[0],
-                                                );
-                                              } catch (_) { }
-                                            }
-                                            targetPage = targetPage
-                                              .replace(/^\/+/, "")
-                                              .trim();
-                                            if (
-                                              targetPage.startsWith("Jadwal")
-                                            ) {
-                                              const parts =
-                                                targetPage.split(":");
-                                              if (parts[1]) {
-                                                setActiveStudentId(parts[1]);
-                                              }
-                                              targetPage = "Jadwal";
-                                            }
-                                            if (
-                                              notif.student_id ||
-                                              notif.studentId ||
-                                              notif.data?.student_id
-                                            ) {
-                                              setActiveStudentId(
-                                                notif.student_id ||
-                                                notif.studentId ||
-                                                notif.data?.student_id,
-                                              );
-                                            }
-                                            const resolved =
-                                              resolveRedirectPage(
-                                                targetPage,
-                                                "teacher",
-                                              );
-                                            setActivePage(resolved);
-                                          }}
-                                          style={{
-                                            background: "rgba(0,0,0,0.04)",
-                                            border:
-                                              "1px solid var(--primary-gold)",
-                                            color: "var(--primary-gold)",
-                                            borderRadius: "8px",
-                                            padding: "5px 10px",
-                                            fontWeight: 700,
-                                            fontSize: "0.72rem",
-                                            cursor: "pointer",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "4px",
-                                            transition: "background 0.15s",
-                                          }}
-                                          onMouseEnter={(e) =>
-                                          (e.currentTarget.style.background =
-                                            "rgba(212,175,55,0.12)")
-                                          }
-                                          onMouseLeave={(e) =>
-                                          (e.currentTarget.style.background =
-                                            "rgba(0,0,0,0.04)")
-                                          }
-                                          title="Go to page"
-                                        >
-                                          <ChevronRight size={11} /> GO TO PAGE
-                                        </button>
-                                      );
-                                    })()}
-                                    <span
-                                      style={{
-                                        marginLeft: "auto",
-                                        background: typeBg,
-                                        color: typeColor,
-                                        border: `1px solid ${typeBorder}`,
-                                        borderRadius: "5px",
-                                        padding: "1px 7px",
-                                        fontSize: "0.63rem",
-                                        fontWeight: 700,
-                                        textTransform: "capitalize",
-                                      }}
-                                    >
-                                      {notif.type || "alert"}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
+                  onRedirect={(notif) => {
+                    const rawRedirect =
+                      notif.redirect_page ||
+                      notif.redirectPage ||
+                      notif.data?.redirectPage ||
+                      notif.url ||
+                      ((notif.title &&
+                        notif.title.toLowerCase().includes("tahfeez")) ||
+                      (notif.body &&
+                        notif.body.toLowerCase().includes("joined"))
+                        ? "Online Tahfeez"
+                        : "");
+                    if (!rawRedirect) return;
+                    let targetPage = rawRedirect;
+                    if (targetPage.includes("redirectPage=")) {
+                      try {
+                        targetPage = decodeURIComponent(
+                          targetPage.split("redirectPage=")[1].split("&")[0],
                         );
-                      })}
-                    </div>
-                  );
-                })()}
+                      } catch (_) {}
+                    }
+                    targetPage = targetPage.replace(/^\/+/, "").trim();
+                    if (targetPage.startsWith("Jadwal")) {
+                      const parts = targetPage.split(":");
+                      if (parts[1]) {
+                        setActiveStudentId && setActiveStudentId(parts[1]);
+                      }
+                      targetPage = "Jadwal";
+                    }
+                    if (
+                      notif.student_id ||
+                      notif.studentId ||
+                      notif.data?.student_id
+                    ) {
+                      setActiveStudentId &&
+                        setActiveStudentId(
+                          notif.student_id ||
+                            notif.studentId ||
+                            notif.data?.student_id,
+                        );
+                    }
+                    const resolved = resolveRedirectPage(targetPage, "teacher");
+                    setActivePage(resolved);
+                    setMenuOpen && setMenuOpen(false);
+                  }}
+                />
               </div>
 
               {/* Teacher Geofenced Self Attendance & Weekly History Card (Burhani Masjid, Galiakot) */}
@@ -44784,7 +44016,8 @@ function TeacherPortal({
                   </div>
                 </div>
               )}
-            </div>
+              <MauzeHomeCopyrightFooter />
+              </div>
           ) : activePage === "Inbox" ? (
             <div className="inbox-container fade-in mauze-premium-notifications">
               <div
@@ -50636,6 +49869,82 @@ export default function App() {
     let notificationChannel;
     let isActive = true;
 
+    const isNotifTargetForUser = (notif) => {
+      if (!notif) return false;
+      if (portalRole === "admin" || portalRole === "kibar-admin") return true;
+
+      const tRole = String(notif.target_role || "").toLowerCase().trim();
+      const tUser = String(notif.target_user || "").toLowerCase().trim();
+
+      // 1. If specific target user is set
+      if (tUser && tUser !== "all" && tUser !== "everyone") {
+        const candidateMatches = [
+          user?.id,
+          user?.email,
+          user?.username,
+          user?.its,
+          portalAccess?.its_number,
+          portalAccess?.teacher_id,
+          portalAccess?.teacher_name,
+          parentData?.studentProfile?.id,
+          parentData?.studentProfile?.student_id,
+          parentData?.studentProfile?.its,
+          parentData?.studentProfile?.name,
+        ]
+          .filter(Boolean)
+          .map((s) => String(s).toLowerCase().trim());
+
+        if (candidateMatches.includes(tUser)) return true;
+        if (
+          candidateMatches.some(
+            (c) =>
+              c === tUser ||
+              (tUser.length >= 3 &&
+                (c.includes(tUser) || tUser.includes(c))),
+          )
+        ) {
+          return true;
+        }
+      }
+
+      // 2. Target role matching
+      if (
+        !tRole ||
+        tRole === "all" ||
+        tRole === "everyone" ||
+        tRole === "broadcast"
+      ) {
+        return true;
+      }
+
+      const curRole = String(portalRole || "").toLowerCase().trim();
+      if (tRole === curRole) return true;
+
+      if (
+        (curRole === "teacher" || curRole === "kibar-teacher") &&
+        ["teacher", "teachers", "kibar-teacher", "staff"].includes(tRole)
+      ) {
+        return true;
+      }
+
+      if (
+        (curRole === "parents" ||
+          curRole === "student" ||
+          curRole === "kibar-student") &&
+        [
+          "parents",
+          "parent",
+          "student",
+          "students",
+          "kibar-student",
+        ].includes(tRole)
+      ) {
+        return true;
+      }
+
+      return false;
+    };
+
     const setupNotifications = async () => {
       try {
         // 1. Initial Fetch of History
@@ -50646,16 +49955,7 @@ export default function App() {
           .limit(200);
 
         if (data) {
-          const myNotifs = data.filter(
-            (notif) =>
-              portalRole === "admin" ||
-              portalRole === "kibar-admin" ||
-              notif.target_user === user.id ||
-              notif.target_user === user.email ||
-              (!notif.target_user &&
-                (notif.target_role === "all" ||
-                  notif.target_role === portalRole)),
-          );
+          const myNotifs = data.filter(isNotifTargetForUser);
           setNotificationsList(myNotifs);
           if (myNotifs.length > 0) latestNotifIdRef.current = myNotifs[0].id;
         }
@@ -50681,14 +49981,7 @@ export default function App() {
             },
             (payload) => {
               const newNotif = payload.new;
-              const isTargeted =
-                portalRole === "admin" ||
-                portalRole === "kibar-admin" ||
-                newNotif.target_user === user.id ||
-                newNotif.target_user === user.email ||
-                (!newNotif.target_user &&
-                  (newNotif.target_role === "all" ||
-                    newNotif.target_role === portalRole));
+              const isTargeted = isNotifTargetForUser(newNotif);
 
               if (isTargeted) {
                 setNotificationsList((prev) => {

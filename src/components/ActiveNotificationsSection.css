@@ -1,0 +1,812 @@
+/* ==========================================================================
+   Mauze Tahfeez - Premium Active Notifications & Centered Modal Styles
+   ========================================================================== */
+
+/* Main Container on Home Page */
+.mauze-active-notifs-card {
+  position: relative;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(254, 251, 243, 0.92) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: 0 10px 30px -8px rgba(44, 24, 16, 0.08), 0 2px 8px rgba(212, 175, 55, 0.06);
+  padding: 18px 20px;
+  margin-bottom: 22px;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mauze-active-notifs-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #d4af37 0%, #f1e09f 50%, #b8860b 100%);
+}
+
+/* Header Row */
+.mauze-notifs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mauze-notifs-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mauze-notifs-bell-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(212, 175, 55, 0.08));
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b8860b;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mauze-notifs-bell-pulse {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e74c3c;
+  box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7);
+  animation: mauzePulse 2s infinite;
+}
+
+@keyframes mauzePulse {
+  0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+  70% { box-shadow: 0 0 0 8px rgba(231, 76, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+}
+
+.mauze-notifs-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #2c1810;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mauze-notifs-badge-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(212, 175, 55, 0.14);
+  color: #8c6d1f;
+  border: 1px solid rgba(212, 175, 55, 0.28);
+}
+
+.mauze-notifs-badge-count.unread {
+  background: rgba(231, 76, 60, 0.12);
+  color: #c0392b;
+  border-color: rgba(231, 76, 60, 0.25);
+}
+
+.mauze-notifs-sub {
+  margin: 2px 0 0 0;
+  font-size: 0.74rem;
+  color: #7a6352;
+  font-weight: 500;
+}
+
+/* Open Page / View All Button */
+.mauze-notifs-open-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.16) 0%, rgba(212, 175, 55, 0.06) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  color: #8c6d1f;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.mauze-notifs-open-page-btn:hover {
+  background: linear-gradient(135deg, #d4af37 0%, #aa820a 100%);
+  color: #ffffff;
+  border-color: #aa820a;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3);
+}
+
+/* Feed List */
+.mauze-notifs-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Individual Notification Card */
+.mauze-notif-item {
+  position: relative;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ffffff 0%, #fffdfa 100%);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  box-shadow: 0 4px 16px rgba(44, 24, 16, 0.04);
+  padding: 14px 16px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  overflow: hidden;
+}
+
+.mauze-notif-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(44, 24, 16, 0.08);
+  border-color: rgba(212, 175, 55, 0.45);
+}
+
+.mauze-notif-item-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.mauze-notif-item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mauze-notif-item-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.mauze-notif-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.mauze-notif-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.mauze-notif-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mauze-notif-item-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #2c1810;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.mauze-notif-item-time {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #8c7664;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mauze-notif-item-body {
+  margin: 4px 0 10px 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: #5a4537;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Attachment preview pill in card */
+.mauze-notif-attachment-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #b8860b;
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  padding: 3px 8px;
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+
+/* Actions Row in Card */
+.mauze-notif-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Open Button */
+.mauze-notif-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #d4af37 0%, #aa820a 100%);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(212, 175, 55, 0.3);
+  transition: all 0.2s ease;
+}
+
+.mauze-notif-open-btn:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.45);
+}
+
+.mauze-notif-redirect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: #8c6d1f;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mauze-notif-redirect-btn:hover {
+  background: rgba(212, 175, 55, 0.16);
+  color: #6d5415;
+}
+
+.mauze-notif-dismiss-btn {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.03);
+  color: #8c7664;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mauze-notif-dismiss-btn:hover {
+  background: rgba(231, 76, 60, 0.12);
+  color: #c0392b;
+  border-color: rgba(231, 76, 60, 0.3);
+}
+
+/* Empty State Card */
+.mauze-notifs-empty {
+  padding: 26px 18px;
+  border-radius: 16px;
+  text-align: center;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.6) 0%, rgba(254, 251, 245, 0.75) 100%);
+  border: 1px dashed rgba(212, 175, 55, 0.32);
+}
+
+.mauze-notifs-empty-bell {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(212, 175, 55, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 10px auto;
+  color: #b8860b;
+}
+
+.mauze-notifs-empty-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #2c1810;
+}
+
+.mauze-notifs-empty-desc {
+  margin: 4px 0 14px 0;
+  font-size: 0.78rem;
+  color: #8c7664;
+}
+
+/* ==========================================================================
+   DYNAMIC CENTERED DETAILS NOTIFICATION POPUP MODAL
+   ========================================================================== */
+
+.mauze-notif-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: rgba(18, 12, 7, 0.68);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  animation: mauzeFadeIn 0.22s ease-out forwards;
+}
+
+@keyframes mauzeFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.mauze-notif-modal-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(165deg, #ffffff 0%, #fffdf8 60%, #fdfaf2 100%);
+  border-radius: 24px;
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  box-shadow: 0 30px 80px -15px rgba(28, 14, 8, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.8) inset;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: mauzeModalPop 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes mauzeModalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Top Accent Bar */
+.mauze-modal-top-bar {
+  height: 4px;
+  background: linear-gradient(90deg, #d4af37 0%, #f4e295 50%, #b8860b 100%);
+  flex-shrink: 0;
+}
+
+/* Modal Header */
+.mauze-modal-header {
+  padding: 20px 22px 14px 22px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.mauze-modal-header-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding-right: 36px;
+}
+
+.mauze-modal-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: rgba(212, 175, 55, 0.15);
+  color: #8c6d1f;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.mauze-modal-type-pill.urgent {
+  background: rgba(231, 76, 60, 0.12);
+  color: #c0392b;
+  border-color: rgba(231, 76, 60, 0.3);
+}
+
+.mauze-modal-type-pill.success {
+  background: rgba(39, 174, 96, 0.12);
+  color: #27ae60;
+  border-color: rgba(39, 174, 96, 0.3);
+}
+
+.mauze-modal-date {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #8c7664;
+}
+
+.mauze-modal-title {
+  margin: 0;
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: #2c1810;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  word-break: break-word;
+}
+
+/* Modal Close (X) button */
+.mauze-modal-close-btn {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  background: rgba(212, 175, 55, 0.08);
+  color: #6d5415;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mauze-modal-close-btn:hover {
+  background: rgba(231, 76, 60, 0.14);
+  color: #c0392b;
+  border-color: rgba(231, 76, 60, 0.3);
+  transform: rotate(90deg) scale(1.06);
+}
+
+/* Modal Body (Scrollable) */
+.mauze-modal-body {
+  padding: 18px 22px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  flex: 1;
+}
+
+.mauze-modal-body::-webkit-scrollbar {
+  width: 6px;
+}
+.mauze-modal-body::-webkit-scrollbar-track {
+  background: rgba(212, 175, 55, 0.06);
+  border-radius: 10px;
+}
+.mauze-modal-body::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.35);
+  border-radius: 10px;
+}
+
+.mauze-modal-text {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.68;
+  color: #3e2d21;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Attachment Box in Modal */
+.mauze-modal-attachment-card {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(212, 175, 55, 0.06);
+  border: 1px dashed rgba(212, 175, 55, 0.4);
+}
+
+.mauze-modal-attachment-heading {
+  margin: 0 0 10px 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #6d5415;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mauze-modal-image-preview {
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  display: block;
+}
+
+.mauze-modal-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #ffffff;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 55, 0.25);
+}
+
+.mauze-modal-file-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #2c1810;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mauze-modal-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #d4af37 0%, #aa820a 100%);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.mauze-modal-download-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35);
+}
+
+/* Modal Footer */
+.mauze-modal-footer {
+  padding: 14px 22px;
+  border-top: 1px solid rgba(212, 175, 55, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(254, 251, 245, 0.7);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.mauze-modal-watermark {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #9a8575;
+  letter-spacing: 0.02em;
+}
+
+.mauze-modal-footer-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mauze-modal-close-action-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: #f7f4ec;
+  color: #5a4537;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mauze-modal-close-action-btn:hover {
+  background: #ebe4d5;
+  color: #2c1810;
+}
+
+.mauze-modal-goto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d4af37 0%, #aa820a 100%);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+  transition: all 0.2s ease;
+}
+
+.mauze-modal-goto-btn:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 6px 18px rgba(212, 175, 55, 0.45);
+}
+
+/* ==========================================================================
+   COPYRIGHT FOOTER AT END OF HOME PAGE
+   ========================================================================== */
+
+.mauze-home-copyright-footer {
+  width: 100%;
+  margin-top: 36px;
+  margin-bottom: 24px;
+  padding: 16px 0 10px 0;
+  text-align: center;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.mauze-copyright-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.mauze-copyright-divider::before,
+.mauze-copyright-divider::after {
+  content: "";
+  flex: 1;
+  max-width: 160px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.4), transparent);
+}
+
+.mauze-divider-diamond {
+  margin: 0 12px;
+  color: #d4af37;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.mauze-copyright-text {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #7d6553;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   DARK THEME OVERRIDES
+   ========================================================================== */
+
+.dark-theme .mauze-active-notifs-card,
+.dark-mode .mauze-active-notifs-card {
+  background: linear-gradient(145deg, #1f1b18 0%, #171310 100%);
+  border-color: rgba(212, 175, 55, 0.22);
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.6);
+}
+
+.dark-theme .mauze-notifs-title,
+.dark-mode .mauze-notifs-title {
+  color: #f7eecf;
+}
+
+.dark-theme .mauze-notifs-sub,
+.dark-mode .mauze-notifs-sub {
+  color: #baa490;
+}
+
+.dark-theme .mauze-notif-item,
+.dark-mode .mauze-notif-item {
+  background: linear-gradient(135deg, #27221d 0%, #1f1b16 100%);
+  border-color: rgba(212, 175, 55, 0.18);
+}
+
+.dark-theme .mauze-notif-item-title,
+.dark-mode .mauze-notif-item-title {
+  color: #fceec5;
+}
+
+.dark-theme .mauze-notif-item-body,
+.dark-mode .mauze-notif-item-body {
+  color: #cfbcab;
+}
+
+.dark-theme .mauze-notifs-empty,
+.dark-mode .mauze-notifs-empty {
+  background: rgba(30, 24, 20, 0.6);
+  border-color: rgba(212, 175, 55, 0.2);
+}
+
+.dark-theme .mauze-notifs-empty-title,
+.dark-mode .mauze-notifs-empty-title {
+  color: #f7eecf;
+}
+
+.dark-theme .mauze-notifs-empty-desc,
+.dark-mode .mauze-notifs-empty-desc {
+  color: #a38f7d;
+}
+
+.dark-theme .mauze-notif-modal-dialog,
+.dark-mode .mauze-notif-modal-dialog {
+  background: linear-gradient(165deg, #221c17 0%, #1a1612 100%);
+  border-color: rgba(212, 175, 55, 0.3);
+  box-shadow: 0 30px 80px -15px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(212, 175, 55, 0.1) inset;
+}
+
+.dark-theme .mauze-modal-title,
+.dark-mode .mauze-modal-title {
+  color: #fceec5;
+}
+
+.dark-theme .mauze-modal-text,
+.dark-mode .mauze-modal-text {
+  color: #ded0c1;
+}
+
+.dark-theme .mauze-modal-footer,
+.dark-mode .mauze-modal-footer {
+  background: rgba(24, 20, 16, 0.85);
+  border-color: rgba(212, 175, 55, 0.15);
+}
+
+.dark-theme .mauze-modal-close-action-btn,
+.dark-mode .mauze-modal-close-action-btn {
+  background: #2b241d;
+  border-color: rgba(212, 175, 55, 0.2);
+  color: #d6c6b4;
+}
+
+.dark-theme .mauze-modal-file-row,
+.dark-mode .mauze-modal-file-row {
+  background: #2a231d;
+  border-color: rgba(212, 175, 55, 0.2);
+}
+
+.dark-theme .mauze-modal-file-name,
+.dark-mode .mauze-modal-file-name {
+  color: #f7eecf;
+}
+
+.dark-theme .mauze-copyright-text,
+.dark-mode .mauze-copyright-text {
+  color: #9c8471;
+}
