@@ -474,12 +474,11 @@ export default function ActiveNotificationsSection({
 export function MauzeHomeCopyrightFooter() {
   return (
     <footer className="mauze-home-copyright-footer">
-      <div className="mauze-copyright-divider">
-        <span className="mauze-divider-diamond">✦</span>
-      </div>
+      <div className="mauze-copyright-divider" />
       <p className="mauze-copyright-text">
         © Mauze Tahfeez - Galiakot.
       </p>
     </footer>
   );
 }
+

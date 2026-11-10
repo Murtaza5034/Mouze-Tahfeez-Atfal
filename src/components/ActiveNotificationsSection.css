@@ -680,27 +680,10 @@
 }
 
 .mauze-copyright-divider {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.mauze-copyright-divider::before,
-.mauze-copyright-divider::after {
-  content: "";
-  flex: 1;
-  max-width: 160px;
+  width: 140px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.4), transparent);
-}
-
-.mauze-divider-diamond {
-  margin: 0 12px;
-  color: #d4af37;
-  font-size: 0.85rem;
-  opacity: 0.85;
+  margin: 0 auto 12px auto;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.45), transparent);
 }
 
 .mauze-copyright-text {
@@ -737,12 +720,6 @@
   letter-spacing: 0.05em;
   color: #7d6553;
   white-space: nowrap;
-}
-
-.amazon-nav-pinned-bullet {
-  color: #d4af37;
-  font-size: 0.58rem;
-  opacity: 0.85;
 }
 
 .admin-pinned-copyright-bar {

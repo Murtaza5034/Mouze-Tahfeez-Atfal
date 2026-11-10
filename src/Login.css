@@ -1128,5 +1128,82 @@
   }
 }
 
+/* ── Login Page Footer (Privacy Policy & Copyright) ── */
+.login-footer-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 20px 16px;
+  border-top: 1px solid rgba(212, 175, 55, 0.2);
+  background: rgba(255, 255, 255, 0.45);
+  box-sizing: border-box;
+}
+
+.login-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: #8b6b23;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: all 0.2s ease;
+}
+
+.login-privacy-link:hover {
+  color: #5c4513;
+  background: rgba(212, 175, 55, 0.12);
+  transform: translateY(-1px);
+}
+
+.login-footer-dot {
+  color: rgba(212, 175, 55, 0.7);
+  font-size: 0.8rem;
+}
+
+.login-footer-copyright {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #7d6553;
+  letter-spacing: 0.02em;
+}
+
+/* Dark mode overrides for login footer */
+.dark-theme .login-footer-zone,
+.dark-mode .login-footer-zone,
+[data-theme="dark"] .login-footer-zone {
+  background: rgba(24, 20, 16, 0.65);
+  border-top-color: rgba(212, 175, 55, 0.22);
+}
+
+.dark-theme .login-privacy-link,
+.dark-mode .login-privacy-link,
+[data-theme="dark"] .login-privacy-link {
+  color: #e6c875;
+}
+
+.dark-theme .login-privacy-link:hover,
+.dark-mode .login-privacy-link:hover,
+[data-theme="dark"] .login-privacy-link:hover {
+  color: #ffffff;
+  background: rgba(212, 175, 55, 0.22);
+}
+
+.dark-theme .login-footer-copyright,
+.dark-mode .login-footer-copyright,
+[data-theme="dark"] .login-footer-copyright {
+  color: #bfa993;
+}
+
+
 
 

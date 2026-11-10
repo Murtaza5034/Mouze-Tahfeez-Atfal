@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, Eye, EyeOff, GraduationCap, KeyRound, Loader2, Lock, LogIn, Mail, Send, ShieldAlert, ShieldCheck, Smartphone, Users, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, Eye, EyeOff, GraduationCap, KeyRound, Loader2, Lock, LogIn, Mail, Send, Shield, ShieldAlert, ShieldCheck, Smartphone, Users, X } from "lucide-react";
 import { supabase } from "./supabaseClient";
+import PrivacyPolicy from "./PrivacyPolicy";
 import lottie from "lottie-web";
 // Bundled at build time so the welcome animation never depends on a network
 // fetch (the deployed site's catch-all route used to serve HTML for .json
@@ -94,6 +95,7 @@ export default function Login({ onLoginSuccess }) {
   const [password, setPassword] = useState(() => {
     return localStorage.getItem("mauze-saved-password") || "";
   });
+  const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
 
   // Automatically switch tab to Admin or Teacher if user enters a known admin/teacher email
   useEffect(() => {
@@ -366,6 +368,10 @@ export default function Login({ onLoginSuccess }) {
       setPassword("");
     }
   };
+
+  if (showPrivacyPolicy) {
+    return <PrivacyPolicy onBack={() => setShowPrivacyPolicy(false)} />;
+  }
 
   return (
     <div className="login-container">
@@ -914,6 +920,22 @@ export default function Login({ onLoginSuccess }) {
               )}
             </div>
           )}
+        </div>
+
+        {/* Login Page Footer: Privacy Policy & Clean Copyright */}
+        <div className="login-footer-zone">
+          <button
+            type="button"
+            className="login-privacy-link"
+            onClick={() => setShowPrivacyPolicy(true)}
+          >
+            <Shield size={13} />
+            <span>Privacy Policy</span>
+          </button>
+          <span className="login-footer-dot">•</span>
+          <span className="login-footer-copyright">
+            © Mauze Tahfeez - Galiakot.
+          </span>
         </div>
       </div>
     </div>

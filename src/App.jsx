@@ -35146,9 +35146,7 @@ function AdminPortal({
 
       {/* Pinned Bottom Copyright Bar for Admin */}
       <div className="admin-pinned-copyright-bar">
-        <span className="amazon-nav-pinned-bullet">✦</span>
         <span className="amazon-nav-pinned-text">© Mauze Tahfeez - Galiakot.</span>
-        <span className="amazon-nav-pinned-bullet">✦</span>
       </div>
     </div>
   );
