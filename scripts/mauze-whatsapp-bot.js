@@ -3471,10 +3471,12 @@ export function buildResultCaption(data) {
   const name = data.name || data.studentName || 'Student';
   const tillDate = data.tillDate || data.weekDate || '';
 
-  return `🏆 *Weekly Result Card: ${name}*\n\n` +
-    `Weekly result card for *${name}*${tillDate && tillDate !== '—' ? ` (${tillDate})` : ''} is attached above 👆\n\n` +
-    `Regards,\n` +
-    `*Mauze Tahfeez - Galiakot*\n\n` +
+  return `🌹 *Afzalus Salaam*\n\n` +
+    `🏆 *Weekly Result Card: ${name}*\n` +
+    (tillDate && tillDate !== '—' ? `📅 Period: *${tillDate}*\n` : '') +
+    (data.weeklyScore != null ? `✨ Score: *${data.weeklyScore} / 100*\n` : '') +
+    `\nWeekly result card is attached above 👆\n\n` +
+    `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
     `💬 *Type 2 (Hazri) • 3 (Leave Status) • 4 (League Points)*`;
 }
 
@@ -3527,7 +3529,7 @@ export async function initBaileysSocket() {
         creds: state.creds,
         keys: makeCacheableSignalKeyStore(state.keys, createSilentLogger())
       },
-      browser: Browsers.macOS('Desktop'),
+      browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
       generateHighQualityLinkPreview: false,
       markOnlineOnConnect: true,
@@ -3898,7 +3900,8 @@ export async function sendStudentAttendanceWhatsApp(remoteJid, student, senderPh
   const counts = getStudentAttendanceCounts(student);
 
   await sendWhatsAppMessage(remoteJid, {
-    text: `📊 *Hazri (Attendance): ${student.name}*\n\n` +
+    text: `🌹 *Afzalus Salaam*\n\n` +
+      `📊 *Hazri (Attendance): ${student.name}*\n\n` +
       `📅 Date: *${date}*\n` +
       `📌 Today: *${statusEmoji} ${status}*\n\n` +
       `📈 *Attendance Record:*\n` +
@@ -3914,13 +3917,14 @@ export async function sendStudentAttendanceWhatsApp(remoteJid, student, senderPh
  * Sends official Helpline info.
  */
 export async function sendWhatsAppHelpline(remoteJid, student = null, senderPhone = '') {
-  const stuInfo = student ? `\nStudent: *${student.name}* (\`${student.its || '—'}\`)` : '';
+  const stuInfo = student ? `\n👤 Student: *${student.name}* (\`${student.its || '—'}\`)` : '';
   await sendWhatsAppMessage(remoteJid, {
-    text: `` +
+    text: `🌹 *Afzalus Salaam*\n\n` +
       `📞 *Mauze Tahfeez Helpline:* *${BOT_CONFIG.HELPLINE_NUMBER}*${stuInfo}\n` +
-      `Available for all inquiries.\n\n` +
+      `Available for all parent inquiries.\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League)*`  }, senderPhone);
+      `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`
+  }, senderPhone);
 }
 
 /**
@@ -4052,16 +4056,17 @@ export function formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents = []
   const sampleStudent = allocatedStudents.length > 0 ? allocatedStudents[0] : null;
   const sampleName = sampleStudent ? (sampleStudent.name.split(' ')[0] || 'Child') : 'Child';
 
-  return `Your WhatsApp is verified for *${studentCount} Students*.\n\n` +
+  return `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n` +
+    `*Mauze Tahfeez — Teacher Portal*\n\n` +
+    `📚 *Allocated Students:* *${studentCount} Children*\n\n` +
     `*Commands:*\n` +
     `1️⃣ *1* — Students List 📋\n` +
     `2️⃣ *2* — Today's Hazri Summary 📊\n` +
-    `3️⃣ *3* — Weekly & Monthly Attendance History 📅\n` +
+    `3️⃣ *3* — Attendance History 📅\n` +
     `4️⃣ *4* — Results & Scores 🏆\n` +
     `5️⃣ *5* — Self-Attendance Punch ⏰\n` +
     `6️⃣ *6* — Helpline 📞\n\n` +
     `💡 Or reply: \`result ${sampleName}\`, \`attendance ${sampleName}\`, \`jadwal ${sampleName}\`\n\n` +
-    `🌐 *Portal:* https://mouze-tahfeez-atfal.vercel.app/\n\n` +
     `Shukran.\n\n` +
     `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
 }
@@ -4072,17 +4077,17 @@ export function formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents = []
 export function formatTeacherDashboardMenu(teacher, studentCount, sampleStudent = null) {
   const sampleName = sampleStudent ? (sampleStudent.name.split(' ')[0] || 'Child') : 'Child';
 
-  return `*Mauze Tahfeez — Teacher Portal*\n\n` +
+  return `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n` +
+    `*Mauze Tahfeez — Teacher Portal*\n\n` +
     `📚 *Allocated Students:* *${studentCount} Children*\n\n` +
     `*Commands:*\n` +
     `1️⃣ *1* — Students List 📋\n` +
     `2️⃣ *2* — Today's Hazri Summary 📊\n` +
-    `3️⃣ *3* — Weekly & Monthly Attendance History 📅\n` +
+    `3️⃣ *3* — Attendance History 📅\n` +
     `4️⃣ *4* — Results & Scores 🏆\n` +
     `5️⃣ *5* — Self-Attendance Punch ⏰\n` +
     `6️⃣ *6* — Helpline 📞\n\n` +
     `💡 Or reply: \`result ${sampleName}\`, \`attendance ${sampleName}\`, \`jadwal ${sampleName}\`\n\n` +
-    `🌐 *Portal:* https://mouze-tahfeez-atfal.vercel.app/\n\n` +
     `Shukran.\n\n` +
     `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
 }
@@ -4093,19 +4098,21 @@ export function formatTeacherDashboardMenu(teacher, studentCount, sampleStudent 
 export function formatTeacherStudentsList(teacher, students) {
   if (!students || !students.length) {
     return (
+      `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
       `📋 *Allocated Students (0):*\n\n` +
       `No active Atfal students allocated.\n\n` +
-      `💬 *Reply 1, 2, 3, 4, or 5*\n` +
-      `ℹ️ Type *Close chat* to return to normal conversation.`
+      `Shukran.\n\n` +
+      `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`
     );
   }
-  let text = `📋 *Allocated Students (${students.length}):*\n\n`;
+  let text = `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
+    `📋 *Allocated Students (${students.length}):*\n\n`;
 
   students.forEach((s, idx) => {
     text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`) — Juz ${s.juz || '—'}${s.surat && s.surat !== '—' ? ` (${s.surat})` : ''}\n`;
   });
 
-  text += `\n💬 *Reply 1, 2, 3, 4, or 5*\nℹ️ Type *Close chat* to return to normal conversation.`;
+  text += `\nShukran.\n\n💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
   return text;
 }
 
@@ -4127,14 +4134,14 @@ export function formatTeacherAttendanceSummaryText(teacher, summary) {
   }
 
   return (
+    `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
     `📅 *${dayName}, ${dateDisplay}*\n` +
     `*Attendance summary of your group child*\n\n` +
     `${studentLines}\n\n` +
     `📊 *Total:* *${summary.totalStudents}* | ✅ *Present:* *${summary.presentCount}* | ❌ *Absent:* *${summary.absentCount}*` +
     (summary.leaveCount > 0 ? ` | 📝 *Leave:* *${summary.leaveCount}*` : '') +
     (summary.pendingCount > 0 ? ` | ⏳ *Unmarked:* *${summary.pendingCount}*` : '') +
-    `\n\n💬 *Reply 1, 2, 3, 4, or 5*\n` +
-    `ℹ️ Type *Close chat* to return to normal conversation.`
+    `\n\nShukran.\n\n💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`
   );
 }
 
@@ -4212,55 +4219,38 @@ const GUIDED_CHAT_FOOTER =
  * Builds the "Start chat" welcome + menu message for the detected role.
  */
 export function formatGuidedChatWelcome(identity = {}) {
-  const { role, teacher, allocatedStudents = [], student, phone = '' } = identity;
-  const phoneDisplay = phone ? ('+' + phone) : '';
-  const header =
-    '🤖 *Mauze Tahfeez Assistant*\n' +
-    '━━━━━━━━━━━━━━━━━━━━━\n';
+  const { role, teacher, allocatedStudents = [], student } = identity;
 
   // A. Teacher / Staff
   if (role === 'teacher' && teacher) {
-    const count = allocatedStudents.length;
-    return header +
-      'Afzalus Salaam, *' + (teacher.name || 'Janab') + '*,\n' +
-      (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '` (Verified Staff)\n') : '') +
-      '👥 Class: *' + count + ' Students*\n\n' +
-      '*Menu Options:*\n' +
-      '1️⃣ *1* — Students List 👥\n' +
-      '2️⃣ *2* — Today\'s Hazri Summary 📋\n' +
-      '3️⃣ *3* — Attendance History 📅\n' +
-      '4️⃣ *4* — Class Results & Scores 📊\n' +
-      '5️⃣ *5* — Self-Attendance Punch ⏰\n\n' +
-      '💬 *Reply 1, 2, 3, 4, or 5*\n' +
-      'ℹ️ Type *Close chat* to return to normal conversation.';
+    return formatTeacherDashboardMenu(teacher, allocatedStudents.length);
   }
 
   // B. Linked Parent / Student
   if (role === 'parent' && student) {
-    return header +
-      'Afzalus Salaam,\n' +
-      (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '`\n') : '') +
-      '👤 Student: *' + (student.name || 'Student') + '* (ITS: `' + (student.its || 'Verified') + '`)\n\n' +
-      '*Menu Options:*\n' +
-      '1️⃣ *1* — Weekly Result Card 📊\n' +
-      '2️⃣ *2* — Today\'s Hazri (Attendance) 📋\n' +
-      '3️⃣ *3* — Leave Status & Apply 📝\n' +
-      '4️⃣ *4* — Gem League Points 💎\n' +
-      '5️⃣ *5* — Contact Helpline 📞\n\n' +
-      '💬 *Reply 1, 2, 3, 4, or 5*\n' +
-      'ℹ️ Type *Close chat* to return to normal conversation.';
+    return `🌹 *Afzalus Salaam*\n` +
+      `Welcome to *Mauze Tahfeez Galiakot*.\n\n` +
+      `👤 Student: *${student.name}* (\`${student.its || 'Verified'}\`)\n\n` +
+      `*Options:*\n` +
+      `1️⃣ *1* — Weekly Result Card 📊\n` +
+      `2️⃣ *2* — Today's Attendance 📋\n` +
+      `3️⃣ *3* — Leave Application & Status 📝\n` +
+      `4️⃣ *4* — Atfal Gem League Points 💎\n` +
+      `5️⃣ *5* — Helpline 📞\n\n` +
+      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
+      `💬 *Type 1 (Result Card) • 2 (Hazri) • 3 (Leave Status) • 4 (League Points)*`;
   }
 
   // C. Brand-new / Unregistered Number
-  return header +
-    'Afzalus Salaam,\n' +
-    (phoneDisplay ? ('📱 Number: `' + phoneDisplay + '` (Unregistered)\n\n') : '\n') +
-    '*Quick Options:*\n' +
-    '1️⃣ *Parents:* Reply with child\'s *8-digit ITS number* to link.\n' +
-    '2️⃣ *Staff:* Reply `/teacher [Full Name], [Email]` to link.\n' +
-    '3️⃣ *Admissions:* https://mouze-tahfeez-atfal.vercel.app/admission\n\n' +
-    '💬 *Reply with your child\'s ITS number to link*\n' +
-    'ℹ️ Type *Close chat* to return to normal conversation.';
+  return `🌹 *Afzalus Salaam*\n` +
+    `Welcome to *Mauze Tahfeez Galiakot*.\n\n` +
+    `To connect your child's updates, reply with your child's *8-digit ITS number* or:\n` +
+    `👉 \`/verify [Contact], [Name], [ITS]\`\n\n` +
+    `• For New Admissions (1447-48H):\n` +
+    `👉 https://mouze-tahfeez-atfal.vercel.app/admission\n\n` +
+    `🌐 *Portal:* https://mouze-tahfeez-atfal.vercel.app/\n` +
+    `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n\n` +
+    `Regards,\n*Mauze Tahfeez - Galiakot*`;
 }
 
 /**
@@ -4268,11 +4258,11 @@ export function formatGuidedChatWelcome(identity = {}) {
  * in normal chat until the user explicitly types "Start chat" again.
  */
 export function formatGuidedChatClosed(wasOpen = true) {
-  return '🔒 *Chat Closed*\n' +
-    '━━━━━━━━━━━━━━━━━━━━━\n' +
-    'The assistant is now *OFF*. You can now chat normally with our team.\n\n' +
-    '👉 Type *Start chat* anytime to switch the assistant back ON.\n' +
-    `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}`;
+  return `🌹 *Afzalus Salaam*\n\n` +
+    `Assistant is paused for manual conversation.\n` +
+    `Type *menu* or *start chat* anytime to see options again.\n\n` +
+    `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
+    `*Mauze Tahfeez - Galiakot*`;
 }
 
 // ---------------------------------------------------------------------------
@@ -4658,13 +4648,13 @@ export async function handleIncomingWhatsAppMessage(msg) {
       ) {
         const counts = getStudentAttendanceCounts(indStudent);
         await sendWhatsAppMessage(remoteJid, {
-          text: `` +
+          text: `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
             `📊 *Attendance Counts: ${counts.studentName}* (\`${counts.its}\`)\n` +
             `• Today: *${counts.todayEmoji} ${counts.todayStatus}*\n` +
             `• Weekly Hazri: *${counts.weeklyPresent} / ${counts.weeklyTotal} Days* (${counts.weeklyRate})\n` +
             `• Monthly Hazri: *${counts.monthlyPresent} / ${counts.monthlyTotal} Days* (${counts.monthlyRate})\n` +
             `• Total Leaves: *${counts.totalLeaves}*\n\n` +
-            `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
+            `Shukran.\n\n` +
             `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`
         }, senderPhone);
         return;
@@ -4677,7 +4667,7 @@ export async function handleIncomingWhatsAppMessage(msg) {
 
       if (cleanCmd.includes('jadwal') || cleanCmd.includes('hifz') || cleanCmd.includes('sabaq') || cleanCmd.includes('surah')) {
         await sendWhatsAppMessage(remoteJid, {
-          text: `` +
+          text: `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
             `📖 *Hifz Jadwal: ${indStudent.name}*\n` +
             `• Juz: *Juz ${indStudent.juz || '—'}* (${indStudent.surat || '—'})\n` +
             (indStudent.totalJadeed ? `• Sabaq: *${indStudent.totalJadeed}*\n` : '') +
@@ -4696,7 +4686,7 @@ export async function handleIncomingWhatsAppMessage(msg) {
       const attEmoji = /absent/i.test(attSt) ? '❌' : (/leave/i.test(attSt) ? '📝' : (/present/i.test(attSt) ? '✅' : '⏳'));
 
       await sendWhatsAppMessage(remoteJid, {
-        text: `` +
+        text: `🌹 *Afzalus Salaam Ustad ${teacher.name}*\n\n` +
           `👤 *${enriched.name}* (\`${enriched.its || '—'}\`)\n` +
           `• Juz: *Juz ${enriched.juz || '—'}* (${enriched.surat || '—'})\n` +
           (enriched.totalJadeed ? `• Sabaq: *${enriched.totalJadeed}*\n` : '') +
