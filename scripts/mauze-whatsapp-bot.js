@@ -1292,9 +1292,17 @@ export function findTeacherAllocatedStudents(teacher) {
 
   const seen = new Set();
   const uniqueAllocated = allocated.filter(s => {
-    const key = String(s.its || s.student_id || s.id || s.name).trim().toLowerCase();
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
+    const sName = String(s.name || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const sIts = String(s.its || '').trim();
+    const sId = String(s.student_id || s.id || '').trim();
+
+    if (sIts && seen.has('its:' + sIts)) return false;
+    if (sId && seen.has('id:' + sId)) return false;
+    if (sName && seen.has('name:' + sName)) return false;
+
+    if (sIts) seen.add('its:' + sIts);
+    if (sId) seen.add('id:' + sId);
+    if (sName) seen.add('name:' + sName);
     return true;
   });
 
@@ -2262,7 +2270,7 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
     let elearningCount = 0;
 
     // 1. Check Schedule 1: 4:25 PM IST (16:25)
-    const isTimeForSelfAttendance = forceSchedule === 'self_attendance' || (isMonToSat && ist.hour === 16 && ist.minute === 25);
+    const isTimeForSelfAttendance = forceSchedule === 'self_attendance' || (isMonToSat && ist.hour === 16 && (ist.minute === 25 || ist.minute === 26));
     if (isTimeForSelfAttendance) {
       for (const item of teachersToNotify) {
         const { teacher, targetPhone, phone10, normName } = item;
@@ -2742,16 +2750,87 @@ export function findStudentAttendance(student, phone, targetDate = '') {
 }
 
 /**
- * Proactively queries Firestore for today's marked attendance records
+ * Proactively queries PostgreSQL / Firestore for today's marked attendance records
  * and populates the in-memory attendance cache.
  */
 export async function syncTodayAttendanceFromFirestore() {
+  const ist = getISTDateParts();
+  const todayKey = ist.dateKey; // e.g. 2026-11-13
+  const todayDisplay = ist.dateDisplay; // e.g. 13/11/2026
+
+  // 1. Sync from PostgreSQL first (for Oracle VPS production)
+  try {
+    const pgMod = await import('pg').catch(() => null);
+    if (pgMod) {
+      const pg = pgMod.default || pgMod;
+      const dbUrl = process.env.DATABASE_URL || 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
+      const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 3000 });
+      await client.connect();
+
+      // Today's student attendance
+      const attRes = await client.query(
+        "SELECT student_id, attendance_date, status, time FROM student_daily_attendance WHERE attendance_date IN ($1, $2)",
+        [todayKey, todayDisplay]
+      );
+      for (const row of attRes.rows) {
+        const sid = row.student_id;
+        const status = /absent/i.test(row.status) ? 'Absent' : (/leave|uzur/i.test(row.status) ? 'Leave' : 'Present');
+        const statusEmoji = status === 'Absent' ? '❌' : (status === 'Leave' ? '📝' : '✅');
+        const record = {
+          status,
+          statusEmoji,
+          date: row.attendance_date,
+          studentId: sid,
+          time: row.time || '',
+          updatedAt: Date.now()
+        };
+        const s = embeddedRoster.find(item => item.student_id === sid || item.id === sid);
+        if (s) {
+          record.name = s.name;
+          record.its = s.its;
+          record.phone = cleanPhone(s.phone);
+        }
+        if (record.studentId) saveAttendanceRecord(`id:${record.studentId}`, record);
+        if (record.its) saveAttendanceRecord(`its:${record.its}`, record);
+        if (record.phone) saveAttendanceRecord(`phone:${record.phone}`, record);
+        if (record.name) saveAttendanceRecord(`name:${record.name.toLowerCase()}`, record);
+      }
+
+      // Today's student leaves
+      const lvRes = await client.query(
+        "SELECT doc_id, data FROM atfal_records WHERE table_name = 'student_leaves' AND (data->>'date' IN ($1, $2) OR (data->>'start_date' <= $1 AND data->>'end_date' >= $1))",
+        [todayKey, todayDisplay]
+      );
+      for (const row of lvRes.rows) {
+        const d = row.data || {};
+        const sid = d.student_id || row.doc_id;
+        const lvRecord = {
+          status: d.status || 'Approved',
+          date: d.date || todayKey,
+          reason: d.reason || '',
+          studentId: sid
+        };
+        const s = embeddedRoster.find(item => item.student_id === sid || item.id === sid || (d.its && String(item.its) === String(d.its)));
+        if (s) {
+          lvRecord.name = s.name;
+          lvRecord.its = s.its;
+          lvRecord.phone = cleanPhone(s.phone);
+        }
+        if (lvRecord.studentId) saveLeaveRecord(`id:${lvRecord.studentId}`, lvRecord);
+        if (lvRecord.its) saveLeaveRecord(`its:${lvRecord.its}`, lvRecord);
+        if (lvRecord.phone) saveLeaveRecord(`phone:${lvRecord.phone}`, lvRecord);
+        if (lvRecord.name) saveLeaveRecord(`name:${lvRecord.name.toLowerCase()}`, lvRecord);
+      }
+
+      await client.end();
+    }
+  } catch (pgErr) {
+    // Non-fatal, continue to Firestore fallback
+  }
+
+  // 2. Firestore fallback if present
   if (!firestoreAdminDb) return;
   try {
-    const ist = getISTDateParts();
-    const todayKey = ist.dateKey; // e.g. 2026-10-06
-    const todayDisplay = ist.dateDisplay; // e.g. 06/10/2026
-
     for (const colName of ['student_daily_attendance']) {
       try {
         const [snap1, snap2] = await Promise.all([
