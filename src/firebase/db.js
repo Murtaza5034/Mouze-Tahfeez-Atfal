@@ -23,6 +23,8 @@ import {
 } from "firebase/firestore";
 import { firebaseApp } from "./config.js";
 import { auth, waitForAuthReady } from "./auth.js";
+import { isPrismaAtfalTable } from "../../lib/atfalTables.js";
+import { callAtfalDb } from "../services/atfalDbApi.js";
 
 // ---------------------------------------------------------------------------
 // Firestore data engine exposing a supabase-compatible query surface.
@@ -38,7 +40,6 @@ import { auth, waitForAuthReady } from "./auth.js";
 //   page_visibility                 -> doc id = `${page_key}__${role}`
 //   user_fcm_tokens                 -> doc id = fcm_token
 //   weekly_results(_archive)        -> doc id = `${student_id}_${week_date}`
-//   student_daily_attendance        -> doc id = `${student_id}_${attendance_date}`
 //   singletons (jadwal_settings ..) -> doc id = String(id ?? 1)
 //
 // migrate.ts writes docs using exactly this scheme.
@@ -162,7 +163,6 @@ const DOC_ID_BY = {
   user_fcm_tokens: (d) => d.fcm_token || d.token,
   weekly_results: (d) => [d.student_id, d.week_date].join("_"),
   weekly_results_archive: (d) => [d.student_id, d.week_date].join("_"),
-  student_daily_attendance: (d) => [d.student_id, d.attendance_date].join("_"),
   teacher_attendance: (d) => [d.teacher_id, d.attendance_date].join("_"),
   jadwal_settings: (d) => String(d.id ?? 1),
   report_settings: (d) => String(d.id ?? 1),
@@ -701,6 +701,30 @@ export function notifyDataChange(collectionName, details = {}) {
   }
 }
 
+export function onDataChange(collectionName, callback) {
+  if (typeof window === "undefined" || typeof callback !== "function") {
+    return () => {};
+  }
+  const baseCol = String(collectionName).replace(/^kibar_/, "");
+  const matches = (detail) => {
+    const col = detail?.collection;
+    const base = detail?.baseCollection;
+    return col === collectionName || base === baseCol;
+  };
+  const onWindowEvent = (e) => {
+    if (matches(e?.detail)) callback(e.detail);
+  };
+  const onBroadcast = (e) => {
+    if (matches(e?.data)) callback(e.data);
+  };
+  window.addEventListener("firestore-data-updated", onWindowEvent);
+  if (syncChannel) syncChannel.addEventListener("message", onBroadcast);
+  return () => {
+    window.removeEventListener("firestore-data-updated", onWindowEvent);
+    if (syncChannel) syncChannel.removeEventListener("message", onBroadcast);
+  };
+}
+
 if (syncChannel) {
   syncChannel.onmessage = (event) => {
     const col = event.data?.collection;
@@ -724,7 +748,35 @@ if (syncChannel) {
   };
 }
 
+async function executePrismaSelect(state) {
+  const res = await callAtfalDb({
+    action: "select",
+    table: state.collection,
+    filters: state.filters || [],
+    orFilters: state.orFilters || [],
+    orderByClauses: state.orderByClauses || [],
+    limit: state.limit,
+    single: state.single,
+    countOnly: state.countOnly,
+  });
+  if (res?.error) {
+    if (state.single === "maybeSingle" && !res.error?.code) {
+      return { data: null, error: null };
+    }
+    return {
+      count: state.countOnly ? 0 : undefined,
+      data: state.single || state.countOnly ? null : [],
+      error: res.error,
+    };
+  }
+  if (state.countOnly) {
+    return { count: res.count ?? 0, data: null, error: null };
+  }
+  return { data: res.data ?? (state.single ? null : []), error: null };
+}
+
 async function executeSelect(state) {
+  const isPrisma = isPrismaAtfalTable(state.collection);
   const queryKey = `${state.collection}::${JSON.stringify(state.filters || [])}::${JSON.stringify(state.orFilters || [])}::${JSON.stringify(state.orderByClauses || [])}::${state.limit}::${state.single}::${state.countOnly}`;
 
   // 1. Check ultra-fast warm L1 cache (< 0.05ms)
@@ -735,27 +787,44 @@ async function executeSelect(state) {
     if (now - cached.timestamp > 1500) {
       setTimeout(async () => {
         try {
-          const fresh = await loadCandidates(state, collection(db, state.collection));
-          let freshRows = matchesAll(fresh, state);
-          freshRows = sortRows(freshRows, state.orderByClauses || []);
-          if (state.limit) freshRows = freshRows.slice(0, state.limit);
           let result;
-          if (state.countOnly) {
-            result = { count: freshRows.length, data: null, error: null };
-          } else if (state.single === "single") {
-            result = freshRows.length
-              ? { data: freshRows[0], error: null }
-              : { data: null, error: { message: "Not found", code: "PGRST116" } };
-          } else if (state.single === "maybeSingle") {
-            result = { data: freshRows[0] || null, error: null };
+          if (isPrisma) {
+            result = await executePrismaSelect(state);
           } else {
-            result = { data: freshRows, error: null };
+            const fresh = await loadCandidates(state, collection(db, state.collection));
+            let freshRows = matchesAll(fresh, state);
+            freshRows = sortRows(freshRows, state.orderByClauses || []);
+            if (state.limit) freshRows = freshRows.slice(0, state.limit);
+            if (state.countOnly) {
+              result = { count: freshRows.length, data: null, error: null };
+            } else if (state.single === "single") {
+              result = freshRows.length
+                ? { data: freshRows[0], error: null }
+                : { data: null, error: { message: "Not found", code: "PGRST116" } };
+            } else if (state.single === "maybeSingle") {
+              result = { data: freshRows[0] || null, error: null };
+            } else {
+              result = { data: freshRows, error: null };
+            }
           }
           memoryQueryCache.set(queryKey, { result, timestamp: Date.now() });
         } catch (_) {}
       }, 0);
     }
     return cached.result;
+  }
+
+  if (isPrisma) {
+    try {
+      const finalOutput = await executePrismaSelect(state);
+      if (!finalOutput?.error) {
+        memoryQueryCache.set(queryKey, { result: finalOutput, timestamp: Date.now() });
+        return finalOutput;
+      }
+      console.warn(`[Atfal DB] Prisma select error on "${state.collection}", attempting Firestore fallback:`, finalOutput.error);
+    } catch (err) {
+      console.warn(`[Atfal DB] Prisma select exception on "${state.collection}", attempting Firestore fallback:`, err);
+    }
   }
 
   const ref = collection(db, state.collection);
@@ -815,6 +884,18 @@ async function executeInsert(state) {
   const values = Array.isArray(state.pendingInsert)
     ? state.pendingInsert
     : [state.pendingInsert];
+  if (isPrismaAtfalTable(state.collection)) {
+    const res = await callAtfalDb({
+      action: "insert",
+      table: state.collection,
+      values: (values || []).map((v) => sanitizeValue(v)),
+    });
+    if (res?.error) return { data: null, error: res.error };
+    const rows = res?.data || [];
+    notifyDataChange(state.collection, { action: "insert", count: rows.length });
+    if (!state.markSelectAfterWrite) return { data: null, error: null };
+    return filterAfterRows(rows, state);
+  }
   const rows = [];
   try {
     for (const value of values || []) {
@@ -844,6 +925,19 @@ async function executeUpsert(state) {
   const values = Array.isArray(state.pendingUpsert)
     ? state.pendingUpsert
     : [state.pendingUpsert];
+  if (isPrismaAtfalTable(state.collection)) {
+    const res = await callAtfalDb({
+      action: "upsert",
+      table: state.collection,
+      values: (values || []).map((v) => sanitizeValue(v)),
+      onConflict: state.upsertOnConflict || "",
+    });
+    if (res?.error) return { data: null, error: res.error };
+    const rows = res?.data || [];
+    notifyDataChange(state.collection, { action: "upsert", count: rows.length });
+    if (!state.markSelectAfterWrite) return { data: null, error: null };
+    return filterAfterRows(rows, state);
+  }
   const rows = [];
   const conflicts = (state.upsertOnConflict || "")
     .split(",")
@@ -873,6 +967,20 @@ async function executeUpsert(state) {
 }
 
 async function executePatch(state) {
+  if (isPrismaAtfalTable(state.collection)) {
+    const res = await callAtfalDb({
+      action: "update",
+      table: state.collection,
+      filters: state.filters || [],
+      orFilters: state.orFilters || [],
+      patch: sanitizeValue(state.patch || {}),
+    });
+    if (res?.error) return { data: null, error: res.error };
+    const rows = res?.data || [];
+    notifyDataChange(state.collection, { action: "update", count: rows.length });
+    if (!state.markSelectAfterWrite) return { data: null, error: null };
+    return filterAfterRows(rows, state);
+  }
   const { data: found, error } = await findRows(state);
   if (error) return { data: null, error };
   const patch = sanitizeWrite(state.patch || {});
@@ -890,6 +998,17 @@ async function executePatch(state) {
 }
 
 async function executeDelete(state) {
+  if (isPrismaAtfalTable(state.collection)) {
+    const res = await callAtfalDb({
+      action: "delete",
+      table: state.collection,
+      filters: state.filters || [],
+      orFilters: state.orFilters || [],
+    });
+    if (res?.error) return { data: null, error: res.error };
+    notifyDataChange(state.collection, { action: "delete", count: res?.count || 0 });
+    return { data: null, error: null };
+  }
   const { data: found, error } = await findRows(state);
   if (error) return { data: null, error };
   for (const row of found || []) {
@@ -1064,7 +1183,16 @@ function createBuilder(collectionName) {
 }
 
 export function from(collectionName) {
-  return createBuilder(resolveCollectionName(collectionName));
+  const resolved = resolveCollectionName(collectionName);
+  if (
+    resolved === "student_daily_attendance" ||
+    resolved === "kibar_student_daily_attendance"
+  ) {
+    throw new Error(
+      `[Database] ${resolved} is migrated to Prisma/PostgreSQL (/api/student-attendance) and cannot use Firestore.`,
+    );
+  }
+  return createBuilder(resolved);
 }
 
 export default { from };

@@ -1,0 +1,68 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model StudentDailyAttendance {
+  id              String   @id @default(cuid())
+  student_id      String
+  teacher_id      String   @default("")
+  attendance_date String
+  status          String
+  time            String?
+  marked_at       DateTime @default(now())
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@unique([student_id, attendance_date], name: "student_id_attendance_date")
+  @@index([attendance_date])
+  @@index([student_id])
+  @@index([teacher_id])
+  @@map("student_daily_attendance")
+}
+
+model KibarStudentDailyAttendance {
+  id              String   @id @default(cuid())
+  student_id      String
+  teacher_id      String   @default("")
+  attendance_date String
+  status          String
+  time            String?
+  marked_at       DateTime @default(now())
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@unique([student_id, attendance_date], name: "student_id_attendance_date")
+  @@index([attendance_date])
+  @@index([student_id])
+  @@index([teacher_id])
+  @@map("kibar_student_daily_attendance")
+}
+
+model AtfalRecord {
+  id         String   @id @default(cuid())
+  table_name String
+  doc_id     String
+  student_id String   @default("")
+  teacher_id String   @default("")
+  user_id    String   @default("")
+  date_key   String   @default("")
+  data       Json
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([table_name, doc_id], name: "table_name_doc_id")
+  @@index([table_name])
+  @@index([table_name, student_id])
+  @@index([table_name, teacher_id])
+  @@index([table_name, user_id])
+  @@index([table_name, date_key])
+  @@index([table_name, updated_at])
+  @@map("atfal_records")
+}
+

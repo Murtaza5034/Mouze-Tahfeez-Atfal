@@ -122,7 +122,8 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
     match /student_daily_attendance/{id} {
-      allow read, write: if isSignedIn();
+      // Migrated to Prisma/PostgreSQL (/api/student-attendance); Firestore access disabled.
+      allow read, write: if false;
     }
     match /atfal_gem_league/{id} {
       allow read, write: if isSignedIn();
@@ -347,7 +348,8 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
     match /kibar_student_daily_attendance/{id} {
-      allow read, write: if isSignedIn();
+      // Migrated to Prisma/PostgreSQL (/api/student-attendance); Firestore access disabled.
+      allow read, write: if false;
     }
 
     match /kibar_teacher_profiles/{id} {

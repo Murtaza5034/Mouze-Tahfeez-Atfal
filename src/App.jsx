@@ -184,6 +184,13 @@ import {
 } from "./services/parentPortalLogger";
 import AmazonBottomNav from "./components/AmazonBottomNav";
 import {
+  fetchStudentAttendance,
+  upsertStudentAttendance,
+  updateStudentAttendance,
+  upsertBulkStudentAttendance,
+} from "./services/studentAttendanceApi";
+import { ensureAtfalMigratedIfEmpty } from "./services/atfalMigration";
+import {
   calculateMarhalaRanks,
   getMarhalaRankForStudent,
   getMarhalaOverview,
@@ -3872,22 +3879,22 @@ async function findParentProfiles(userId, email = null) {
   let data2 = [];
 
   if (userId) {
-    // 1. Direct student lookup by user ID (for Kibar students and linked profiles)
-    const { data: dId, error: eId } = await supabase
-      .from("child_profiles")
-      .select("*")
-      .eq("id", userId);
-    if (!eId && dId) {
-      data1 = [...data1, ...dId];
-    }
-
-    // 2. Parent user ID query
+    // 1. Parent user ID query (primary for parents)
     const { data, error } = await supabase
       .from("child_profiles")
       .select("*")
       .eq("parent_user_id", userId);
-    if (!error && data) {
+    if (!error && data && data.length > 0) {
       data1 = [...data1, ...data];
+    } else {
+      // 2. Direct student lookup by user ID (only if no parent_user_id rows exist)
+      const { data: dId, error: eId } = await supabase
+        .from("child_profiles")
+        .select("*")
+        .eq("id", userId);
+      if (!eId && dId) {
+        data1 = [...data1, ...dId];
+      }
     }
   }
 
@@ -5568,11 +5575,22 @@ function buildStudents(
           profile.its,
         ].filter(Boolean))
       );
+      const pUid = existing.parent_user_id || profile.parent_user_id || existing.user_id || profile.user_id;
+      const pickRealIts = (a, b) => {
+        const isReal = (v) => v && v !== "..." && !String(v).includes("...");
+        return isReal(a) ? a : (isReal(b) ? b : (a || b));
+      };
+      const pickRealStudentId = (a, b) => {
+        if (a && a !== pUid && a !== "...") return a;
+        if (b && b !== pUid && b !== "...") return b;
+        return a || b;
+      };
+
       dedupedProfiles[matchedIdx] = {
         ...profile,
         ...existing,
-        student_id: existing.student_id || profile.student_id,
-        its: existing.its || profile.its,
+        student_id: pickRealStudentId(profile.student_id, existing.student_id),
+        its: pickRealIts(profile.its, existing.its),
         // Photo: keep whichever doc carries a real picture (either side).
         photo_url:
           cleanPhotoUrl(profile.photo_url) ||
@@ -5652,6 +5670,7 @@ function buildStudents(
       pId,
       psId,
       pIts,
+      ...(profile.allCandidateIds || []).map(normalizeId),
       ...(profile.allIds || []).map(normalizeId),
     ].filter(Boolean);
 
@@ -12336,10 +12355,33 @@ function ParentPortal({
         .maybeSingle(),
     ]);
     const map = {};
-    if (pvRes.data) {
+    if (pvRes.data && pvRes.data.length > 0) {
       pvRes.data.forEach((p) => {
-        if (p.page_key) map[p.page_key] = p.visible;
+        if (p.page_key) {
+          map[p.page_key] = p.visible;
+          if (
+            p.page_key === "Quran Ikhtebar" ||
+            p.page_key === "Quran" ||
+            p.page_key === "Quran Page"
+          ) {
+            map["Quran Ikhtebar"] = p.visible;
+            map["Quran"] = p.visible;
+            map["Quran Page"] = p.visible;
+          }
+          if (p.page_key === "Online Tahfeez" || p.page_key === "online_tahfeez") {
+            map["Online Tahfeez"] = p.visible;
+          }
+          if (p.page_key === "Jadwal" || p.page_key === "jadwal") {
+            map["Jadwal"] = p.visible;
+          }
+        }
       });
+      try { localStorage.setItem("mauze_pv_parents", JSON.stringify(map)); } catch (_) {}
+    } else {
+      try {
+        const cached = JSON.parse(localStorage.getItem("mauze_pv_parents") || "{}");
+        Object.assign(map, cached);
+      } catch (_) {}
     }
     setParentLeaveForceOpen(jsRes.data?.parent_leave_enabled === true);
     setPageVisibility(map);
@@ -12367,12 +12409,15 @@ function ParentPortal({
         () => fetchPageVisibility().catch(() => { }),
       )
       .subscribe();
+    const onFocus = () => fetchPageVisibility().catch(() => { });
+    window.addEventListener("focus", onFocus);
     // Fallback poll in case realtime is unavailable or delayed.
     const poll = setInterval(
       () => fetchPageVisibility().catch(() => { }),
       30000,
     );
     return () => {
+      window.removeEventListener("focus", onFocus);
       supabase.removeChannel(channel);
       clearInterval(poll);
     };
@@ -12537,9 +12582,63 @@ function ParentPortal({
     announcements,
     schedule,
     attendance,
-    weeklyResult,
+    weeklyResult: initialWeeklyResult,
     reportSettings,
   } = parentData || {};
+
+  const [directWeeklyResult, setDirectWeeklyResult] = useState(null);
+  const weeklyResult = directWeeklyResult || initialWeeklyResult;
+
+  // Direct student result fallback: If weeklyResult or student latestResult is missing/incomplete,
+  // load directly from weekly_results to ensure Progress page report card never renders empty.
+  useEffect(() => {
+    if (!studentProfile) return;
+    const currentScore =
+      weeklyResult?.total_score ??
+      studentProfile?.latestResult?.total_score ??
+      directWeeklyResult?.total_score;
+    if (currentScore != null && currentScore !== "") return;
+
+    const ids = Array.from(
+      new Set(
+        [
+          studentProfile.student_id,
+          studentProfile.id,
+          studentProfile.user_id,
+          studentProfile.its,
+          ...(studentProfile.allIds || []),
+          ...(studentProfile.allCandidateIds || []),
+        ]
+          .filter(Boolean)
+          .map(String),
+      ),
+    );
+    if (!ids.length) return;
+
+    let isMounted = true;
+    (async () => {
+      try {
+        const isKibar = portalRole === "kibar-student";
+        const targetTable = isKibar ? "kibar_weekly_results" : "weekly_results";
+        const { data } = await supabase
+          .from(targetTable)
+          .select("*")
+          .in("student_id", ids)
+          .order("week_date", { ascending: false })
+          .limit(5);
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          const sorted = [...data].sort(
+            (a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0),
+          );
+          setDirectWeeklyResult(sorted[0]);
+        }
+      } catch (_) {}
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [studentProfile, weeklyResult, directWeeklyResult, portalRole]);
 
   // ── Parents Portal Live Telemetry & Error Logging (Safe & Non-blocking) ──
   useEffect(() => {
@@ -19231,8 +19330,8 @@ function AdminAttendanceTracking({
       ? Boolean(isKibar)
       : portalRole === "kibar-admin" || getSectionScope() === "kibar";
   const ATT_TABLE = sectionKibar
-    ? "kibar_student_daily_attendance"
-    : "student_daily_attendance";
+    ? "prisma_kibar_student_attendance"
+    : "prisma_atfal_student_attendance";
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
   const cacheKey = `${ATT_TABLE}_${today}`;
 
@@ -19249,10 +19348,10 @@ function AdminAttendanceTracking({
       setLoading(true);
     }
     try {
-      const { data, error } = await supabase
-        .from(ATT_TABLE)
-        .select("*")
-        .eq("attendance_date", today);
+      const { data, error } = await fetchStudentAttendance({
+        section: sectionKibar ? "kibar" : "atfal",
+        attendance_date: today,
+      });
 
       if (!error && data) {
         const map = {};
@@ -19898,20 +19997,18 @@ function PremiumEventLeavePage({ onShowAction, user }) {
       const attPromises = [];
       if (atfalAttRecords.length > 0) {
         attPromises.push(
-          supabase
-            .from("student_daily_attendance")
-            .upsert(atfalAttRecords, {
-              onConflict: "student_id,attendance_date",
-            }),
+          upsertBulkStudentAttendance({
+            section: "atfal",
+            records: atfalAttRecords,
+          }),
         );
       }
       if (kibarAttRecords.length > 0) {
         attPromises.push(
-          supabase
-            .from("kibar_student_daily_attendance")
-            .upsert(kibarAttRecords, {
-              onConflict: "student_id,attendance_date",
-            }),
+          upsertBulkStudentAttendance({
+            section: "kibar",
+            records: kibarAttRecords,
+          }),
         );
       }
       await Promise.all(attPromises);
@@ -22111,8 +22208,8 @@ function AdminPortal({
     const isKibar =
       portalRole === "kibar-admin" || getSectionScope() === "kibar";
     const ATT_TABLE = isKibar
-      ? "kibar_student_daily_attendance"
-      : "student_daily_attendance";
+      ? "prisma_kibar_student_attendance"
+      : "prisma_atfal_student_attendance";
     const cacheKey = `att_records_${ATT_TABLE}_${attSelChild}`;
     const cached = sessionStorage.getItem(cacheKey);
     if (cached) {
@@ -22127,11 +22224,11 @@ function AdminPortal({
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     const startDate = `${sixMonthsAgo.getFullYear()}-${String(sixMonthsAgo.getMonth() + 1).padStart(2, "0")}-01`;
 
-    supabase
-      .from(ATT_TABLE)
-      .select("attendance_date, status")
-      .eq("student_id", String(attSelChild))
-      .gte("attendance_date", startDate)
+    fetchStudentAttendance({
+      section: isKibar ? "kibar" : "atfal",
+      student_id: String(attSelChild),
+      start_date: startDate,
+    })
       .then(({ data, error }) => {
         if (!error && data) {
           const merged = {};
@@ -22432,13 +22529,10 @@ function AdminPortal({
         setPendingLeaveCount(count);
 
         const todayStr = new Date().toISOString().split("T")[0];
-        const ATT_TABLE = isKibar
-          ? "kibar_student_daily_attendance"
-          : "student_daily_attendance";
-        const { data: attData } = await supabase
-          .from(ATT_TABLE)
-          .select("*")
-          .eq("attendance_date", todayStr);
+        const { data: attData } = await fetchStudentAttendance({
+          section: isKibar ? "kibar" : "atfal",
+          attendance_date: todayStr,
+        });
 
         const attMap = {};
         if (attData) {
@@ -25875,11 +25969,15 @@ function AdminPortal({
                       const daysInMonth = new Date(y, m, 0).getDate();
                       const startDate = `${selMonth}-01`;
                       const endDate = `${selMonth}-${String(daysInMonth).padStart(2, "0")}`;
-                      const { data: attData } = await supabase
-                        .from("student_daily_attendance")
-                        .select("*")
-                        .gte("attendance_date", startDate)
-                        .lte("attendance_date", endDate);
+                      const { data: attData } = await fetchStudentAttendance({
+                        section:
+                          typeof getSectionScope === "function" &&
+                            getSectionScope() === "kibar"
+                            ? "kibar"
+                            : "atfal",
+                        start_date: startDate,
+                        end_date: endDate,
+                      });
                       const attMap = {};
                       if (attData) {
                         attData.forEach((r) => {
@@ -36806,15 +36904,15 @@ function TeacherPortal({
     setAttendanceLoading(true);
     const startDate = weekDays[0];
     const endDate = weekDays[weekDays.length - 1];
-    supabase
-      .from("student_daily_attendance")
-      .select("*")
-      .in(
-        "student_id",
-        overviewStudents.map((s) => String(s.student_id)),
-      )
-      .gte("attendance_date", startDate)
-      .lte("attendance_date", endDate)
+    fetchStudentAttendance({
+      section:
+        typeof getSectionScope === "function" && getSectionScope() === "kibar"
+          ? "kibar"
+          : "atfal",
+      student_ids: overviewStudents.map((s) => String(s.student_id)),
+      start_date: startDate,
+      end_date: endDate,
+    })
       .then(({ data, error }) => {
         if (!error && data) {
           const map = {};
@@ -36838,15 +36936,15 @@ function TeacherPortal({
     const endDate = histTillDate || getLocalDateKey();
     const minD = startDate <= endDate ? startDate : endDate;
     const maxD = startDate <= endDate ? endDate : startDate;
-    const attTableName = (typeof getSectionScope === "function" && getSectionScope() === "kibar")
-      ? "kibar_student_daily_attendance"
-      : "student_daily_attendance";
-    supabase
-      .from(attTableName)
-      .select("*")
-      .eq("student_id", String(histStudentId))
-      .gte("attendance_date", minD)
-      .lte("attendance_date", maxD)
+    fetchStudentAttendance({
+      section:
+        typeof getSectionScope === "function" && getSectionScope() === "kibar"
+          ? "kibar"
+          : "atfal",
+      student_id: String(histStudentId),
+      start_date: minD,
+      end_date: maxD,
+    })
       .then(({ data, error }) => {
         const map = {};
         if (!error && data) {
@@ -37172,10 +37270,10 @@ function TeacherPortal({
     if (activePage !== "Badal" && activePage !== "BadalEntry") return;
     fetchBadalData();
     const today = new Date().toISOString().slice(0, 10);
-    supabase
-      .from("student_daily_attendance")
-      .select("*")
-      .eq("attendance_date", today)
+    fetchStudentAttendance({
+      section: sectionKibar ? "kibar" : "atfal",
+      attendance_date: today,
+    })
       .then(({ data }) => {
         if (data) {
           const map = {};
@@ -37482,36 +37580,32 @@ function TeacherPortal({
       localStorage.setItem(`mauze_att_time_${sid}_${date}`, nowTime);
     } catch (_) { }
 
-    const attTableName = sectionKibar
-      ? "kibar_student_daily_attendance"
-      : "student_daily_attendance";
+    const attSection = sectionKibar ? "kibar" : "atfal";
 
     if (existing) {
-      const { error } = await supabase
-        .from(attTableName)
-        .update({ status, marked_at: nowIso, time: nowTime, updated_at: nowIso })
-        .eq("student_id", String(studentId))
-        .eq("attendance_date", date);
+      const { error } = await updateStudentAttendance({
+        section: attSection,
+        student_id: String(studentId),
+        teacher_id: String(teacherId || ""),
+        attendance_date: date,
+        status,
+        time: nowTime,
+        marked_at: nowIso,
+      });
       if (error) {
         if (onShowAction) onShowAction("error", error.message);
         return;
       }
     } else {
-      const { error } = await supabase
-        .from(attTableName)
-        .upsert(
-          {
-            student_id: String(studentId),
-            teacher_id: String(teacherId),
-            attendance_date: date,
-            status,
-            created_at: nowIso,
-            marked_at: nowIso,
-            time: nowTime,
-            updated_at: nowIso,
-          },
-          { onConflict: "student_id,attendance_date" },
-        );
+      const { error } = await upsertStudentAttendance({
+        section: attSection,
+        student_id: String(studentId),
+        teacher_id: String(teacherId || ""),
+        attendance_date: date,
+        status,
+        time: nowTime,
+        marked_at: nowIso,
+      });
       if (error) {
         if (onShowAction) onShowAction("error", error.message);
         return;
@@ -37627,23 +37721,20 @@ function TeacherPortal({
       });
     } catch (_) { }
 
-    const attTableName = sectionKibar
-      ? "kibar_student_daily_attendance"
-      : "student_daily_attendance";
+    const attSection = sectionKibar ? "kibar" : "atfal";
 
     const records = overviewStudents.map((s) => ({
       student_id: String(s.student_id),
-      teacher_id: String(teacherId),
+      teacher_id: String(teacherId || ""),
       attendance_date: date,
       status,
       time: nowTime,
       marked_at: nowIso,
-      created_at: nowIso,
-      updated_at: nowIso,
     }));
-    const { error } = await supabase
-      .from(attTableName)
-      .upsert(records, { onConflict: "student_id,attendance_date" });
+    const { error } = await upsertBulkStudentAttendance({
+      section: attSection,
+      records,
+    });
     if (error) {
       if (onShowAction) onShowAction("error", error.message);
       setAttendanceLoading(false);
@@ -37744,7 +37835,13 @@ function TeacherPortal({
   const canTeacherFillProgress =
     reportSettingsObject?.allow_teacher_progress_entry !== false;
 
-  const [pageVisibility, setPageVisibility] = useState({});
+  const [pageVisibility, setPageVisibility] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("mauze_pv_teacher") || "{}");
+    } catch (_) {
+      return {};
+    }
+  });
   const fetchTeacherPageVisibility = useCallback(async () => {
     const { data } = await supabase
       .from("page_visibility")
@@ -37755,7 +37852,7 @@ function TeacherPortal({
         () => ({ data: null }),
       );
     const map = {};
-    if (data) {
+    if (data && data.length > 0) {
       data.forEach((p) => {
         if (p.page_key) {
           map[p.page_key] = p.visible;
@@ -37768,10 +37865,24 @@ function TeacherPortal({
             map["Quran"] = p.visible;
             map["Quran Page"] = p.visible;
           }
+          if (p.page_key === "Online Tahfeez" || p.page_key === "online_tahfeez") {
+            map["Online Tahfeez"] = p.visible;
+          }
+          if (p.page_key === "Jadwal" || p.page_key === "jadwal") {
+            map["Jadwal"] = p.visible;
+          }
         }
       });
+      try { localStorage.setItem("mauze_pv_teacher", JSON.stringify(map)); } catch (_) {}
+      setPageVisibility(map);
+    } else {
+      try {
+        const cached = JSON.parse(localStorage.getItem("mauze_pv_teacher") || "{}");
+        if (cached && Object.keys(cached).length > 0) {
+          setPageVisibility(cached);
+        }
+      } catch (_) {}
     }
-    setPageVisibility(map);
   }, []);
 
   useEffect(() => {
@@ -37785,8 +37896,11 @@ function TeacherPortal({
         () => fetchTeacherPageVisibility(),
       )
       .subscribe();
+    const onFocus = () => fetchTeacherPageVisibility();
+    window.addEventListener("focus", onFocus);
     const poll = setInterval(() => fetchTeacherPageVisibility(), 30000);
     return () => {
+      window.removeEventListener("focus", onFocus);
       supabase.removeChannel(channel);
       clearInterval(poll);
     };
@@ -42286,10 +42400,10 @@ function TeacherPortal({
                                   .then(({ data }) => {
                                     if (data) setBadalStudentHistory(data);
                                   });
-                                supabase
-                                  .from("student_daily_attendance")
-                                  .select("*")
-                                  .eq("student_id", String(sid))
+                                fetchStudentAttendance({
+                                  section: sectionKibar ? "kibar" : "atfal",
+                                  student_id: String(sid),
+                                })
                                   .then(({ data: attData }) => {
                                     if (attData) {
                                       const map = {};
@@ -42762,10 +42876,10 @@ function TeacherPortal({
                                           setBadalTabLoading(false);
                                           if (data) setBadalTabProgress(data);
                                         });
-                                      supabase
-                                        .from("student_daily_attendance")
-                                        .select("*")
-                                        .eq("student_id", String(sid))
+                                      fetchStudentAttendance({
+                                        section: sectionKibar ? "kibar" : "atfal",
+                                        student_id: String(sid),
+                                      })
                                         .then(({ data: attData }) => {
                                           if (attData) {
                                             const map = {};
@@ -43477,31 +43591,33 @@ function TeacherPortal({
                     localStorage.setItem(`mauze_att_time_${histStudentId}_${date}`, nowTime);
                   } catch (_) { }
 
-                  const attTableName = (typeof getSectionScope === "function" && getSectionScope() === "kibar")
-                    ? "kibar_student_daily_attendance"
-                    : "student_daily_attendance";
+                  const attSection =
+                    typeof getSectionScope === "function" &&
+                      getSectionScope() === "kibar"
+                      ? "kibar"
+                      : "atfal";
                   try {
-                    if (existing) {
-                      await supabase
-                        .from(attTableName)
-                        .update({ status, marked_at: nowIso, time: nowTime })
-                        .eq("student_id", String(histStudentId))
-                        .eq("attendance_date", date);
-                    } else {
-                      await supabase
-                        .from(attTableName)
-                        .upsert(
-                          {
-                            student_id: String(histStudentId),
-                            teacher_id: String(teacherId),
-                            attendance_date: date,
-                            status,
-                            created_at: nowIso,
-                            marked_at: nowIso,
-                            time: nowTime,
-                          },
-                          { onConflict: "student_id,attendance_date" },
-                        );
+                    const res = existing
+                      ? await updateStudentAttendance({
+                        section: attSection,
+                        student_id: String(histStudentId),
+                        teacher_id: String(teacherId || ""),
+                        attendance_date: date,
+                        status,
+                        time: nowTime,
+                        marked_at: nowIso,
+                      })
+                      : await upsertStudentAttendance({
+                        section: attSection,
+                        student_id: String(histStudentId),
+                        teacher_id: String(teacherId || ""),
+                        attendance_date: date,
+                        status,
+                        time: nowTime,
+                        marked_at: nowIso,
+                      });
+                    if (res?.error) {
+                      throw res.error;
                     }
                   } catch (err) {
                     if (onShowAction)
@@ -47544,6 +47660,8 @@ export default function App() {
         for (const key of Object.keys(localStorage)) {
           if (key.startsWith("sb-")) localStorage.removeItem(key);
         }
+      } else if (session?.user) {
+        ensureAtfalMigratedIfEmpty().catch(() => {});
       }
 
       // Determine if we should handle silently based on cache matching the session
@@ -47672,7 +47790,6 @@ export default function App() {
     const tables = isKibar
       ? [
         "kibar_weekly_results",
-        "kibar_student_daily_attendance",
         "kibar_schedule",
         "kibar_events",
         "kibar_report_settings",
@@ -47681,7 +47798,6 @@ export default function App() {
       : portalRole === "parents"
         ? [
           "weekly_results",
-          "student_daily_attendance",
           "schedule",
           "events",
           "report_settings",
@@ -47690,7 +47806,6 @@ export default function App() {
         : portalRole === "teacher"
           ? [
             "weekly_results",
-            "student_daily_attendance",
             "teacher_profiles",
             "schedule",
             "events",
@@ -47699,7 +47814,6 @@ export default function App() {
           ]
           : [
             "weekly_results",
-            "student_daily_attendance",
             "teacher_profiles",
             "schedule",
             "events",
@@ -47914,11 +48028,13 @@ export default function App() {
             };
             rawProfiles = [createdProfile];
 
-            // Persist directly to DB table so Admin & Teachers immediately see them in assignment dropdowns
-            supabase
-              .from(targetChildTable)
-              .upsert(createdProfile, { onConflict: "student_id" })
-              .catch(() => { });
+            // Only persist to DB for adult Kibar students; never inject dummy child profiles for Atfal parents
+            if (isKibar) {
+              supabase
+                .from(targetChildTable)
+                .upsert(createdProfile, { onConflict: "student_id" })
+                .catch(() => { });
+            }
           }
         } else {
           setNeedsFirstTimeRegistration(false);
@@ -48003,22 +48119,18 @@ export default function App() {
             scheduleResponse,
             resultsResponse,
             archiveResultsResponse,
+            directStudentResultsResponse,
             announcementResponse,
             teacherProfilesResponse,
-            fallbackTeacherProfilesResponse,
             reportSettingsResponse,
             jadwalSettingsResponse,
             portalAccessResponse,
           ] = await Promise.all([
-            supabase
-              .from(
-                isKibar
-                  ? "kibar_student_daily_attendance"
-                  : "student_daily_attendance",
-              )
-              .select("*")
-              .in("student_id", studentQueryIds)
-              .order("attendance_date", { ascending: false }),
+            fetchStudentAttendance({
+              section: isKibar ? "kibar" : "atfal",
+              student_ids: studentQueryIds,
+              order: "desc",
+            }),
             supabase
               .from(isKibar ? "kibar_schedule" : "schedule")
               .select("*")
@@ -48036,6 +48148,14 @@ export default function App() {
               )
               .select("*")
               .limit(5000),
+            studentQueryIds.length > 0
+              ? supabase
+                  .from(isKibar ? "kibar_weekly_results" : "weekly_results")
+                  .select("*")
+                  .in("student_id", studentQueryIds)
+                  .order("week_date", { ascending: false })
+                  .limit(100)
+              : Promise.resolve({ data: [] }),
             supabase
               .from(isKibar ? "kibar_events" : "events")
               .select("*")
@@ -48168,6 +48288,7 @@ export default function App() {
 
           const attendanceData = attendanceResponse.data || [];
           const allWeeklyResults = [
+            ...(directStudentResultsResponse?.data || []),
             ...(resultsResponse?.data || []),
             ...(archiveResultsResponse?.data || []),
           ];
@@ -50090,8 +50211,8 @@ export default function App() {
         ) {
           const parentSid = String(
             parentData?.studentProfile?.id ||
-              parentData?.studentProfile?.student_id ||
-              "",
+            parentData?.studentProfile?.student_id ||
+            "",
           ).toLowerCase().trim();
           const parentSname = String(
             parentData?.studentProfile?.name || "",
@@ -50263,75 +50384,6 @@ export default function App() {
                 payload.new?.student_id,
               );
               loadPortalData(portalRole, user, null, { silent: true });
-            },
-          )
-          .on(
-            "postgres_changes",
-            {
-              event: "INSERT",
-              table: "student_daily_attendance",
-              schema: "public",
-            },
-            (payload) => {
-              if (portalRole === "parents") {
-                const rec = payload.new;
-                const todayStr = getToday();
-                if (rec?.attendance_date === todayStr) {
-                  console.log("Real-time attendance INSERT:", rec);
-                  setParentData((prev) => {
-                    if (!prev) return prev;
-                    const allIds =
-                      prev.studentProfile?.allIds ||
-                      (prev.studentProfile?.student_id
-                        ? [String(prev.studentProfile.student_id)]
-                        : []);
-                    const isForThisStudent = allIds.some(
-                      (id) =>
-                        String(id).trim().toLowerCase() ===
-                        String(rec.student_id || "")
-                          .trim()
-                          .toLowerCase(),
-                    );
-                    if (!isForThisStudent) return prev;
-                    showAction("info", "Attendance marked ✓");
-                    return { ...prev, attendance: rec };
-                  });
-                }
-              }
-            },
-          )
-          .on(
-            "postgres_changes",
-            {
-              event: "UPDATE",
-              table: "student_daily_attendance",
-              schema: "public",
-            },
-            (payload) => {
-              if (portalRole === "parents") {
-                const rec = payload.new;
-                const todayStr = getToday();
-                if (rec?.attendance_date === todayStr) {
-                  console.log("Real-time attendance UPDATE:", rec);
-                  setParentData((prev) => {
-                    if (!prev) return prev;
-                    const allIds =
-                      prev.studentProfile?.allIds ||
-                      (prev.studentProfile?.student_id
-                        ? [String(prev.studentProfile.student_id)]
-                        : []);
-                    const isForThisStudent = allIds.some(
-                      (id) =>
-                        String(id).trim().toLowerCase() ===
-                        String(rec.student_id || "")
-                          .trim()
-                          .toLowerCase(),
-                    );
-                    if (!isForThisStudent) return prev;
-                    return { ...prev, attendance: rec };
-                  });
-                }
-              }
             },
           );
 

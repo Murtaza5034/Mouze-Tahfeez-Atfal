@@ -83,9 +83,6 @@ const KNOWN_TEACHER_EMAILS = new Set([
 export default function Login({ onLoginSuccess }) {
   const [selectedRole, setSelectedRole] = useState(() => {
     const saved = localStorage.getItem("mauze-saved-role") || "parents";
-    const savedEmail = (localStorage.getItem("mauze-saved-email") || "").trim().toLowerCase();
-    if (KNOWN_ADMIN_EMAILS.has(savedEmail) || isTaherRawatAdminEmail(savedEmail)) return "admin";
-    if (KNOWN_TEACHER_EMAILS.has(savedEmail)) return "teacher";
     const isValid = ROLE_OPTIONS.some(opt => opt.id === saved);
     return isValid ? saved : "parents";
   });
@@ -96,16 +93,6 @@ export default function Login({ onLoginSuccess }) {
     return localStorage.getItem("mauze-saved-password") || "";
   });
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
-
-  // Automatically switch tab to Admin or Teacher if user enters a known admin/teacher email
-  useEffect(() => {
-    const cleanEmail = email.trim().toLowerCase();
-    if ((KNOWN_ADMIN_EMAILS.has(cleanEmail) || isTaherRawatAdminEmail(cleanEmail)) && selectedRole !== "admin") {
-      setSelectedRole("admin");
-    } else if (KNOWN_TEACHER_EMAILS.has(cleanEmail) && !KNOWN_ADMIN_EMAILS.has(cleanEmail) && !isTaherRawatAdminEmail(cleanEmail) && selectedRole !== "teacher" && selectedRole !== "admin") {
-      setSelectedRole("teacher");
-    }
-  }, [email, selectedRole]);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -202,11 +189,14 @@ export default function Login({ onLoginSuccess }) {
     const isTaherAdmin = isTaherRawatAdminEmail(cleanEmail);
     const isKnownAdmin = KNOWN_ADMIN_EMAILS.has(cleanEmail) || isTaherAdmin;
     const isKnownTeacher = KNOWN_TEACHER_EMAILS.has(cleanEmail);
-    const effectiveSelectedRole = isKnownAdmin
-      ? "admin"
-      : isKnownTeacher
-        ? (selectedRole === "admin" ? "admin" : "teacher")
-        : selectedRole;
+    const effectiveSelectedRole =
+      selectedRole === "parents" || selectedRole === "kibar-student"
+        ? selectedRole
+        : isKnownAdmin
+          ? "admin"
+          : isKnownTeacher
+            ? (selectedRole === "admin" ? "admin" : "teacher")
+            : selectedRole;
 
     let lastError = null;
     const maxRetries = 2;
@@ -363,7 +353,8 @@ export default function Login({ onLoginSuccess }) {
     setSelectedRole(roleId);
     setError(null);
     setMismatchInfo(null);
-    if (!rememberMe) {
+    const savedRole = localStorage.getItem("mauze-saved-role");
+    if (!rememberMe || (savedRole && savedRole !== roleId)) {
       setEmail("");
       setPassword("");
     }

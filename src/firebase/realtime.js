@@ -8,8 +8,9 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db, resolveCollectionName, notifyDataChange } from "./db.js";
+import { db, resolveCollectionName, notifyDataChange, onDataChange } from "./db.js";
 import { firebaseApp } from "./config.js";
+import { isPrismaAtfalTable } from "../../lib/atfalTables.js";
 
 // ---------------------------------------------------------------------------
 // Realtime adapter: maps supabase `.channel().on('postgres_changes'|'presence')`
@@ -117,6 +118,27 @@ function createChannel(channelName, channelOptions = {}) {
     const table = (listener.opts && listener.opts.table) || "";
     if (!table) return;
     const realTable = resolveCollectionName(table);
+    if (
+      realTable === "student_daily_attendance" ||
+      realTable === "kibar_student_daily_attendance"
+    ) {
+      return;
+    }
+    if (isPrismaAtfalTable(realTable)) {
+      const unsubLocal = onDataChange(realTable, (detail) => {
+        try {
+          listener.cb({
+            eventType: detail?.action === "delete" ? "DELETE" : "UPDATE",
+            schema: "public",
+            table,
+            new: detail?.row || null,
+            old: detail?.old || null,
+          });
+        } catch (_) {}
+      });
+      cleanupFns.push(unsubLocal);
+      return;
+    }
     const filters = parsePgFilter(listener.opts && listener.opts.filter);
     let q = collection(db, realTable);
     let valid = true;

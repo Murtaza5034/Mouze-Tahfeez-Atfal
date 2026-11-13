@@ -1,0 +1,543 @@
+import crypto from "crypto";
+import { getPrisma } from "../lib/prisma.js";
+import { requireAuthenticatedRequest } from "../lib/firebaseAuthVerify.js";
+import { isAllowedOrigin, setSecurityAndCorsHeaders } from "../lib/corsSecurity.js";
+import { isPrismaAtfalTable } from "../lib/atfalTables.js";
+
+const DOC_ID_BY = {
+  child_profiles: (d) => d.student_id || d.id,
+  student_profiles: (d) => d.student_id || d.id || d.user_id,
+  teacher_profiles: (d) => d.id || d.teacher_id || d.email,
+  self_jadwal: (d) => d.user_id || d.id,
+  self_jadawal: (d) => d.user_id || d.id,
+  user_portal_access: (d) => d.user_id || d.id,
+  parent_report_views: (d) => d.student_id || d.id,
+  parent_portal_logs: (d) => d.id || null,
+  page_visibility: (d) => [d.page_key, d.role].join("__"),
+  weekly_results: (d) => [d.student_id, d.week_date].join("_"),
+  weekly_results_archive: (d) => [d.student_id, d.week_date].join("_"),
+  teacher_attendance: (d) => [d.teacher_id, d.attendance_date].join("_"),
+  jadwal_settings: (d) => String(d.id ?? 1),
+  report_settings: (d) => String(d.id ?? 1),
+  teacher_attendance_settings: (d) => String(d.id ?? 1),
+  marhala_settings: (d) => String(d.id ?? 1),
+  app_lock_settings: (d) => d.user_id || d.id,
+  users: (d) => d.id || d.user_id,
+  admission_applications: (d) => d.application_id || d.id,
+  admission_cms_settings: (d) => String(d.id ?? 1),
+};
+
+function genId() {
+  return crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(12).toString("hex");
+}
+
+function deriveDocId(tableName, data, conflictCols = []) {
+  if (!data || typeof data !== "object") return genId();
+  const derive = DOC_ID_BY[tableName];
+  if (derive) {
+    const id = derive(data);
+    if (id !== undefined && id !== null && String(id).trim() !== "" && String(id) !== "_") {
+      return String(id).trim();
+    }
+  }
+  if (conflictCols.length) {
+    const parts = conflictCols.map((k) => data[k]);
+    if (parts.every((p) => p !== undefined && p !== null && String(p).trim() !== "")) {
+      return parts.map((p) => String(p).trim()).join("_");
+    }
+  }
+  if (data.id !== undefined && data.id !== null && String(data.id).trim() !== "") {
+    return String(data.id).trim();
+  }
+  return genId();
+}
+
+function extractIndexedFields(row) {
+  const student_id =
+    row?.student_id !== undefined && row?.student_id !== null
+      ? String(row.student_id).trim()
+      : "";
+  const teacher_id =
+    row?.teacher_id !== undefined && row?.teacher_id !== null
+      ? String(row.teacher_id).trim()
+      : "";
+  const user_id =
+    row?.user_id !== undefined && row?.user_id !== null
+      ? String(row.user_id).trim()
+      : "";
+  const date_key = String(row?.week_date || row?.attendance_date || "").trim();
+  return { student_id, teacher_id, user_id, date_key };
+}
+
+function sanitizeJson(val) {
+  if (val === undefined) return null;
+  if (val === null || typeof val !== "object") return val;
+  if (val instanceof Date) return val.toISOString();
+  if (Array.isArray(val)) return val.map(sanitizeJson);
+  const out = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (v !== undefined) out[k] = sanitizeJson(v);
+  }
+  return out;
+}
+
+function rowFromDb(rec) {
+  const base = rec?.data && typeof rec.data === "object" ? { ...rec.data } : {};
+  if (base.id === undefined || base.id === null || base.id === "") {
+    base.id = rec.doc_id;
+  }
+  return base;
+}
+
+function buildIndexedWhere(tableName, filters = []) {
+  const where = { table_name: tableName };
+  if (!Array.isArray(filters) || !filters.length) return where;
+
+  const colMap = {
+    id: "doc_id",
+    student_id: "student_id",
+    teacher_id: "teacher_id",
+    user_id: "user_id",
+  };
+
+  for (const f of filters) {
+    if (!f || f.negated) continue;
+    const col = f.col || f.column;
+    if (!col) continue;
+    const mapped = colMap[col];
+    if (mapped) {
+      if (f.op === "eq" && f.val !== undefined && f.val !== null && String(f.val) !== "") {
+        // Only apply indexed pre-filter when doc_id or exact match; skip if previous clause set
+        if (where[mapped] === undefined) where[mapped] = String(f.val);
+      } else if (f.op === "in" && Array.isArray(f.val) && f.val.length > 0 && f.val.length <= 500) {
+        if (where[mapped] === undefined) where[mapped] = { in: f.val.map((v) => String(v)) };
+      }
+    } else if (col === "week_date" || col === "attendance_date") {
+      if (f.op === "eq" && f.val) {
+        where.date_key = String(f.val);
+      } else if (f.op === "gte" && f.val) {
+        where.date_key = { ...(typeof where.date_key === "object" ? where.date_key : {}), gte: String(f.val) };
+      } else if (f.op === "lte" && f.val) {
+        where.date_key = { ...(typeof where.date_key === "object" ? where.date_key : {}), lte: String(f.val) };
+      }
+    }
+  }
+  return where;
+}
+
+function matchFilterRaw(row, f) {
+  const col = f?.col || f?.column;
+  if (!col) return true;
+  const v = row?.[col];
+  switch (f.op) {
+    case "eq":
+      if (f.val === null || f.val === undefined) return v === null || v === undefined;
+      return String(v ?? "") === String(f.val) || v === f.val;
+    case "neq":
+      if (f.val === null || f.val === undefined) return v !== null && v !== undefined;
+      return String(v ?? "") !== String(f.val) && v !== f.val;
+    case "gt":
+      return v !== undefined && v !== null && v > f.val;
+    case "gte":
+      return v !== undefined && v !== null && v >= f.val;
+    case "lt":
+      return v !== undefined && v !== null && v < f.val;
+    case "lte":
+      return v !== undefined && v !== null && v <= f.val;
+    case "in":
+      return Array.isArray(f.val) && f.val.some((x) => String(x) === String(v) || x === v);
+    case "is":
+      if (f.val === null) return v === null || v === undefined;
+      return v === f.val;
+    case "not_is":
+      if (f.val === null) return v !== null && v !== undefined;
+      return v !== f.val;
+    case "like":
+    case "ilike": {
+      if (v === undefined || v === null) return false;
+      const pattern = String(f.val || "").replace(/%/g, ".*").replace(/_/g, ".");
+      const re = new RegExp(`^${pattern}$`, f.op === "ilike" ? "i" : "");
+      return re.test(String(v));
+    }
+    case "contains":
+      if (Array.isArray(v)) {
+        return Array.isArray(f.val)
+          ? f.val.every((x) => v.includes(x))
+          : v.includes(f.val);
+      }
+      return String(v || "").includes(String(f.val || ""));
+    default:
+      return true;
+  }
+}
+
+function matchFilter(row, f) {
+  const res = matchFilterRaw(row, f);
+  return f?.negated ? !res : res;
+}
+
+function parseOrExpr(orStr) {
+  const parts = [];
+  let cur = "";
+  let inParens = 0;
+  for (const ch of String(orStr || "")) {
+    if (ch === "(") inParens++;
+    else if (ch === ")" && inParens > 0) inParens--;
+    if (ch === "," && inParens === 0) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur.trim());
+
+  return parts
+    .map((part) => {
+      const m = part.match(/^([a-zA-Z0-9_]+)\.(eq|neq|gt|gte|lt|lte|like|ilike|is|in)\.(.*)$/);
+      if (!m) return null;
+      const [, col, op, rawVal] = m;
+      let val = rawVal;
+      if (op === "in") {
+        val = rawVal
+          .replace(/^\(|\)$/g, "")
+          .split(",")
+          .map((s) => s.trim().replace(/^"|"$/g, ""));
+      } else if (rawVal === "null") {
+        val = null;
+      } else if (rawVal === "true") {
+        val = true;
+      } else if (rawVal === "false") {
+        val = false;
+      }
+      return { col, op, val };
+    })
+    .filter(Boolean);
+}
+
+function matchesAll(rows, filters = [], orFilters = []) {
+  return rows.filter((row) => {
+    for (const f of filters) {
+      if (!matchFilter(row, f)) return false;
+    }
+    if (Array.isArray(orFilters) && orFilters.length > 0) {
+      if (Array.isArray(orFilters[0])) {
+        // Array of OR-groups from db.js parseOrFilter: [[{ column, op, val, negated }], ...]
+        const ok = orFilters.some((group) =>
+          Array.isArray(group) && group.every((f) => matchFilter(row, f))
+        );
+        if (!ok) return false;
+      } else {
+        for (const orExpr of orFilters) {
+          if (typeof orExpr === "string") {
+            const clauses = parseOrExpr(orExpr);
+            if (clauses.length && !clauses.some((c) => matchFilter(row, c))) {
+              return false;
+            }
+          } else if (orExpr && typeof orExpr === "object") {
+            if (!matchFilter(row, orExpr)) return false;
+          }
+        }
+      }
+    }
+    return true;
+  });
+}
+
+function sortRows(rows, orderByClauses = []) {
+  if (!Array.isArray(orderByClauses) || !orderByClauses.length) return rows;
+  const copy = [...rows];
+  copy.sort((a, b) => {
+    for (const { col, ascending } of orderByClauses) {
+      const av = a?.[col];
+      const bv = b?.[col];
+      if (av === bv) continue;
+      if (av === null || av === undefined) return ascending ? 1 : -1;
+      if (bv === null || bv === undefined) return ascending ? -1 : 1;
+      if (av < bv) return ascending ? -1 : 1;
+      if (av > bv) return ascending ? 1 : -1;
+    }
+    return 0;
+  });
+  return copy;
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string" && req.body.trim()) return JSON.parse(req.body);
+  return await new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8").trim();
+      if (!text) return resolve({});
+      try {
+        resolve(JSON.parse(text));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function validationError(msg) {
+  const err = new Error(msg);
+  err.statusCode = 400;
+  err.code = "VALIDATION_ERROR";
+  return err;
+}
+
+export default async function handler(req, res) {
+  setSecurityAndCorsHeaders(req, res);
+
+  const origin = req.headers?.origin || "";
+  if (origin && !isAllowedOrigin(origin)) {
+    return res.status(403).json({ success: false, error: "Forbidden origin" });
+  }
+
+  if (req.method === "OPTIONS") {
+    return res.status(204).end();
+  }
+
+  try {
+    const prisma = getPrisma();
+    const method = (req.method || "GET").toUpperCase();
+
+    if (method === "GET") {
+      const url = new URL(req.url || "/", "http://localhost");
+      if (url.searchParams.get("health") === "1") {
+        await prisma.$queryRaw`SELECT 1`;
+        return res.status(200).json({ ok: true, backend: "prisma-postgresql" });
+      }
+    }
+
+    await requireAuthenticatedRequest(req);
+
+    if (method === "GET") {
+      const url = new URL(req.url || "/", "http://localhost");
+      if (url.searchParams.get("action") === "stats") {
+        const grouped = await prisma.atfalRecord.groupBy({
+          by: ["table_name"],
+          _count: { _all: true },
+        });
+        const counts = {};
+        for (const g of grouped) counts[g.table_name] = g._count._all;
+        return res.status(200).json({ success: true, counts });
+      }
+      throw validationError("Use POST /api/atfal-db for queries");
+    }
+
+    if (method !== "POST") {
+      return res.status(405).json({ success: false, error: "Method not allowed" });
+    }
+
+    const body = await readJsonBody(req);
+    const action = String(body?.action || "").toLowerCase();
+
+    if (action === "stats") {
+      const grouped = await prisma.atfalRecord.groupBy({
+        by: ["table_name"],
+        _count: { _all: true },
+      });
+      const counts = {};
+      for (const g of grouped) counts[g.table_name] = g._count._all;
+      return res.status(200).json({ success: true, counts });
+    }
+
+    const table = String(body?.table || "").trim();
+    if (!isPrismaAtfalTable(table)) {
+      throw validationError(`Table '${table}' is not managed by /api/atfal-db`);
+    }
+
+    if (action === "select") {
+      const filters = Array.isArray(body.filters) ? body.filters : [];
+      const orFilters = Array.isArray(body.orFilters) ? body.orFilters : [];
+      const orderByClauses = Array.isArray(body.orderByClauses) ? body.orderByClauses : [];
+      const limit = body.limit ? Number(body.limit) : undefined;
+      const single = body.single || null;
+      const countOnly = Boolean(body.countOnly);
+
+      const where = buildIndexedWhere(table, filters);
+      const dbRows = await prisma.atfalRecord.findMany({ where });
+      let rows = dbRows.map(rowFromDb);
+      rows = matchesAll(rows, filters, orFilters);
+      rows = sortRows(rows, orderByClauses);
+      if (limit && Number.isFinite(limit) && limit > 0) rows = rows.slice(0, limit);
+
+      if (countOnly) {
+        return res.status(200).json({ success: true, count: rows.length, data: null });
+      }
+      if (single === "single") {
+        if (!rows.length) {
+          return res.status(200).json({
+            success: true,
+            data: null,
+            error: {
+              message: "JSON object requested, multiple (or no) rows returned",
+              code: "PGRST116",
+            },
+          });
+        }
+        return res.status(200).json({ success: true, data: rows[0], error: null });
+      }
+      if (single === "maybeSingle") {
+        return res.status(200).json({ success: true, data: rows[0] || null, error: null });
+      }
+      return res.status(200).json({ success: true, data: rows, error: null });
+    }
+
+    if (action === "insert" || action === "upsert" || action === "migrate") {
+      const valuesRaw = Array.isArray(body.values) ? body.values : [body.values];
+      const values = valuesRaw.filter((v) => v && typeof v === "object");
+      if (!values.length) {
+        return res.status(200).json({ success: true, data: [], count: 0 });
+      }
+      if (values.length > 2000) {
+        throw validationError("Batch size too large (max 2000)");
+      }
+
+      const conflictCols = String(body.onConflict || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const prepared = values.map((v) => {
+        const clean = sanitizeJson(v);
+        const docId = deriveDocId(table, clean, conflictCols);
+        if (clean.id === undefined || clean.id === null || clean.id === "") {
+          clean.id = docId;
+        }
+        return { docId, clean };
+      });
+
+      const docIds = prepared.map((p) => p.docId);
+      const existingRows =
+        action === "upsert" || action === "migrate"
+          ? await prisma.atfalRecord.findMany({
+              where: { table_name: table, doc_id: { in: docIds } },
+            })
+          : [];
+      const existingMap = new Map(existingRows.map((r) => [r.doc_id, r.data || {}]));
+
+      const CHUNK = 50;
+      const savedOut = [];
+      for (let i = 0; i < prepared.length; i += CHUNK) {
+        const slice = prepared.slice(i, i + CHUNK);
+        const ops = slice.map(({ docId, clean }) => {
+          const prev = existingMap.get(docId);
+          const merged =
+            (action === "upsert" || action === "migrate") && prev && typeof prev === "object"
+              ? { ...prev, ...clean }
+              : clean;
+          const idx = extractIndexedFields(merged);
+          return prisma.atfalRecord.upsert({
+            where: { table_name_doc_id: { table_name: table, doc_id: docId } },
+            create: {
+              table_name: table,
+              doc_id: docId,
+              ...idx,
+              data: merged,
+            },
+            update: {
+              ...idx,
+              data: merged,
+            },
+          });
+        });
+        const resChunk = await prisma.$transaction(ops);
+        savedOut.push(...resChunk.map(rowFromDb));
+      }
+
+      return res.status(200).json({
+        success: true,
+        count: savedOut.length,
+        data: savedOut,
+        error: null,
+      });
+    }
+
+    if (action === "update") {
+      const filters = Array.isArray(body.filters) ? body.filters : [];
+      const orFilters = Array.isArray(body.orFilters) ? body.orFilters : [];
+      const patch = sanitizeJson(body.patch || {});
+
+      const where = buildIndexedWhere(table, filters);
+      const dbRows = await prisma.atfalRecord.findMany({ where });
+      const matched = dbRows.filter((rec) => {
+        const r = rowFromDb(rec);
+        return matchesAll([r], filters, orFilters).length > 0;
+      });
+
+      if (!matched.length) {
+        return res.status(200).json({ success: true, count: 0, data: [], error: null });
+      }
+
+      const CHUNK = 50;
+      const updatedOut = [];
+      for (let i = 0; i < matched.length; i += CHUNK) {
+        const slice = matched.slice(i, i + CHUNK);
+        const ops = slice.map((rec) => {
+          const prev = rowFromDb(rec);
+          const merged = { ...prev, ...patch };
+          const idx = extractIndexedFields(merged);
+          return prisma.atfalRecord.update({
+            where: { table_name_doc_id: { table_name: table, doc_id: rec.doc_id } },
+            data: { ...idx, data: merged },
+          });
+        });
+        const resChunk = await prisma.$transaction(ops);
+        updatedOut.push(...resChunk.map(rowFromDb));
+      }
+
+      return res.status(200).json({
+        success: true,
+        count: updatedOut.length,
+        data: updatedOut,
+        error: null,
+      });
+    }
+
+    if (action === "delete") {
+      const filters = Array.isArray(body.filters) ? body.filters : [];
+      const orFilters = Array.isArray(body.orFilters) ? body.orFilters : [];
+      const where = buildIndexedWhere(table, filters);
+      const dbRows = await prisma.atfalRecord.findMany({ where });
+      const matchedIds = dbRows
+        .filter((rec) => matchesAll([rowFromDb(rec)], filters, orFilters).length > 0)
+        .map((rec) => rec.doc_id);
+
+      if (matchedIds.length) {
+        await prisma.atfalRecord.deleteMany({
+          where: { table_name: table, doc_id: { in: matchedIds } },
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        count: matchedIds.length,
+        data: null,
+        error: null,
+      });
+    }
+
+    throw validationError(`Unsupported action '${action}'`);
+  } catch (err) {
+    console.error("[api/atfal-db] Error:", err);
+    const status = err.statusCode || (err.code === "DATABASE_URL_MISSING" ? 503 : 500);
+    const safeMessage =
+      status === 401
+        ? err.message || "Unauthorized"
+        : status === 400
+        ? err.message || "Invalid request"
+        : status === 503
+        ? "Database is temporarily unavailable"
+        : "Atfal database operation failed";
+    return res.status(status).json({
+      success: false,
+      error: safeMessage,
+      code: err.code || "INTERNAL_ERROR",
+    });
+  }
+}
+

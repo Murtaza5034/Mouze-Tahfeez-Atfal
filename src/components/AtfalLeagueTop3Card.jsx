@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import "./AtfalLeagueTop3Card.css";
 import { supabase } from "../supabaseClient";
-import { firebaseApp } from "../firebase/config";
-import { collection, onSnapshot, getFirestore } from "firebase/firestore";
+import { onDataChange } from "../firebase/db";
 import {
   Download,
   Calendar,
@@ -92,97 +91,65 @@ export default function AtfalLeagueTop3Card({
 
   const cardCaptureRef = useRef(null);
 
-  // 1. Subscribe to all entries in atfal_gem_league in real-time
+  // 1. Subscribe to all entries in atfal_gem_league (Prisma/PostgreSQL)
   useEffect(() => {
-    let unsub = () => {};
-    try {
-      const db = getFirestore(firebaseApp);
-      const colRef = collection(db, "atfal_gem_league");
-      unsub = onSnapshot(
-        colRef,
-        (snap) => {
-          const list = [];
-          snap.forEach((d) => {
-            const data = d.data();
-            list.push({
-              ...data,
-              student_id: String(data.student_id || d.id || ""),
-              student_name: data.student_name || "Student",
-              photo_url: data.photo_url || data.photoUrl || data.avatar_url || null,
-            });
-          });
-          setLeagueEntries(list);
-        },
-        (err) => {
-          console.warn("Top 3 League Firestore note:", err);
-          supabase
-            .from("atfal_gem_league")
-            .select("*")
-            .then(({ data }) => {
-              if (data && data.length > 0) setLeagueEntries(data);
-            })
-            .catch(() => {});
-        }
-      );
-    } catch (_e) {
+    let active = true;
+    const loadLeague = () => {
       supabase
         .from("atfal_gem_league")
         .select("*")
         .then(({ data }) => {
-          if (data && data.length > 0) setLeagueEntries(data);
+          if (active && Array.isArray(data)) {
+            setLeagueEntries(
+              data.map((d) => ({
+                ...d,
+                student_id: String(d.student_id || d.id || ""),
+                student_name: d.student_name || "Student",
+                photo_url: d.photo_url || d.photoUrl || d.avatar_url || null,
+              }))
+            );
+          }
         })
         .catch(() => {});
-    }
-    return () => unsub();
+    };
+    loadLeague();
+    const unsub = onDataChange("atfal_gem_league", loadLeague);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
-  // 2. Resolve authentic student photos from child_profiles
+  // 2. Resolve authentic student photos from child_profiles (Prisma/PostgreSQL)
   useEffect(() => {
-    let unsub = () => {};
-    try {
-      const db = getFirestore(firebaseApp);
-      const cpCol = collection(db, "child_profiles");
-      unsub = onSnapshot(
-        cpCol,
-        (snap) => {
-          const map = {};
-          snap.forEach((d) => {
-            const data = d.data();
-            const sid = String(data.student_id || d.id || "").trim();
-            const name = (data.full_name || data.student_name || data.name || "").trim().toLowerCase();
-            const rawPhoto = data.photo_url || data.photoUrl || data.avatar_url || data.photo || "";
-            const photo = cleanPhotoUrl(rawPhoto);
-            if (photo && !photo.includes("unsplash.com")) {
-              if (sid) map[sid] = photo;
-              if (name) map[name] = photo;
-            }
-          });
-          setStudentPhotosMap(map);
-        },
-        () => {
-          supabase
-            .from("child_profiles")
-            .select("student_id, full_name, photo_url")
-            .then(({ data }) => {
-              if (data) {
-                const map = {};
-                data.forEach((st) => {
-                  const sid = String(st.student_id || "").trim();
-                  const name = (st.full_name || "").trim().toLowerCase();
-                  const photo = cleanPhotoUrl(st.photo_url || "");
-                  if (photo) {
-                    if (sid) map[sid] = photo;
-                    if (name) map[name] = photo;
-                  }
-                });
-                setStudentPhotosMap(map);
+    let active = true;
+    const loadPhotos = () => {
+      supabase
+        .from("child_profiles")
+        .select("student_id, full_name, photo_url")
+        .then(({ data }) => {
+          if (active && data) {
+            const map = {};
+            data.forEach((st) => {
+              const sid = String(st.student_id || "").trim();
+              const name = (st.full_name || "").trim().toLowerCase();
+              const photo = cleanPhotoUrl(st.photo_url || "");
+              if (photo && !photo.includes("unsplash.com")) {
+                if (sid) map[sid] = photo;
+                if (name) map[name] = photo;
               }
-            })
-            .catch(() => {});
-        }
-      );
-    } catch (_e) {}
-    return () => unsub();
+            });
+            setStudentPhotosMap(map);
+          }
+        })
+        .catch(() => {});
+    };
+    loadPhotos();
+    const unsub = onDataChange("child_profiles", loadPhotos);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   // 3. Instant local broadcast update listener (0ms reflection when teacher saves)

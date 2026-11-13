@@ -115,4 +115,9 @@ openwa-qr.html
 openwa-qr.png
 ngrok_temp/
 .env*
+*.key
+*.pem
+logs/
+*.revoked
 graphify-out/cache/
+backups/

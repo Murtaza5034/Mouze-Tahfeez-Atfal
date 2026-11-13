@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { supabase } from '../supabaseClient';
+import { fetchStudentAttendance } from '../services/studentAttendanceApi';
 import { ChevronLeft, ChevronRight, CalendarCheck } from 'lucide-react';
 import './AsbaaqAttendanceHistoryCard.css';
 
@@ -18,7 +18,7 @@ function extractDateOrTimeString(val) {
     try {
       const d = val.toDate();
       if (d instanceof Date && !isNaN(d.getTime())) return d;
-    } catch (_) {}
+    } catch (_) { }
   }
   // Firestore Timestamp { seconds, nanoseconds }
   if (typeof val === 'object' && typeof val.seconds === 'number') {
@@ -114,7 +114,7 @@ function formatAttendanceTime(record, studentId, dateKey) {
           const clean = String(localTime).trim();
           if (clean) return clean.startsWith('@') ? clean : `@ ${clean}`;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -146,10 +146,6 @@ export default function AsbaaqAttendanceHistoryCard({
       .map(String);
     return Array.from(new Set(list));
   }, [studentProfile]);
-
-  const tableName = isKibar
-    ? 'kibar_student_daily_attendance'
-    : 'student_daily_attendance';
 
   // Calculate Saturday start and Friday end for the selected week
   const { saturdayDate, weekDays, weekRangeStr } = useMemo(() => {
@@ -193,7 +189,7 @@ export default function AsbaaqAttendanceHistoryCard({
     return { saturdayDate: sat, weekDays: days, weekRangeStr: rangeLabel };
   }, [weekOffset]);
 
-  // Fetch attendance records from Supabase for this week
+  // Fetch attendance records from Prisma/PostgreSQL for this week
   const fetchWeekAttendance = useCallback(async () => {
     if (studentIdList.length === 0) return;
     setLoading(true);
@@ -201,12 +197,12 @@ export default function AsbaaqAttendanceHistoryCard({
       const startDate = weekDays[0].dateKey;
       const endDate = weekDays[6].dateKey;
 
-      const { data, error } = await supabase
-        .from(tableName)
-        .select('*')
-        .in('student_id', studentIdList)
-        .gte('attendance_date', startDate)
-        .lte('attendance_date', endDate);
+      const { data, error } = await fetchStudentAttendance({
+        section: isKibar ? 'kibar' : 'atfal',
+        student_ids: studentIdList,
+        start_date: startDate,
+        end_date: endDate,
+      });
 
       if (!error && Array.isArray(data)) {
         setFetchedRecords(data);
@@ -216,34 +212,22 @@ export default function AsbaaqAttendanceHistoryCard({
     } finally {
       setLoading(false);
     }
-  }, [studentIdList, tableName, weekDays]);
+  }, [studentIdList, isKibar, weekDays]);
 
   useEffect(() => {
     fetchWeekAttendance();
   }, [fetchWeekAttendance]);
 
-  // Real-time subscription to instantly update when attendance is marked
+  // Periodic refresh to stay synced with PostgreSQL attendance marks
   useEffect(() => {
     if (studentIdList.length === 0) return;
-
-    const channel = supabase
-      .channel(`asbaaq-att-${studentIdList.join('-')}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: tableName },
-        (payload) => {
-          const row = payload.new || payload.old;
-          if (row && studentIdList.includes(String(row.student_id))) {
-            fetchWeekAttendance();
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [studentIdList, tableName, fetchWeekAttendance]);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchWeekAttendance();
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [studentIdList, fetchWeekAttendance]);
 
   // Merge records from parent prop + newly fetched records
   const recordsMap = useMemo(() => {
