@@ -1638,11 +1638,47 @@ export async function syncFromPostgres() {
     }
     console.log(`[WHATSAPP BOT] 🐘 Synced ${tRes.rows.length} teacher profiles directly from PostgreSQL! (Total: ${teacherProfilesList.length})`);
 
+    // 3. Sync latest mark progress & weekly_results from PostgreSQL
+    const resResult = await client.query(`
+      SELECT data FROM atfal_records 
+      WHERE table_name = 'weekly_results' 
+      ORDER BY COALESCE(data->>'week_date', data->>'till_date', '') ASC, created_at ASC
+    `);
+    let progressCount = 0;
+    for (const row of resResult.rows) {
+      const d = row.data || {};
+      const sid = String(d.student_id || d.studentId || d.id || '').trim();
+      const its = String(d.its || d.its_id || '').trim();
+      if (!sid && !its) continue;
+
+      saveWeeklyResultRecord(d);
+
+      // Update matching student in embeddedRoster
+      const sMatch = embeddedRoster.find(item => 
+        (sid && (item.student_id === sid || item.id === sid)) ||
+        (its && String(item.its) === its)
+      );
+      if (sMatch) {
+        if (d.wusool_juz) sMatch.juz = String(d.wusool_juz).trim();
+        if (d.wusool_surah) sMatch.surat = String(d.wusool_surah).trim();
+        if (d.wusool_page) sMatch.wusool_page = String(d.wusool_page).trim();
+        if (d.total_score != null && d.total_score !== '') sMatch.weeklyScore = Number(d.total_score);
+        if (d.total_jadeed_pages) sMatch.totalJadeed = `${d.total_jadeed_pages} ${d.total_jadeed_unit || 'صفه'}`.trim();
+        if (d.week_date || d.till_date) sMatch.weekDate = d.week_date || d.till_date;
+      }
+      progressCount++;
+    }
+    recalculateAllRanks();
+    console.log(`[WHATSAPP BOT] 📈 Synced ${progressCount} mark progress records from PostgreSQL!`);
+
     await client.end();
   } catch (err) {
     console.warn('[POSTGRES-SYNC-WARN]:', err.message);
+  } finally {
+    isSyncingPostgres = false;
   }
 }
+let isSyncingPostgres = false;
 syncFromPostgres();
 
 /**
@@ -4342,7 +4378,10 @@ export function formatTeacherStudentsList(teacher, students) {
     `📋 *Allocated Students (${students.length}):*\n\n`;
 
   students.forEach((s, idx) => {
-    text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`) — Juz ${s.juz || '—'}${s.surat && s.surat !== '—' ? ` (${s.surat})` : ''}\n`;
+    const sEnriched = (typeof enrichStudentWithLatestResult === 'function') ? enrichStudentWithLatestResult(s) : s;
+    const curJuz = sEnriched.juz || s.juz || '—';
+    const curSurah = sEnriched.surat || s.surat || '';
+    text += `${idx + 1}. *${s.name}* (\`${s.its || '—'}\`) — Juz ${curJuz}${curSurah && curSurah !== '—' ? ` (${curSurah})` : ''}\n`;
   });
 
   text += `\nShukran.\n\n💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
@@ -7332,6 +7371,12 @@ export function startWhatsAppBotEngine() {
       });
     }, 30 * 1000);
     console.log(`[WHATSAPP BOT] ⏱ Monday-Saturday Teacher Scheduler Active (4:25 PM Self-Attendance & 10:00 PM eLearning/Attendance Summary).`);
+
+    // Continuous PostgreSQL Sync for Mark Progress (Wusool Juz/Surah), Child Profiles & Teachers
+    setInterval(() => {
+      syncFromPostgres().catch(() => {});
+    }, 15 * 1000);
+    console.log(`[WHATSAPP BOT] 🔄 Continuous PostgreSQL Mark Progress Sync Worker Active (every 15s).`);
 
     // Live Admissions Auto-Sync Worker (Deduplicated, Protected from spamming old submissions)
     // Polls a cheap "created since" delta every 10s and does a full sync only
