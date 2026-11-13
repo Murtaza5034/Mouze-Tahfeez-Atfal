@@ -819,5 +819,34 @@
     "status": "Yes",
     "wusool_page": "11",
     "totalOutOf": 100
+  },
+  {
+    "student_id": "12345678",
+    "id": "12345678",
+    "name": "Demo Student",
+    "arabic_name": "ديمو",
+    "its": "12345678",
+    "phone": "+919930852533",
+    "whatsappNumber": "+919930852533",
+    "whatsapp_number": "+919930852533",
+    "email": "murtazahamid66@gmail.com",
+    "teacher": "Janab Mustafa bhai Manpurwala",
+    "group": "01",
+    "juz": "30",
+    "surat": "النبأ",
+    "weeklyScore": 95,
+    "marhalaRank": 1,
+    "overallRank": 1,
+    "totalJadeed": "2 صفه",
+    "fromDate": "10",
+    "tillDate": "15",
+    "status": "Yes",
+    "latestAttendance": {
+      "status": "Present",
+      "statusEmoji": "✅",
+      "date": "13/11/2026"
+    },
+    "wusool_page": "585",
+    "totalOutOf": 100
   }
 ]

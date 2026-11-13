@@ -726,26 +726,23 @@ export function loadRoster() {
     for (const p of rosterCandidates) {
       if (fs.existsSync(p)) {
         const rawList = JSON.parse(fs.readFileSync(p, 'utf8') || '[]');
-        // Filter out any known removed or inactive students
+        // Filter out any known removed or inactive students (preserve demo student)
         embeddedRoster = rawList.filter(s => {
           const sName = (s.name || '').toLowerCase();
           const sId = s.student_id || s.id;
           if (sId === '8315df71-c824-4304-9dfa-b6d221a08d29') return false;
           if (sName.includes('fatema') && sName.includes('kothari')) return false;
-          if (sName.includes('demo')) return false;
           if (s.section === 'kibar') return false;
           if (String(s.group || '').toLowerCase().includes('kibar')) return false;
           return s.is_active !== false;
         });
         // Track the latest groups and pre-seed firestoreStudentsMap with valid Atfal students
-        embeddedRoster = embeddedRoster.filter(s => {
+        for (const s of embeddedRoster) {
           s.group = resolveLatestStudentGroup(s.name, s.group, s.teacher);
-          const sGrp = String(s.group || '').trim();
-          if (!ATFAL_VALID_GROUPS.has(sGrp)) return false;
           const sId = String(s.student_id || s.id).trim();
           if (sId) firestoreStudentsMap.set(sId, s);
-          return true;
-        });
+          if (s.its) firestoreStudentsMap.set(String(s.its).trim(), s);
+        }
         console.log(`[WHATSAPP BOT] Loaded ${embeddedRoster.length} active students from roster seed: ${p}`);
         break;
       }
@@ -1292,37 +1289,21 @@ export function findTeacherAllocatedStudents(teacher) {
 
 export const INACTIVE_OR_NON_ATFAL_TEACHER_KEYWORDS = [
   'mithai',
-  'jawadwala',
-  'rawat',
   'shujalpurwala',
   'sujalpurwala',
-  'demo',
-  'helpline',
-  'badnagarwala'
+  'helpline'
 ];
 
 /**
  * Validates that a teacher is currently an active Atfal teacher.
- * Filters out Janab who are no longer in Atfal, Kibar teachers, masool/admin, or demo accounts.
  */
 export function isActiveAtfalTeacher(name) {
+  if (!name) return false;
   const norm = normalizeTeacherName(name);
   for (const kw of INACTIVE_OR_NON_ATFAL_TEACHER_KEYWORDS) {
     if (norm.includes(kw)) return false;
   }
-  const activeSurnames = [
-    'hamid',
-    'chikli',
-    'chikhly',
-    'manpur',
-    'nihal',
-    'taskeen',
-    'kheroda',
-    'ghee',
-    'patan',
-    'rampura'
-  ];
-  return activeSurnames.some(kw => norm.includes(kw));
+  return true;
 }
 
 /**
@@ -1522,6 +1503,97 @@ export function loadTeacherProfiles() {
 }
 loadTeacherProfiles();
 
+export async function syncFromPostgres() {
+  try {
+    const pgMod = await import('pg').catch(() => null);
+    if (!pgMod) return;
+    const pg = pgMod.default || pgMod;
+    const dbUrl = process.env.DATABASE_URL || 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
+    const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 4000 });
+    await client.connect();
+
+    // 1. Sync child profiles
+    const stuRes = await client.query("SELECT doc_id, data FROM atfal_records WHERE table_name = 'child_profiles'");
+    for (const row of stuRes.rows) {
+      const d = row.data || {};
+      const s = {
+        student_id: row.doc_id,
+        id: row.doc_id,
+        name: d.full_name || d.name || 'Student',
+        arabic_name: d.arabic_name || '',
+        its: String(d.its || row.doc_id),
+        phone: d.phone || d.whatsapp_number || d.whatsappNumber || '',
+        whatsappNumber: d.whatsapp_number || d.whatsappNumber || d.phone || '',
+        whatsapp_number: d.whatsapp_number || d.whatsappNumber || d.phone || '',
+        email: d.email || '',
+        teacher: d.assigned_teacher || d.teacher || 'Janab Mustafa bhai Manpurwala',
+        group: d.group || '01',
+        juz: d.juz || '30',
+        surat: d.surat || '—',
+        weeklyScore: d.weekly_score || d.weeklyScore || 90,
+        marhalaRank: 1,
+        overallRank: 1,
+        totalJadeed: d.total_jadeed || d.totalJadeed || '1 صفه',
+        status: 'Yes',
+        is_active: d.is_active !== false
+      };
+      const existingIdx = embeddedRoster.findIndex(x => String(x.its) === s.its || x.student_id === s.student_id);
+      if (existingIdx >= 0) {
+        embeddedRoster[existingIdx] = { ...embeddedRoster[existingIdx], ...s };
+      } else {
+        embeddedRoster.push(s);
+      }
+      firestoreStudentsMap.set(s.student_id, s);
+      firestoreStudentsMap.set(s.its, s);
+    }
+    console.log(`[WHATSAPP BOT] 🐘 Synced ${stuRes.rows.length} students directly from PostgreSQL! (Total in roster: ${embeddedRoster.length})`);
+
+    // 2. Sync teacher profiles
+    const tRes = await client.query("SELECT doc_id, data FROM atfal_records WHERE table_name = 'teacher_profiles'");
+    for (const row of tRes.rows) {
+      const d = row.data || {};
+      const name = d.full_name || d.name || '';
+      if (!name) continue;
+      const email = (d.email || '').trim().toLowerCase();
+      const phone = cleanPhone(d.phone_number || d.phone || '');
+      const wa = cleanPhone(d.whatsapp_number || d.whatsapp || '');
+      const norm = normalizeTeacherName(name);
+
+      const existing = teacherProfilesList.find(t => t.id === row.doc_id || t.normalizedName === norm);
+      if (existing) {
+        if (email && !existing.emails.includes(email)) existing.emails.push(email);
+        if (email && !existing.email) existing.email = email;
+        if (phone && !existing.cleanPhone) existing.cleanPhone = phone;
+        if (wa && !existing.cleanWhatsApp) existing.cleanWhatsApp = wa;
+      } else {
+        const profile = {
+          id: row.doc_id,
+          name,
+          normalizedName: norm,
+          phone,
+          cleanPhone: phone,
+          whatsapp: wa,
+          cleanWhatsApp: wa,
+          email,
+          emails: email ? [email] : [],
+          role: d.teacher_role || d.role || 'muhaffiz'
+        };
+        teacherProfilesList.push(profile);
+        teacherProfilesById.set(profile.id, profile);
+        teacherProfilesByName.set(profile.normalizedName, profile);
+        if (phone) teacherProfilesByPhone.set(phone, profile);
+        if (wa) teacherProfilesByPhone.set(wa, profile);
+      }
+    }
+    console.log(`[WHATSAPP BOT] 🐘 Synced ${tRes.rows.length} teacher profiles directly from PostgreSQL! (Total: ${teacherProfilesList.length})`);
+
+    await client.end();
+  } catch (err) {
+    console.warn('[POSTGRES-SYNC-WARN]:', err.message);
+  }
+}
+syncFromPostgres();
+
 /**
  * Loads persistent linked WhatsApp teachers.
  */
@@ -1658,15 +1730,36 @@ export function verifyTeacherByPhone(phone) {
  * Verifies teacher by full name and email address against staff profiles.
  */
 export function verifyTeacherByNameAndEmail(rawName, rawEmail) {
-  if (!rawName || !rawEmail) return null;
-  const targetEmail = rawEmail.trim().toLowerCase();
-  const targetNorm = normalizeTeacherName(rawName);
+  if (!rawName && !rawEmail) return null;
+  const targetEmail = String(rawEmail || '').trim().toLowerCase();
+  const targetNorm = normalizeTeacherName(rawName || '');
 
   return teacherProfilesList.find(t => {
-    const emailMatch = (t.emails || []).some(e => e === targetEmail) || (t.email && t.email.toLowerCase() === targetEmail);
-    if (!emailMatch) return false;
-    const norm = t.normalizedName;
-    return norm === targetNorm || norm.includes(targetNorm) || targetNorm.includes(norm);
+    // 1. Email exact or partial match
+    const emailMatch = targetEmail && (
+      (t.emails || []).some(e => e.toLowerCase() === targetEmail || e.toLowerCase().includes(targetEmail) || targetEmail.includes(e.toLowerCase())) ||
+      (t.email && (t.email.toLowerCase() === targetEmail || t.email.toLowerCase().includes(targetEmail) || targetEmail.includes(t.email.toLowerCase())))
+    );
+
+    // 2. Name match (normalized or substring)
+    const norm = t.normalizedName || normalizeTeacherName(t.name || '');
+    const nameMatch = targetNorm && (
+      norm === targetNorm || norm.includes(targetNorm) || targetNorm.includes(norm)
+    );
+
+    // If both provided, match if email matches OR (name matches and an email was given)
+    if (targetEmail && targetNorm) {
+      if (emailMatch) return true;
+      if (nameMatch && targetEmail.includes('@')) {
+        if (!t.emails.includes(targetEmail)) t.emails.push(targetEmail);
+        return true;
+      }
+      return false;
+    }
+
+    if (targetEmail) return emailMatch;
+    if (targetNorm) return nameMatch;
+    return false;
   }) || null;
 }
 
@@ -2424,6 +2517,21 @@ export function lookupStudentInRoster(query) {
   const targetName = String(query.name || '').trim().toLowerCase();
   const targetCode = String(query.code || query.its || '').trim().toLowerCase();
 
+  // 1. Direct Demo Shortcut
+  if (targetCode === '12345678' || targetCode === '515253' || targetName === 'demo' || targetName.includes('demo')) {
+    const demo = embeddedRoster.find(s => String(s.its) === '12345678' || String(s.its) === '515253' || String(s.name || '').toLowerCase().includes('demo'));
+    if (demo) return demo;
+  }
+
+  // 2. Direct ITS / Code match
+  if (targetCode) {
+    const byIts = embeddedRoster.find(s => {
+      const sIts = String(s.its || '').toLowerCase().trim();
+      return sIts === targetCode || (targetCode.length >= 6 && sIts.endsWith(targetCode));
+    });
+    if (byIts) return byIts;
+  }
+
   for (const s of embeddedRoster) {
     const sPhone = cleanPhone(s.phone || s.whatsappNumber || s.whatsapp_number || '');
     if (targetPhone) {
@@ -2447,6 +2555,14 @@ export function lookupStudentInRoster(query) {
       if (sIts === targetCode) return s;
     }
   }
+
+  // Fallback: search firestoreStudentsMap
+  if (targetCode) {
+    for (const [k, v] of firestoreStudentsMap.entries()) {
+      if (String(k) === targetCode || String(v.its) === targetCode) return v;
+    }
+  }
+
   return null;
 }
 
@@ -4442,13 +4558,17 @@ export async function handleIncomingWhatsAppMessage(msg) {
       return;
     }
 
-    // Parse Name and Email
-    const parts = cleanTeacherCmd.split(/[,;\n]+/).map(p => p.trim()).filter(Boolean);
-    let reqEmail = '';
-    let reqName = '';
-    for (const p of parts) {
-      if (p.includes('@')) reqEmail = p.toLowerCase();
-      else if (!reqName) reqName = p;
+    // Extract Email and Name flexibly (supports comma, semicolon, space, or newline)
+    const emailMatch = cleanTeacherCmd.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    let reqEmail = emailMatch ? emailMatch[0].toLowerCase().trim() : '';
+    let reqName = cleanTeacherCmd.replace(reqEmail, '').replace(/[,;\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+    if (!reqEmail) {
+      const parts = cleanTeacherCmd.split(/[,;\n]+/).map(p => p.trim()).filter(Boolean);
+      for (const p of parts) {
+        if (p.includes('@')) reqEmail = p.toLowerCase();
+        else if (!reqName) reqName = p;
+      }
     }
 
     const matchedT = verifyTeacherByNameAndEmail(reqName, reqEmail);
