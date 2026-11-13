@@ -99,15 +99,39 @@ export default function AtfalLeagueTop3Card({
         .from("atfal_gem_league")
         .select("*")
         .then(({ data }) => {
-          if (active && Array.isArray(data)) {
+          if (active && Array.isArray(data) && data.length > 0) {
             setLeagueEntries(
               data.map((d) => ({
                 ...d,
                 student_id: String(d.student_id || d.id || ""),
-                student_name: d.student_name || "Student",
-                photo_url: d.photo_url || d.photoUrl || d.avatar_url || null,
+                student_name: d.student_name || d.name || "Student",
+                photo_url: d.photo_url || d.photoUrl || d.avatar_url || d.photo || null,
               }))
             );
+          } else if (active) {
+            // Secondary fallback: pull embedded gem_league directly from child_profiles
+            supabase
+              .from("child_profiles")
+              .select("student_id, full_name, photo_url, avatar_url, photo, gem_league, group_name, its_id")
+              .then(({ data: profiles }) => {
+                if (active && Array.isArray(profiles) && profiles.length > 0) {
+                  const fallbackEntries = profiles
+                    .filter((p) => p.gem_league && typeof p.gem_league === "object")
+                    .map((p) => ({
+                      student_id: String(p.student_id || p.id || ""),
+                      student_name: p.full_name || "Student",
+                      photo_url: p.photo_url || p.avatar_url || p.photo || null,
+                      group_name: p.group_name || "Atfal",
+                      its_id: p.its_id || "",
+                      months: p.gem_league.months || {},
+                      total_yearly_gems: p.gem_league.total_yearly_gems || 0,
+                    }));
+                  if (fallbackEntries.length > 0) {
+                    setLeagueEntries(fallbackEntries);
+                  }
+                }
+              })
+              .catch(() => {});
           }
         })
         .catch(() => {});
@@ -126,14 +150,14 @@ export default function AtfalLeagueTop3Card({
     const loadPhotos = () => {
       supabase
         .from("child_profiles")
-        .select("student_id, full_name, photo_url")
+        .select("student_id, full_name, photo_url, avatar_url, photo")
         .then(({ data }) => {
           if (active && data) {
             const map = {};
             data.forEach((st) => {
               const sid = String(st.student_id || "").trim();
               const name = (st.full_name || "").trim().toLowerCase();
-              const photo = cleanPhotoUrl(st.photo_url || "");
+              const photo = cleanPhotoUrl(st.photo_url || st.avatar_url || st.photo || "");
               if (photo && !photo.includes("unsplash.com")) {
                 if (sid) map[sid] = photo;
                 if (name) map[name] = photo;

@@ -6,6 +6,8 @@ import { isPrismaAtfalTable } from "../lib/atfalTables.js";
 
 const DOC_ID_BY = {
   child_profiles: (d) => d.student_id || d.id,
+  atfal_gem_league: (d) => d.student_id || d.id,
+  gem_league: (d) => d.student_id || d.id,
   student_profiles: (d) => d.student_id || d.id || d.user_id,
   teacher_profiles: (d) => d.id || d.teacher_id || d.email,
   self_jadwal: (d) => d.user_id || d.id,
@@ -345,7 +347,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, counts });
     }
 
-    const table = String(body?.table || "").trim();
+    let table = String(body?.table || "").trim();
+    if (table === "gem_league") table = "atfal_gem_league";
     if (!isPrismaAtfalTable(table)) {
       throw validationError(`Table '${table}' is not managed by /api/atfal-db`);
     }

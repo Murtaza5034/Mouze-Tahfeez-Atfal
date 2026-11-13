@@ -226,7 +226,7 @@ export function getMonthlyTop3(leagueEntries = [], monthId = "safar", studentPho
   });
 
   const scoredOnly = candidates.filter((c) => c.gems > 0);
-  const topList = (scoredOnly.length >= 3 ? scoredOnly : candidates).slice(0, 3);
+  const topList = scoredOnly.slice(0, 3);
 
   return topList.map((item, idx) => ({
     ...item,

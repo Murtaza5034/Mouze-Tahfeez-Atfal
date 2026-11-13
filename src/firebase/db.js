@@ -134,6 +134,9 @@ export function resolveCollectionName(name) {
   let str = String(name);
   if (str === "portal_access") str = "user_portal_access";
   if (str === "kibar_portal_access") str = "kibar_user_portal_access";
+  if (str === "atfal_gem_league" || str === "gem_league") {
+    return "atfal_gem_league";
+  }
   if (str.startsWith("atfal_")) {
     return str.slice(6);
   }
@@ -152,6 +155,8 @@ export function resolveCollectionName(name) {
 
 const DOC_ID_BY = {
   child_profiles: (d) => d.student_id || d.id,
+  atfal_gem_league: (d) => d.student_id || d.id,
+  gem_league: (d) => d.student_id || d.id,
   student_profiles: (d) => d.student_id || d.id || d.user_id,
   teacher_profiles: (d) => d.id || d.teacher_id || d.email,
   self_jadwal: (d) => d.user_id || d.id,
