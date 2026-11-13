@@ -1241,6 +1241,12 @@ export function getTeacherAtfalGroups(teacher) {
   if (tName.includes('taskeen')) groups.push('07');
   if (tName.includes('rampura')) groups.push('09');
   if (tName.includes('patan')) groups.push('10');
+  if (teacher.group && !groups.includes(String(teacher.group).trim())) {
+    groups.push(String(teacher.group).trim());
+  }
+  if (teacher.group_name && !groups.includes(String(teacher.group_name).trim())) {
+    groups.push(String(teacher.group_name).trim());
+  }
   return groups;
 }
 
@@ -1261,21 +1267,20 @@ export function findTeacherAllocatedStudents(teacher) {
     if (s.section === 'kibar' || s.is_kibar === true) return false;
     const sGrp = String(s.group || '').trim();
     if (sGrp.toLowerCase().includes('kibar')) return false;
-    if (!ATFAL_VALID_GROUPS.has(sGrp)) return false;
-    if (!s.name || s.name === 'undefined' || s.name.toLowerCase().includes('demo')) return false;
+    if (!s.name || s.name === 'undefined') return false;
 
-    // Must belong to this teacher's designated Atfal group
-    if (allowedGroups.length > 0 && !allowedGroups.includes(sGrp)) {
-      return false;
-    }
-
-    // Teacher match by ID or Name
+    // 1. Teacher match by ID or Name
     const idMatch = tIds.length > 0 && tIds.some(id => String(s.teacher_id) === id || String(s.badal_teacher_id) === id);
     const nameMatch = tName && s.teacher && s.teacher !== 'Unassigned teacher' && matchTeacherToStudent(tName, s.teacher);
 
-    if (idMatch || nameMatch) return true;
+    if (idMatch || nameMatch) {
+      if (allowedGroups.length > 0 && sGrp && ATFAL_VALID_GROUPS.has(sGrp) && !allowedGroups.includes(sGrp)) {
+        return false;
+      }
+      return true;
+    }
 
-    // If group matches directly and student does NOT have a different active teacher assigned
+    // 2. If group matches directly and student does NOT have a different active teacher assigned
     if (allowedGroups.length > 0 && allowedGroups.includes(sGrp)) {
       if (s.teacher && s.teacher !== 'Unassigned teacher' && s.teacher !== 'undefined' && !matchTeacherToStudent(tName, s.teacher)) {
         return false;
@@ -1284,7 +1289,16 @@ export function findTeacherAllocatedStudents(teacher) {
     }
     return false;
   });
-  return allocated.map(s => (typeof enrichStudentWithLatestResult === 'function' ? enrichStudentWithLatestResult(s) : s));
+
+  const seen = new Set();
+  const uniqueAllocated = allocated.filter(s => {
+    const key = String(s.its || s.student_id || s.id || s.name).trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return uniqueAllocated.map(s => (typeof enrichStudentWithLatestResult === 'function' ? enrichStudentWithLatestResult(s) : s));
 }
 
 export const INACTIVE_OR_NON_ATFAL_TEACHER_KEYWORDS = [
@@ -1519,16 +1533,19 @@ export async function syncFromPostgres() {
       const s = {
         student_id: row.doc_id,
         id: row.doc_id,
-        name: d.full_name || d.name || 'Student',
+        name: d.full_name || d.student_name || d.name || 'Student',
         arabic_name: d.arabic_name || '',
         its: String(d.its || row.doc_id),
         phone: d.phone || d.whatsapp_number || d.whatsappNumber || '',
         whatsappNumber: d.whatsapp_number || d.whatsappNumber || d.phone || '',
         whatsapp_number: d.whatsapp_number || d.whatsappNumber || d.phone || '',
-        email: d.email || '',
-        teacher: d.assigned_teacher || d.teacher || 'Janab Mustafa bhai Manpurwala',
-        group: d.group || '01',
-        juz: d.juz || '30',
+        email: d.email || d.parent_email || '',
+        teacher: d.teacher_name || d.muhaffiz_name || d.assigned_teacher || d.teacher || '',
+        teacher_id: d.teacher_id || d.muhaffiz_id || '',
+        badal_teacher_id: d.badal_teacher_id || '',
+        group: d.group_name || d.group || '',
+        section: d.section || 'atfal',
+        juz: d.current_hifz || d.juz || '30',
         surat: d.surat || '—',
         weeklyScore: d.weekly_score || d.weeklyScore || 90,
         marhalaRank: 1,
@@ -1537,6 +1554,13 @@ export async function syncFromPostgres() {
         status: 'Yes',
         is_active: d.is_active !== false
       };
+
+      // Infer group if missing but teacher is designated
+      if (!s.group && s.teacher) {
+        const infGroups = getTeacherAtfalGroups({ name: s.teacher });
+        if (infGroups.length > 0) s.group = infGroups[0];
+      }
+
       const existingIdx = embeddedRoster.findIndex(x => String(x.its) === s.its || x.student_id === s.student_id);
       if (existingIdx >= 0) {
         embeddedRoster[existingIdx] = { ...embeddedRoster[existingIdx], ...s };
@@ -1561,13 +1585,25 @@ export async function syncFromPostgres() {
 
       const existing = teacherProfilesList.find(t => t.id === row.doc_id || t.normalizedName === norm);
       if (existing) {
+        if (d.user_id) existing.user_id = d.user_id;
         if (email && !existing.emails.includes(email)) existing.emails.push(email);
         if (email && !existing.email) existing.email = email;
         if (phone && !existing.cleanPhone) existing.cleanPhone = phone;
         if (wa && !existing.cleanWhatsApp) existing.cleanWhatsApp = wa;
+        if (phone) {
+          teacherProfilesByPhone.set(phone, existing);
+          if (phone.length >= 10) teacherProfilesByPhone.set(phone.slice(-10), existing);
+        }
+        if (wa) {
+          teacherProfilesByPhone.set(wa, existing);
+          if (wa.length >= 10) teacherProfilesByPhone.set(wa.slice(-10), existing);
+        }
+        teacherProfilesById.set(row.doc_id, existing);
+        if (d.user_id) teacherProfilesById.set(d.user_id, existing);
       } else {
         const profile = {
           id: row.doc_id,
+          user_id: d.user_id || '',
           name,
           normalizedName: norm,
           phone,
@@ -1580,9 +1616,16 @@ export async function syncFromPostgres() {
         };
         teacherProfilesList.push(profile);
         teacherProfilesById.set(profile.id, profile);
+        if (profile.user_id) teacherProfilesById.set(profile.user_id, profile);
         teacherProfilesByName.set(profile.normalizedName, profile);
-        if (phone) teacherProfilesByPhone.set(phone, profile);
-        if (wa) teacherProfilesByPhone.set(wa, profile);
+        if (phone) {
+          teacherProfilesByPhone.set(phone, profile);
+          if (phone.length >= 10) teacherProfilesByPhone.set(phone.slice(-10), profile);
+        }
+        if (wa) {
+          teacherProfilesByPhone.set(wa, profile);
+          if (wa.length >= 10) teacherProfilesByPhone.set(wa.slice(-10), profile);
+        }
       }
     }
     console.log(`[WHATSAPP BOT] 🐘 Synced ${tRes.rows.length} teacher profiles directly from PostgreSQL! (Total: ${teacherProfilesList.length})`);
@@ -3320,224 +3363,219 @@ export function generateResultSvg(data) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg width="1080" height="1350" viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- Royal Dark Brown & Mocha Background Gradient -->
+    <!-- Soft Warm Luxury White Background -->
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#180e07" />
-      <stop offset="45%" stop-color="#25160c" />
-      <stop offset="100%" stop-color="#120904" />
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="50%" stop-color="#fdfcfb" />
+      <stop offset="100%" stop-color="#f8f6f0" />
     </linearGradient>
 
-    <!-- Warm Radiant Gold Gradient -->
-    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fae29c" />
-      <stop offset="50%" stop-color="#d4af37" />
-      <stop offset="100%" stop-color="#9d7112" />
+    <!-- Deep Metallic Dark Gold Gradient for Digits -->
+    <linearGradient id="darkGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b8860b" />
+      <stop offset="40%" stop-color="#996515" />
+      <stop offset="100%" stop-color="#734909" />
     </linearGradient>
 
-    <!-- Deep Warm Chocolate Card Background -->
-    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#362013" stop-opacity="0.95" />
-      <stop offset="100%" stop-color="#22130a" stop-opacity="0.98" />
-    </linearGradient>
-
-    <!-- Vibrant Gold Score Gradient -->
-    <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fae29c" />
-      <stop offset="50%" stop-color="#f59e0b" />
-      <stop offset="100%" stop-color="#d4af37" />
-    </linearGradient>
-
-    <!-- Soft Drop Shadow -->
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.65" />
+    <!-- Emboss Shadow Effect (Realistic 3D Elevation) -->
+    <filter id="emboss" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#3d2314" flood-opacity="0.10" />
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#3d2314" flood-opacity="0.08" />
     </filter>
 
-    <!-- Golden Text Glow -->
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="6" result="blur" />
+    <!-- Soft Golden Glow -->
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
       <feComposite in="SourceGraphic" in2="blur" operator="over" />
     </filter>
   </defs>
 
-  <!-- Background -->
+  <!-- Background: Pure Warm White -->
   <rect width="1080" height="1350" fill="url(#bgGrad)" />
 
-  <!-- Outer Elegant Gold Border Frame -->
-  <rect x="30" y="30" width="1020" height="1290" rx="28" fill="none" stroke="url(#goldGrad)" stroke-width="4" opacity="0.85" />
-  <rect x="42" y="42" width="996" height="1266" rx="22" fill="none" stroke="#d4af37" stroke-width="1.5" stroke-dasharray="8 8" opacity="0.45" />
+  <!-- Outer Frame: Dark Brown Border (Thick 4px) -->
+  <rect x="30" y="30" width="1020" height="1290" rx="28" fill="#ffffff" stroke="#3d2314" stroke-width="4" />
+  <!-- Inner Decorative Dashed Accent Border (Dark Gold) -->
+  <rect x="42" y="42" width="996" height="1266" rx="22" fill="none" stroke="#996515" stroke-width="1.8" stroke-dasharray="8 6" opacity="0.65" />
 
-  <!-- Corner Islamic Geometric Accents -->
-  <path d="M42,100 L100,42 M42,120 L120,42" stroke="url(#goldGrad)" stroke-width="2.5" opacity="0.75" />
-  <path d="M1038,100 L980,42 M1038,120 L960,42" stroke="url(#goldGrad)" stroke-width="2.5" opacity="0.75" />
-  <path d="M42,1250 L100,1308 M42,1230 L120,1308" stroke="url(#goldGrad)" stroke-width="2.5" opacity="0.75" />
-  <path d="M1038,1250 L980,1308 M1038,1230 L960,1308" stroke="url(#goldGrad)" stroke-width="2.5" opacity="0.75" />
+  <!-- Corner Flourishes in Dark Brown & Dark Gold -->
+  <path d="M42,95 L95,42 M42,112 L112,42" stroke="#3d2314" stroke-width="2.5" opacity="0.65" />
+  <path d="M1038,95 L985,42 M1038,112 L968,42" stroke="#3d2314" stroke-width="2.5" opacity="0.65" />
+  <path d="M42,1255 L95,1308 M42,1238 L112,1308" stroke="#3d2314" stroke-width="2.5" opacity="0.65" />
+  <path d="M1038,1255 L985,1308 M1038,1238 L968,1308" stroke="#3d2314" stroke-width="2.5" opacity="0.65" />
 
-  <!-- Main Big Institution Header -->
-  <text x="540" y="130" font-family="'Cinzel', 'Cinzel Decorative', Georgia, serif" font-size="34" fill="#ffffff" text-anchor="middle" font-weight="800" letter-spacing="3" filter="url(#glow)">
+  <!-- Main Institution Header -->
+  <text x="540" y="128" font-family="'Cinzel', 'Trajan Pro', 'Georgia', serif" font-size="33" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="2.5">
     Rawdat Tahfeez al Atfal - Galiakot
   </text>
 
-  <!-- Title Badge with Exact Marhala Heading -->
-  <rect x="260" y="162" width="560" height="42" rx="21" fill="#362013" stroke="url(#goldGrad)" stroke-width="1.8" />
-  <text x="540" y="189" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#fae29c" text-anchor="middle" font-weight="800" letter-spacing="3">
-    WEEKLY REPORT • ${escapeXml(marhala.toUpperCase())}
+  <!-- Title Badge: Weekly Report with Dark Brown Border -->
+  <rect x="250" y="158" width="580" height="42" rx="21" fill="#fdfaf4" stroke="#3d2314" stroke-width="2.5" />
+  <text x="540" y="185" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="3">
+    WEEKLY PERFORMANCE REPORT • ${escapeXml(marhala.toUpperCase())}
   </text>
 
-  <!-- Student Name Hero Card -->
-  <g filter="url(#shadow)">
-    <rect x="80" y="230" width="920" height="160" rx="24" fill="url(#cardGrad)" stroke="url(#goldGrad)" stroke-width="2.5" />
+  <!-- Student Name Embossed Hero Card -->
+  <g filter="url(#emboss)">
+    <rect x="80" y="226" width="920" height="165" rx="24" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <text x="540" y="270" font-family="'Segoe UI', Roboto, sans-serif" font-size="14" fill="#dfd0c4" text-anchor="middle" letter-spacing="3" text-transform="uppercase">
+  <line x1="104" y1="230" x2="976" y2="230" stroke="#f5ede2" stroke-width="3" stroke-linecap="round" />
+  <text x="540" y="266" font-family="'Segoe UI', Roboto, sans-serif" font-size="13" fill="#8c6218" text-anchor="middle" font-weight="700" letter-spacing="3">
     STUDENT PERFORMANCE SUMMARY
   </text>
-  <text x="540" y="328" font-family="'Cinzel', Georgia, serif" font-size="40" fill="#ffffff" text-anchor="middle" font-weight="800" filter="url(#glow)">
+  <text x="540" y="324" font-family="'Cinzel', 'Trajan Pro', Georgia, serif" font-size="38" fill="#3d2314" text-anchor="middle" font-weight="800">
     ${escapeXml(name)}
   </text>
   
-  <!-- Calendar Vector Icon + Date Range -->
-  <g transform="translate(390, 350)">
-    <rect x="0" y="2" width="18" height="16" rx="3" fill="none" stroke="#fae29c" stroke-width="1.8" />
-    <line x1="0" y1="7" x2="18" y2="7" stroke="#fae29c" stroke-width="1.5" />
-    <line x1="4" y1="0" x2="4" y2="4" stroke="#fae29c" stroke-width="2" stroke-linecap="round" />
-    <line x1="14" y1="0" x2="14" y2="4" stroke="#fae29c" stroke-width="2" stroke-linecap="round" />
+  <!-- Calendar Icon + Date Range -->
+  <g transform="translate(385, 346)">
+    <rect x="0" y="2" width="18" height="16" rx="3" fill="none" stroke="#996515" stroke-width="1.8" />
+    <line x1="0" y1="7" x2="18" y2="7" stroke="#996515" stroke-width="1.5" />
+    <line x1="4" y1="0" x2="4" y2="4" stroke="#996515" stroke-width="2" stroke-linecap="round" />
+    <line x1="14" y1="0" x2="14" y2="4" stroke="#996515" stroke-width="2" stroke-linecap="round" />
   </g>
-  <text x="548" y="365" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#fae29c" text-anchor="middle" font-weight="600">
+  <text x="544" y="361" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#5a381e" text-anchor="middle" font-weight="600">
     ${escapeXml(dateRange)}
   </text>
 
-  <!-- Primary Metric: Weekly Score Card -->
-  <g filter="url(#shadow)">
-    <rect x="80" y="415" width="445" height="235" rx="22" fill="url(#cardGrad)" stroke="url(#goldGrad)" stroke-width="1.8" />
+  <!-- Row 1: Weekly Score Card & Total Jadeed Card -->
+  <!-- 1. Weekly Score Embossed Card -->
+  <g filter="url(#emboss)">
+    <rect x="80" y="415" width="445" height="235" rx="22" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <rect x="110" y="440" width="140" height="32" rx="16" fill="#4d2c17" stroke="url(#goldGrad)" stroke-width="1" />
-  <text x="180" y="461" font-family="'Segoe UI', Roboto, sans-serif" font-size="13" fill="#fae29c" text-anchor="middle" font-weight="700">
+  <rect x="110" y="438" width="140" height="30" rx="15" fill="#fbf5ec" stroke="#996515" stroke-width="1.5" />
+  <text x="180" y="458" font-family="'Segoe UI', Roboto, sans-serif" font-size="12" fill="#8c6218" text-anchor="middle" font-weight="800" letter-spacing="1">
     TOTAL SCORE
   </text>
-  <text x="302" y="545" font-family="'Cinzel', Georgia, serif" font-size="70" fill="url(#scoreGrad)" text-anchor="middle" font-weight="800">
+  <!-- Dark Golden Digits for Score -->
+  <text x="302" y="545" font-family="'Cinzel', 'Georgia', serif" font-size="74" fill="url(#darkGoldGrad)" text-anchor="middle" font-weight="900" filter="url(#softGlow)">
     ${escapeXml(score)}
   </text>
-  <text x="302" y="585" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#dfd0c4" text-anchor="middle">
-    Score out of 100
+  <text x="302" y="585" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#5a381e" text-anchor="middle" font-weight="600">
+    Score out of <tspan fill="url(#darkGoldGrad)" font-weight="700">100</tspan>
   </text>
-  <rect x="130" y="610" width="345" height="8" rx="4" fill="#201209" />
-  <rect x="130" y="610" width="280" height="8" rx="4" fill="url(#goldGrad)" />
+  <rect x="130" y="610" width="345" height="8" rx="4" fill="#ebe3d7" />
+  <rect x="130" y="610" width="280" height="8" rx="4" fill="url(#darkGoldGrad)" />
 
-  <!-- Total Jadeed Card -->
-  <g filter="url(#shadow)">
-    <rect x="555" y="415" width="445" height="235" rx="22" fill="url(#cardGrad)" stroke="#10b981" stroke-width="1.8" />
+  <!-- 2. Total Jadeed Embossed Card -->
+  <g filter="url(#emboss)">
+    <rect x="555" y="415" width="445" height="235" rx="22" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <rect x="585" y="440" width="150" height="32" rx="16" fill="#143c29" stroke="#10b981" stroke-width="1" />
-  <text x="660" y="461" font-family="'Segoe UI', Roboto, sans-serif" font-size="13" fill="#6ee7b7" text-anchor="middle" font-weight="700">
+  <rect x="585" y="438" width="145" height="30" rx="15" fill="#fbf5ec" stroke="#996515" stroke-width="1.5" />
+  <text x="657" y="458" font-family="'Segoe UI', Roboto, sans-serif" font-size="12" fill="#8c6218" text-anchor="middle" font-weight="800" letter-spacing="1">
     TOTAL JADEED
   </text>
-  <text x="777" y="545" font-family="'Amiri', 'Traditional Arabic', serif" font-size="52" fill="#34d399" text-anchor="middle" font-weight="bold">
+  <!-- Dark Golden Digits for Jadeed -->
+  <text x="777" y="545" font-family="'Amiri', 'Traditional Arabic', serif" font-size="52" fill="url(#darkGoldGrad)" text-anchor="middle" font-weight="bold">
     ${escapeXml(jadeed)}
   </text>
-  <text x="777" y="585" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#dfd0c4" text-anchor="middle">
+  <text x="777" y="585" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#5a381e" text-anchor="middle" font-weight="600">
     Weekly Progress Achieved
   </text>
-  <rect x="605" y="610" width="345" height="8" rx="4" fill="#201209" />
-  <rect x="605" y="610" width="290" height="8" rx="4" fill="#10b981" />
+  <rect x="605" y="610" width="345" height="8" rx="4" fill="#ebe3d7" />
+  <rect x="605" y="610" width="290" height="8" rx="4" fill="url(#darkGoldGrad)" />
 
-  <!-- Ranking Row -->
-  <!-- 1. Marhala Rank Card with Golden Crown Vector Icon -->
-  <g filter="url(#shadow)">
-    <rect x="80" y="675" width="445" height="215" rx="22" fill="url(#cardGrad)" stroke="url(#goldGrad)" stroke-width="2" />
+  <!-- Row 2: Ranking Cards with Dark Golden Digits -->
+  <!-- 1. Marhala Rank Embossed Card -->
+  <g filter="url(#emboss)">
+    <rect x="80" y="675" width="445" height="215" rx="22" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <!-- Royal Crown Vector Icon -->
-  <g transform="translate(160, 700)">
-    <path d="M4 22h24v3H4zm2-5l3-12 6 7 5-10 5 10 6-7 3 12H6z" fill="url(#goldGrad)" stroke="#fae29c" stroke-width="0.8" />
-    <circle cx="9" cy="4" r="2" fill="#fae29c" />
-    <circle cx="16" cy="1" r="2.2" fill="#fae29c" />
-    <circle cx="23" cy="4" r="2" fill="#fae29c" />
+  <!-- Crown Icon (Dark Gold) -->
+  <g transform="translate(160, 698)">
+    <path d="M4 22h24v3H4zm2-5l3-12 6 7 5-10 5 10 6-7 3 12H6z" fill="url(#darkGoldGrad)" stroke="#734909" stroke-width="0.8" />
+    <circle cx="9" cy="4" r="2" fill="#996515" />
+    <circle cx="16" cy="1" r="2.2" fill="#996515" />
+    <circle cx="23" cy="4" r="2" fill="#996515" />
   </g>
-  <text x="325" y="722" font-family="'Segoe UI', Roboto, sans-serif" font-size="17" fill="#fae29c" text-anchor="middle" font-weight="800" letter-spacing="2">
+  <text x="325" y="720" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="2">
     MARHALA RANK
   </text>
-  <text x="302" y="805" font-family="'Cinzel', Georgia, serif" font-size="66" fill="url(#goldGrad)" text-anchor="middle" font-weight="800" filter="url(#glow)">
+  <!-- Dark Golden Digits for Rank -->
+  <text x="302" y="805" font-family="'Cinzel', 'Georgia', serif" font-size="68" fill="url(#darkGoldGrad)" text-anchor="middle" font-weight="900" filter="url(#softGlow)">
     #${escapeXml(marhalaRank)}
   </text>
-  <text x="302" y="852" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#dfd0c4" text-anchor="middle" font-weight="600">
+  <text x="302" y="852" font-family="'Segoe UI', Roboto, sans-serif" font-size="14.5" fill="#5a381e" text-anchor="middle" font-weight="600">
     ${escapeXml(mRankSubtitle)}
   </text>
 
-  <!-- 2. Overall Rank Card with Sparkling Star / Trophy Vector Icon -->
-  <g filter="url(#shadow)">
-    <rect x="555" y="675" width="445" height="215" rx="22" fill="url(#cardGrad)" stroke="url(#goldGrad)" stroke-width="2" />
+  <!-- 2. Overall Rank Embossed Card -->
+  <g filter="url(#emboss)">
+    <rect x="555" y="675" width="445" height="215" rx="22" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <!-- Glowing Star Vector Icon -->
-  <g transform="translate(635, 700)">
-    <path d="M14 2l3.4 7.2 7.6 1.1-5.5 5.4 1.3 7.8-6.8-3.7-6.8 3.7 1.3-7.8-5.5-5.4 7.6-1.1z" fill="url(#goldGrad)" stroke="#fae29c" stroke-width="0.8" />
+  <!-- Star Icon (Dark Gold) -->
+  <g transform="translate(635, 698)">
+    <path d="M14 2l3.4 7.2 7.6 1.1-5.5 5.4 1.3 7.8-6.8-3.7-6.8 3.7 1.3-7.8-5.5-5.4 7.6-1.1z" fill="url(#darkGoldGrad)" stroke="#734909" stroke-width="0.8" />
   </g>
-  <text x="795" y="722" font-family="'Segoe UI', Roboto, sans-serif" font-size="17" fill="#fae29c" text-anchor="middle" font-weight="800" letter-spacing="2">
+  <text x="795" y="720" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="2">
     OVERALL RANK
   </text>
-  <text x="777" y="805" font-family="'Cinzel', Georgia, serif" font-size="66" fill="#ffffff" text-anchor="middle" font-weight="800" filter="url(#glow)">
+  <!-- Dark Golden Digits for Overall Rank -->
+  <text x="777" y="805" font-family="'Cinzel', 'Georgia', serif" font-size="68" fill="url(#darkGoldGrad)" text-anchor="middle" font-weight="900" filter="url(#softGlow)">
     #${escapeXml(overallRank)}
   </text>
-  <text x="777" y="852" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#dfd0c4" text-anchor="middle" font-weight="600">
+  <text x="777" y="852" font-family="'Segoe UI', Roboto, sans-serif" font-size="14.5" fill="#5a381e" text-anchor="middle" font-weight="600">
     ${escapeXml(oRankSubtitle)}
   </text>
 
-  <!-- Academic Hifz Details Card -->
-  <g filter="url(#shadow)">
-    <rect x="80" y="915" width="920" height="175" rx="22" fill="url(#cardGrad)" stroke="url(#goldGrad)" stroke-width="1.8" />
+  <!-- Row 3: Academic Hifz Details Embossed Card -->
+  <g filter="url(#emboss)">
+    <rect x="80" y="915" width="920" height="175" rx="22" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <!-- Book / Quran Vector Icon -->
+  <!-- Book Icon (Dark Brown) -->
   <g transform="translate(345, 936)">
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z" stroke="#fae29c" stroke-width="2" fill="none" />
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z" stroke="#3d2314" stroke-width="2" fill="none" />
   </g>
-  <text x="550" y="953" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#fae29c" text-anchor="middle" font-weight="700" letter-spacing="2">
+  <text x="550" y="953" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="2">
     HIFZ &amp; ACADEMIC RECORD
   </text>
 
-  <!-- Detail Box 1: Teacher & Group -->
-  <rect x="110" y="980" width="415" height="88" rx="14" fill="#24140b" stroke="rgba(212,175,55,0.4)" stroke-width="1" />
-  <!-- User Vector Icon -->
+  <!-- Detail Box 1: Assigned Ustad -->
+  <rect x="110" y="980" width="415" height="88" rx="14" fill="#fdfaf4" stroke="#3d2314" stroke-width="2" />
   <g transform="translate(130, 998)">
-    <circle cx="10" cy="8" r="6" fill="#fae29c" />
-    <path d="M2 24c0-4.4 3.6-8 8-8s8 3.6 8 8" fill="none" stroke="#fae29c" stroke-width="2.2" stroke-linecap="round" />
+    <circle cx="10" cy="8" r="6" fill="#996515" />
+    <path d="M2 24c0-4.4 3.6-8 8-8s8 3.6 8 8" fill="none" stroke="#996515" stroke-width="2.2" stroke-linecap="round" />
   </g>
-  <text x="160" y="1014" font-family="'Segoe UI', Roboto, sans-serif" font-size="14" fill="#dfd0c4">
+  <text x="160" y="1014" font-family="'Segoe UI', Roboto, sans-serif" font-size="13" fill="#704826" font-weight="600">
     Assigned Ustad:
   </text>
-  <text x="130" y="1046" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#ffffff" font-weight="700">
+  <text x="130" y="1046" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#3d2314" font-weight="700">
     ${escapeXml(teacher)}
   </text>
 
-  <!-- Detail Box 2: Hifz Progress -->
-  <rect x="555" y="980" width="415" height="88" rx="14" fill="#24140b" stroke="rgba(212,175,55,0.4)" stroke-width="1" />
-  <!-- Target Vector Icon -->
+  <!-- Detail Box 2: Hifz Target & Group with Dark Golden Digits -->
+  <rect x="555" y="980" width="415" height="88" rx="14" fill="#fdfaf4" stroke="#3d2314" stroke-width="2" />
   <g transform="translate(575, 998)">
-    <circle cx="10" cy="10" r="9" fill="none" stroke="#fae29c" stroke-width="2" />
-    <circle cx="10" cy="10" r="5" fill="none" stroke="#fae29c" stroke-width="1.8" />
-    <circle cx="10" cy="10" r="2" fill="#fae29c" />
+    <circle cx="10" cy="10" r="9" fill="none" stroke="#996515" stroke-width="2" />
+    <circle cx="10" cy="10" r="5" fill="none" stroke="#996515" stroke-width="1.8" />
+    <circle cx="10" cy="10" r="2" fill="#996515" />
   </g>
-  <text x="605" y="1014" font-family="'Segoe UI', Roboto, sans-serif" font-size="14" fill="#dfd0c4">
+  <text x="605" y="1014" font-family="'Segoe UI', Roboto, sans-serif" font-size="13" fill="#704826" font-weight="600">
     Current Hifz Target:
   </text>
-  <text x="575" y="1046" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#fae29c" font-weight="700">
-    Juz ${escapeXml(juz)}${surat && surat !== '—' ? ' • ' + escapeXml(surat) : ''}${group && group !== '—' ? ' (Gr ' + escapeXml(group) + ')' : ''}
+  <text x="575" y="1046" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#3d2314" font-weight="700">
+    Juz <tspan fill="url(#darkGoldGrad)" font-weight="800">${escapeXml(juz)}</tspan>${surat && surat !== '—' ? ' • ' + escapeXml(surat) : ''}${group && group !== '—' ? ' (Gr <tspan fill="url(#darkGoldGrad)" font-weight="800">' + escapeXml(group) + '</tspan>)' : ''}
   </text>
 
-  <!-- Official Verification Footer Banner with Emerald Badge -->
-  <rect x="80" y="1115" width="920" height="46" rx="23" fill="#20130a" stroke="#10b981" stroke-width="1.4" />
+  <!-- Official Verification Footer Banner -->
+  <rect x="80" y="1115" width="920" height="46" rx="23" fill="#fdfaf4" stroke="#3d2314" stroke-width="2" />
   <g transform="translate(310, 1126)">
-    <circle cx="12" cy="12" r="11" fill="#10b981" />
+    <circle cx="12" cy="12" r="11" fill="#1b5e20" />
     <path d="M7 12l3.5 3.5 7-7" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
   </g>
-  <text x="560" y="1144" font-family="'Segoe UI', Roboto, sans-serif" font-size="16" fill="#34d399" text-anchor="middle" font-weight="700">
+  <text x="560" y="1144" font-family="'Segoe UI', Roboto, sans-serif" font-size="15" fill="#1b5e20" text-anchor="middle" font-weight="700">
     Verified Official Record • Rawdat Tahfeez al Atfal
   </text>
 
-  <!-- Student Portal Link Banner with Globe Vector Icon -->
-  <rect x="180" y="1185" width="720" height="56" rx="28" fill="#2e1a0e" stroke="url(#goldGrad)" stroke-width="2" />
-  <g transform="translate(290, 1200)">
-    <circle cx="13" cy="13" r="11" fill="none" stroke="#fae29c" stroke-width="2" />
-    <ellipse cx="13" cy="13" rx="5.5" ry="11" fill="none" stroke="#fae29c" stroke-width="1.8" />
-    <line x1="2" y1="13" x2="24" y2="13" stroke="#fae29c" stroke-width="1.8" />
+  <!-- Student Portal Link Banner Embossed -->
+  <g filter="url(#emboss)">
+    <rect x="180" y="1185" width="720" height="56" rx="28" fill="#ffffff" stroke="#3d2314" stroke-width="3" />
   </g>
-  <text x="560" y="1221" font-family="'Segoe UI', Roboto, sans-serif" font-size="18" fill="#fae29c" text-anchor="middle" font-weight="800" letter-spacing="1">
+  <g transform="translate(290, 1200)">
+    <circle cx="13" cy="13" r="11" fill="none" stroke="#996515" stroke-width="2" />
+    <ellipse cx="13" cy="13" rx="5.5" ry="11" fill="none" stroke="#996515" stroke-width="1.8" />
+    <line x1="2" y1="13" x2="24" y2="13" stroke="#996515" stroke-width="1.8" />
+  </g>
+  <text x="560" y="1221" font-family="'Segoe UI', Roboto, sans-serif" font-size="17" fill="#3d2314" text-anchor="middle" font-weight="800" letter-spacing="1">
     STUDENT PORTAL: ${escapeXml(portalDomain)}
   </text>
 </svg>`;
