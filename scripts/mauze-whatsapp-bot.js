@@ -2156,8 +2156,7 @@ export async function sendTeacherSelfAttendanceReminder(teacher, targetJid, send
   const text =
     `Kindly mark your *Self-Attendance* for today (*${ist.dateDisplay}*).\n` +
     `⏰ Scheduled Time: *4:25 PM*\n\n` +
-    `Shukran jazeelan.\n\n` +
-    `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`;
+    `Shukran jazeelan.`;
 
   return await sendWhatsAppMessage(targetJid, { text }, senderPhone);
 }
@@ -2192,8 +2191,7 @@ export async function sendTeacherElearningAttendanceReminder(teacher, targetJid,
     (summary.leaveCount > 0 ? ` | 📝 *Leave:* *${summary.leaveCount}*` : '') +
     (summary.pendingCount > 0 ? ` | ⏳ *Unmarked:* *${summary.pendingCount}*` : '') +
     `\n\nKindly ensure daily Sabaq & Murajah entries are submitted.\n` +
-    `Shukran.\n\n` +
-    `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League Points)*`;
+    `Shukran.`;
 
   return await sendWhatsAppMessage(targetJid, { text }, senderPhone);
 }
@@ -2507,7 +2505,6 @@ export function formatFeeReminderMessage(studentName, its, hijri) {
     `💳 ${payUrl}\n\n` +
     `After payment, please preserve your transaction receipt for your records.\n\n` +
     `ℹ️ _Note: If your payment is already completed, kindly ignore this automated reminder message. Thank you for your support._\n\n` +
-    `💬 *Type 1 (Result Card) • 2 (Hazri) • 3 (Leave Status) • 4 (League Points)*\n\n` +
     `Regards,\n*Mauze Tahfeez - Galiakot*`;
 }
 
@@ -3745,8 +3742,7 @@ export function buildResultCaption(data) {
     (tillDate && tillDate !== '—' ? `📅 Period: *${tillDate}*\n` : '') +
     (data.weeklyScore != null ? `✨ Score: *${data.weeklyScore} / 100*\n` : '') +
     `\nWeekly result card is attached above 👆\n\n` +
-    `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-    `💬 *Type 2 (Hazri) • 3 (Leave Status) • 4 (League Points)*`;
+    `Regards,\n*Mauze Tahfeez - Galiakot*`;
 }
 
 /**
@@ -5318,8 +5314,8 @@ export async function handleIncomingWhatsAppMessage(msg) {
         `Leave application for *${student.name}* has been submitted:\n` +
         `📝 Details: *${leaveDetails || 'Leave Requested'}*\n` +
         `⏳ Status: *Pending Approval*\n\n` +
-        `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-        `💬 *Type 1 (Result Card) • 2 (Hazri) • 4 (League Points)*`    }, senderPhone);
+        `Regards,\n*Mauze Tahfeez - Galiakot*`
+    }, senderPhone);
 
     // Alert Assigned Teacher immediately
     const teacherPhone = findTeacherPhoneForStudent(student);
@@ -5332,8 +5328,8 @@ export async function handleIncomingWhatsAppMessage(msg) {
             `👤 Student: *${student.name}* (\`${student.its || '—'}\`)\n` +
             `📅 Details: *${leaveDetails || 'Leave Requested'}*\n` +
             `⏳ Status: *Pending Admin Approval*\n\n` +
-            `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-            `💬 *Type 1 (Class List) • 2 (Summary) • 4 (Scores)*`        }, teacherPhone).catch(() => {});
+            `Regards,\n*Mauze Tahfeez - Galiakot*`
+        }, teacherPhone).catch(() => {});
       }
     }
     return;
@@ -5768,8 +5764,7 @@ export async function dispatchStudentNotification(payload) {
       `Attendance marked for *${studentDisplayName}*${targetIts ? ` (\`${targetIts}\`)` : ''}:\n` +
       `📅 Date: *${attDate}*\n` +
       `📌 Today: *${statusEmoji} ${attStatus}*\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result Card) • 3 (Leave Status) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'weekly_result_live' || type === 'mark_progress' || type === 'result_progress' || type === 'result' || type === 'result_live') {
     const rawScore = details?.total_score !== undefined ? details.total_score : (details?.weeklyScore !== undefined ? details.weeklyScore : (details?.score ?? '—'));
     const score = rawScore;
@@ -5783,8 +5778,7 @@ export async function dispatchStudentNotification(payload) {
       `📊 *Score:* *${score}/100*\n` +
       `📖 *Wusool:* *${wusool}*\n` +
       `📅 *Date:* ${dateStr}\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Reply 1 for Full Result Card Image • 2 for Hazri • 3 for Leave*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'leave_applied') {
     const fromD = details?.fromDate || details?.from_date || '';
     const tillD = details?.toDate || details?.to_date || '';
@@ -5795,8 +5789,7 @@ export async function dispatchStudentNotification(payload) {
       `📅 Period: *${periodStr}*\n` +
       `📝 Reason: *${reasonStr}*\n` +
       `⏳ Status: *Pending Approval*\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'leave' || type === 'leave_action') {
     const lvStatus = details?.status || 'Update';
     const statusEmoji = /approved/i.test(lvStatus) ? '✅' : (/rejected/i.test(lvStatus) ? '❌' : '⏳');
@@ -5809,15 +5802,13 @@ export async function dispatchStudentNotification(payload) {
       (periodStr ? `📅 Period: *${periodStr}*\n` : '') +
       `📌 Status: *${statusEmoji} ${lvStatus}*\n` +
       (comment ? `💬 Remark: _${comment}_\n\n` : '\n') +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'leave_chat_message') {
     const comment = details?.comment || details?.adminComment || details?.admin_comment || details?.note || details?.body || '';
 
     messageText = `💬 *Leave Chat: ${studentDisplayName}*\n` +
       `_${comment}_\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'event_leave') {
     const evName = details?.eventName || details?.title || 'Event Leave';
     const fromD = details?.fromDate || details?.from_date || '';
@@ -5829,8 +5820,7 @@ export async function dispatchStudentNotification(payload) {
       (periodStr ? `📅 Period: *${periodStr}*\n` : '') +
       (reasonStr ? `📝 Note: _${reasonStr}_\n` : '') +
       `Holiday marked for *${studentDisplayName}*.\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'fee_reminder') {
     const hijriNow = getFatemiHijriMonth();
     const monthName = details?.monthName || hijriNow.nameEn;
@@ -5839,16 +5829,13 @@ export async function dispatchStudentNotification(payload) {
     messageText = `Respected Parent,\n\n` +
       `Hub Raqam reminder for *${monthName}* for *${studentDisplayName}*${targetIts ? ` (\`${targetIts}\`)` : ''}:\n\n` +
       `💳 *Pay Online:*\n${payUrl}\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else if (type === 'jadwal') {
     messageText = `Hifz timetable and target updated for *${studentDisplayName}*.\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 4 (League Points)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   } else {
     messageText = `*${studentDisplayName}:* ${details?.body || details?.title || 'New update recorded.'}\n\n` +
-      `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result) • 2 (Hazri) • 3 (Leave) • 4 (League)*`;
+      `Regards,\n*Mauze Tahfeez - Galiakot*`;
   }
 
   // Canonical recipient resolution:
@@ -5925,8 +5912,7 @@ export async function dispatchStudentNotification(payload) {
             (targetIts ? ` (\`${targetIts}\`)` : '') + `\n` +
             `• Status: *${statusEmoji} ${attStatus}*\n` +
             `• Date: *${attDate}*\n\n` +
-            `Shukran.\n\n` +
-            `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+            `Shukran.`;
         } else if (type === 'leave_applied') {
           const fromD = details?.fromDate || details?.from_date || '';
           const tillD = details?.toDate || details?.to_date || '';
@@ -5937,8 +5923,7 @@ export async function dispatchStudentNotification(payload) {
             `📅 Period: *${periodStr}*\n` +
             `📝 Reason: _${reasonStr}_\n` +
             `⏳ Status: *Pending Review*\n\n` +
-            `Shukran.\n\n` +
-            `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+            `Shukran.`;
         } else if (type === 'leave' || type === 'leave_action') {
           const lvStatus = details?.status || 'Update';
           const statusEmoji = /approved/i.test(lvStatus) ? '✅' : (/rejected/i.test(lvStatus) ? '❌' : '⏳');
@@ -5951,14 +5936,12 @@ export async function dispatchStudentNotification(payload) {
             (periodStr ? `📅 Period: *${periodStr}*\n` : '') +
             `📌 Status: *${statusEmoji} ${lvStatus}*\n` +
             (comment ? `💬 Note: _${comment}_\n\n` : '\n') +
-            `Shukran.\n\n` +
-            `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+            `Shukran.`;
         } else if (type === 'leave_chat_message') {
           const comment = details?.comment || details?.adminComment || details?.admin_comment || details?.note || details?.body || '';
           finalMsg = `👨‍🏫 *Leave Note: ${studentDisplayName}*\n` +
             `_${comment}_\n\n` +
-            `Shukran.\n\n` +
-            `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+            `Shukran.`;
         }
       }
 
