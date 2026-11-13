@@ -1017,6 +1017,7 @@ export const SelfJadwalParentView = ({ userId, userEmail, showAction, onBroadcas
   // Auto-save whenever schedule or mode changes
   useEffect(() => {
     if ((!userId && !studentProfile) || loading) return;
+    if (!lastSavedSnapshotRef.current) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
 
     const currentSnapshot = JSON.stringify({ data: scheduleData, mode });
@@ -1551,12 +1552,13 @@ export const SelfJadwalTeacherView
         setSelectedUserName(child.name || child.full_name || 'Child');
         const candidateIds = [
           child.user_id,
+          child.parent_user_id,
           child.id,
           child.student_id,
           ...(child.allIds || []),
           selectedUserId
         ].filter(Boolean).map(String);
-        const primaryUserId = child.user_id || child.id || child.student_id || selectedUserId;
+        const primaryUserId = child.user_id || child.parent_user_id || child.student_id || child.id || selectedUserId;
         setResolvedUserId(String(primaryUserId));
         fetchSelfJadwalByChildIds(candidateIds, primaryUserId);
       }
@@ -1592,7 +1594,8 @@ export const SelfJadwalTeacherView
   };
 
   useEffect(() => {
-    if (!resolvedUserId) return;
+    if (!resolvedUserId || loading) return;
+    if (!lastSavedSnapshotRef.current) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
 
     const currentSnapshot = JSON.stringify({ data: scheduleData, mode });

@@ -385,14 +385,16 @@ const JadwalTrackingView = ({ students, onShowAction, portalAccessList }) => {
     try {
       const { data: result, error } = await supabase
         .from('self_jadwal')
-        .select('user_id, schedule_data');
+        .select('user_id, student_id, id, schedule_data');
       if (error) {
         console.warn("Self jadwal fetch (RLS may apply):", error?.message);
         return;
       }
       const jadwalMap = {};
       (result || []).forEach(item => {
-        jadwalMap[item.user_id] = item.schedule_data;
+        if (item.user_id) jadwalMap[item.user_id] = item.schedule_data;
+        if (item.student_id) jadwalMap[item.student_id] = item.schedule_data;
+        if (item.id) jadwalMap[item.id] = item.schedule_data;
       });
       setCache('self_jadwal', jadwalMap);
       setSelfJadwalData(jadwalMap);
@@ -457,7 +459,17 @@ const JadwalTrackingView = ({ students, onShowAction, portalAccessList }) => {
         teacherMap[teacherName] = { teacherName, children: [], totalStudents: 0 };
       }
       const userId = student.user_id;
-      const scheduleData = userId && selfJadwalData[userId] ? selfJadwalData[userId] : null;
+      const sid = student.student_id || student.id;
+      const sIds = student.allIds || [sid];
+      let scheduleData = (userId && selfJadwalData[userId]) || (sid && selfJadwalData[sid]) || null;
+      if (!scheduleData) {
+        for (const id of sIds) {
+          if (id && selfJadwalData[id]) {
+            scheduleData = selfJadwalData[id];
+            break;
+          }
+        }
+      }
       const mode = getScheduleMode(scheduleData);
       const dayKeys = getDayKeys(scheduleData, dayDateStrings);
       const totalDays = dayKeys.length;

@@ -88,6 +88,10 @@ function rowFromDb(rec) {
   if (base.id === undefined || base.id === null || base.id === "") {
     base.id = rec.doc_id;
   }
+  if (!base.user_id && rec.user_id) base.user_id = rec.user_id;
+  if (!base.student_id && rec.student_id) base.student_id = rec.student_id;
+  if (!base.teacher_id && rec.teacher_id) base.teacher_id = rec.teacher_id;
+  if (!base.doc_id && rec.doc_id) base.doc_id = rec.doc_id;
   return base;
 }
 
@@ -106,6 +110,19 @@ function buildIndexedWhere(tableName, filters = []) {
     if (!f || f.negated) continue;
     const col = f.col || f.column;
     if (!col) continue;
+
+    if (tableName === "self_jadwal" && (col === "user_id" || col === "student_id")) {
+      const vals = f.op === "in" && Array.isArray(f.val) ? f.val.map(String) : (f.val ? [String(f.val)] : []);
+      if (vals.length) {
+        where.OR = [
+          { user_id: { in: vals } },
+          { student_id: { in: vals } },
+          { doc_id: { in: vals } }
+        ];
+        continue;
+      }
+    }
+
     const mapped = colMap[col];
     if (mapped) {
       if (f.op === "eq" && f.val !== undefined && f.val !== null && String(f.val) !== "") {
@@ -130,7 +147,20 @@ function buildIndexedWhere(tableName, filters = []) {
 function matchFilterRaw(row, f) {
   const col = f?.col || f?.column;
   if (!col) return true;
-  const v = row?.[col];
+  let v = row?.[col];
+  if (v === undefined && (col === "user_id" || col === "student_id")) {
+    v = row?.user_id || row?.student_id || row?.id || row?.doc_id;
+  }
+  if ((col === "user_id" || col === "student_id") && (f.op === "eq" || f.op === "in")) {
+    const rowIds = [row?.user_id, row?.student_id, row?.id, row?.doc_id].filter(Boolean).map(String);
+    if (f.op === "eq") {
+      return rowIds.includes(String(f.val));
+    }
+    if (f.op === "in" && Array.isArray(f.val)) {
+      const targetVals = f.val.map(String);
+      return rowIds.some(id => targetVals.includes(id));
+    }
+  }
   switch (f.op) {
     case "eq":
       if (f.val === null || f.val === undefined) return v === null || v === undefined;
