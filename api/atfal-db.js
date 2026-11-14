@@ -392,8 +392,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, counts });
     }
 
-    let table = String(body?.table || "").trim();
-    if (table === "gem_league") table = "atfal_gem_league";
     if (!isPrismaAtfalTable(table)) {
       throw validationError(`Table '${table}' is not managed by /api/atfal-db`);
     }

@@ -39670,7 +39670,7 @@ function TeacherPortal({
                 />
               )}
 
-              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} students={students} />}
+              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} students={filteredStudents || []} />}
 
               {/* Teacher Attendance Weekly History Card (Grid UI matching Asbaaq Attendance History Card) */}
               <TeacherAttendanceHistoryCard
