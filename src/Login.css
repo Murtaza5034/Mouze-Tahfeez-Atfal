@@ -427,6 +427,8 @@
 /* Premium gold eye toggle for the login and forgot-password fields */
 .password-toggle-btn.premium-eye {
   right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -437,6 +439,10 @@
   transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
 }
 
 .password-toggle-btn.premium-eye svg {
@@ -458,6 +464,79 @@
 
 .password-toggle-btn.premium-eye:active {
   transform: translateY(-50%) scale(0.92);
+}
+
+/* Eye pop and morph bounce animation */
+.password-toggle-btn.premium-eye.eye-pop-active {
+  animation: eyeButtonPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes eyeButtonPop {
+  0% { transform: translateY(-50%) scale(1); }
+  40% { transform: translateY(-50%) scale(0.88); }
+  70% { transform: translateY(-50%) scale(1.14); }
+  100% { transform: translateY(-50%) scale(1); }
+}
+
+.eye-icon-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.eye-spin-bounce {
+  animation: eyeSpinMorph 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes eyeSpinMorph {
+  0% { transform: scale(0.7) rotate(-25deg); opacity: 0.5; }
+  60% { transform: scale(1.22) rotate(12deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* Smashed leaf particles flying with the breeze/air */
+.smashed-leaf-particle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  z-index: 12;
+  transform: translate(-50%, -50%) scale(0);
+  animation: smashedLeafFly var(--dur, 900ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--delay, 0ms);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+.smashed-leaf-particle svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes smashedLeafFly {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(calc(-50% + var(--dx) * 0.22), calc(-50% + var(--dy) * 0.28)) scale(var(--scale, 1)) rotate(calc(var(--rot) * 0.25));
+    opacity: 1;
+  }
+  50% {
+    transform: translate(calc(-50% + var(--dx) * 0.65), calc(-50% + var(--dy) * 0.7 - 8px)) scale(calc(var(--scale, 1) * 0.85)) rotate(calc(var(--rot) * 0.7));
+    opacity: 0.85;
+  }
+  80% {
+    transform: translate(calc(-50% + var(--dx) * 0.9), calc(-50% + var(--dy) * 0.95 + 4px)) scale(calc(var(--scale, 1) * 0.55)) rotate(calc(var(--rot) * 0.9));
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 12px)) scale(0.2) rotate(var(--rot));
+    opacity: 0;
+  }
 }
 
 .password-toggle-btn:focus-visible {

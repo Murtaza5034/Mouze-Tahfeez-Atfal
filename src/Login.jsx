@@ -121,6 +121,60 @@ export default function Login({ onLoginSuccess }) {
     return saved !== "false";
   });
 
+  // Animated leaf wind particle burst when toggling/hiding password
+  const [leafParticles, setLeafParticles] = useState([]);
+  const [isEyeAnimating, setIsEyeAnimating] = useState(false);
+
+  const triggerLeafBurst = () => {
+    setIsEyeAnimating(true);
+    setTimeout(() => setIsEyeAnimating(false), 550);
+
+    const leafColors = [
+      "#d4af37",
+      "#b8860b",
+      "#f59e0b",
+      "#10b981",
+      "#84cc16",
+      "#eab308",
+      "#059669",
+      "#d97706"
+    ];
+
+    const count = 14;
+    const newParticles = Array.from({ length: count }).map((_, i) => {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
+      const dist = 32 + Math.random() * 52;
+      const dx = Math.cos(angle) * dist + (Math.random() * 22 + 10);
+      const dy = Math.sin(angle) * dist - (Math.random() * 32 + 16);
+      const rot = Math.floor(Math.random() * 720) - 360;
+      const scale = 0.55 + Math.random() * 0.55;
+      const dur = 750 + Math.floor(Math.random() * 350);
+      const delay = Math.floor(Math.random() * 70);
+      const color = leafColors[i % leafColors.length];
+
+      return {
+        id: `${Date.now()}-${i}-${Math.random()}`,
+        dx,
+        dy,
+        rot,
+        scale,
+        dur,
+        delay,
+        color,
+      };
+    });
+
+    setLeafParticles(newParticles);
+    setTimeout(() => {
+      setLeafParticles([]);
+    }, 1200);
+  };
+
+  const handleTogglePassword = () => {
+    setShowPassword((prev) => !prev);
+    triggerLeafBurst();
+  };
+
   useEffect(() => {
     const savedTheme = localStorage.getItem("mauze-app-theme") || "default";
     document.body.setAttribute("data-theme", savedTheme);
@@ -437,12 +491,35 @@ export default function Login({ onLoginSuccess }) {
                 />
                 <button
                   type="button"
-                  className="password-toggle-btn premium-eye"
-                  onClick={() => setShowPassword((prev) => !prev)}
+                  className={`password-toggle-btn premium-eye ${isEyeAnimating ? "eye-pop-active" : ""}`}
+                  onClick={handleTogglePassword}
                   tabIndex={-1}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  <span className={`eye-icon-inner ${isEyeAnimating ? "eye-spin-bounce" : ""}`}>
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </span>
+
+                  {/* Smashed leaves wind burst effect */}
+                  {leafParticles.map((p) => (
+                    <span
+                      key={p.id}
+                      className="smashed-leaf-particle"
+                      style={{
+                        "--dx": `${p.dx}px`,
+                        "--dy": `${p.dy}px`,
+                        "--rot": `${p.rot}deg`,
+                        "--scale": p.scale,
+                        "--dur": `${p.dur}ms`,
+                        "--delay": `${p.delay}ms`,
+                        color: p.color,
+                      }}
+                    >
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
+                        <path d="M1.5 14.5c.2-2.3 1.4-5.4 3.7-7.7C7.6 4.4 11.2 3.1 14.5 1.5c-1.6 3.3-2.9 6.9-5.3 9.3-2.3 2.3-5.4 3.5-7.7 3.7zM6.5 9.5l3-3"/>
+                      </svg>
+                    </span>
+                  ))}
                 </button>
               </div>
             </div>

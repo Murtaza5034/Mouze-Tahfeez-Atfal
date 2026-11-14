@@ -344,7 +344,25 @@ export default async function handler(req, res) {
       }
     }
 
-    await requireAuthenticatedRequest(req);
+    let body = null;
+    if (method === "POST") {
+      body = await readJsonBody(req);
+    }
+
+    const action = String(body?.action || "").toLowerCase();
+    let table = String(body?.table || "").trim();
+    if (table === "gem_league") table = "atfal_gem_league";
+
+    // Public ranking read (e.g. Hifz League leaderboard) allows instant loading on app launch
+    const isPublicRankingRead = action === "select" && table === "atfal_gem_league";
+
+    if (!isPublicRankingRead) {
+      await requireAuthenticatedRequest(req);
+    } else {
+      try {
+        await requireAuthenticatedRequest(req);
+      } catch (_) {}
+    }
 
     if (method === "GET") {
       const url = new URL(req.url || "/", "http://localhost");
@@ -363,9 +381,6 @@ export default async function handler(req, res) {
     if (method !== "POST") {
       return res.status(405).json({ success: false, error: "Method not allowed" });
     }
-
-    const body = await readJsonBody(req);
-    const action = String(body?.action || "").toLowerCase();
 
     if (action === "stats") {
       const grouped = await prisma.atfalRecord.groupBy({

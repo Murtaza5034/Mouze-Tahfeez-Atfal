@@ -58,7 +58,11 @@ export async function callAtfalDb(payload) {
   const run = (async () => {
     const endpoints = getAtfalDbEndpoints();
     let token = await getBearerToken(false);
-    if (!token) {
+    const isPublicRankingRead =
+      action === "select" &&
+      (payload?.table === "atfal_gem_league" || payload?.table === "gem_league");
+
+    if (!token && !isPublicRankingRead) {
       return {
         success: false,
         data: action === "select" && !payload.single ? [] : null,
@@ -70,12 +74,15 @@ export async function callAtfalDb(payload) {
     for (let i = 0; i < endpoints.length; i++) {
       const url = endpoints[i];
       try {
+        const headers = {
+          "Content-Type": "application/json",
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
         let res = await fetch(url, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers,
           body: JSON.stringify(payload),
         });
 

@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import "./AtfalLeagueTop3Card.css";
 import { supabase } from "../supabaseClient";
 import { onDataChange } from "../firebase/db";
+import { collection, onSnapshot, getFirestore } from "firebase/firestore";
+import { firebaseApp } from "../firebase/config";
+import { auth } from "../firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 import {
   Download,
   Calendar,
@@ -81,7 +85,8 @@ export default function AtfalLeagueTop3Card({
   isAdmin = false,
   isTeacher = false,
   showDownload = false,
-  isDarkMode = false
+  isDarkMode = false,
+  students = []
 }) {
   const [selectedMonthId, setSelectedMonthId] = useState("safar");
   const [leagueEntries, setLeagueEntries] = useState([]);
@@ -91,56 +96,143 @@ export default function AtfalLeagueTop3Card({
 
   const cardCaptureRef = useRef(null);
 
-  // 1. Subscribe to all entries in atfal_gem_league (Prisma/PostgreSQL)
+  // 0. Seed immediately from `students` prop if available (0ms instant rendering)
+  useEffect(() => {
+    if (Array.isArray(students) && students.length > 0) {
+      const photoMap = {};
+      const entriesFromStudents = [];
+      students.forEach((st) => {
+        const sid = String(st.student_id || st.id || "").trim();
+        const name = (st.full_name || st.name || "").trim().toLowerCase();
+        const photo = cleanPhotoUrl(st.photo_url || st.photoUrl || st.avatar_url || st.photo || "");
+        if (photo && !photo.includes("unsplash.com")) {
+          if (sid) photoMap[sid] = photo;
+          if (name) photoMap[name] = photo;
+        }
+        if (st.gem_league || st.months) {
+          const gl = st.gem_league || {};
+          entriesFromStudents.push({
+            student_id: sid,
+            student_name: st.full_name || st.name || gl.student_name || "Student",
+            photo_url: photo || gl.photo_url || null,
+            group_name: st.group_name || st.group || "Atfal",
+            its_id: st.its_id || st.its || "",
+            months: gl.months || st.months || {},
+            total_yearly_gems: gl.total_yearly_gems || st.total_yearly_gems || 0,
+          });
+        }
+      });
+      if (Object.keys(photoMap).length > 0) {
+        setStudentPhotosMap((prev) => ({ ...photoMap, ...prev }));
+      }
+      if (entriesFromStudents.length > 0) {
+        setLeagueEntries((prev) => (prev.length > 0 ? prev : entriesFromStudents));
+      }
+    }
+  }, [students]);
+
+  // 1. Multi-source loader: PostgreSQL / Prisma + Firestore Realtime onSnapshot + Retry
   useEffect(() => {
     let active = true;
-    const loadLeague = () => {
-      supabase
-        .from("atfal_gem_league")
-        .select("*")
-        .then(({ data }) => {
-          if (active && Array.isArray(data) && data.length > 0) {
-            setLeagueEntries(
-              data.map((d) => ({
-                ...d,
-                student_id: String(d.student_id || d.id || ""),
-                student_name: d.student_name || d.name || "Student",
-                photo_url: d.photo_url || d.photoUrl || d.avatar_url || d.photo || null,
-              }))
-            );
-          } else if (active) {
-            // Secondary fallback: pull embedded gem_league directly from child_profiles
-            supabase
-              .from("child_profiles")
-              .select("student_id, full_name, photo_url, avatar_url, photo, gem_league, group_name, its_id")
-              .then(({ data: profiles }) => {
-                if (active && Array.isArray(profiles) && profiles.length > 0) {
-                  const fallbackEntries = profiles
-                    .filter((p) => p.gem_league && typeof p.gem_league === "object")
-                    .map((p) => ({
-                      student_id: String(p.student_id || p.id || ""),
-                      student_name: p.full_name || "Student",
-                      photo_url: p.photo_url || p.avatar_url || p.photo || null,
-                      group_name: p.group_name || "Atfal",
-                      its_id: p.its_id || "",
-                      months: p.gem_league.months || {},
-                      total_yearly_gems: p.gem_league.total_yearly_gems || 0,
-                    }));
-                  if (fallbackEntries.length > 0) {
-                    setLeagueEntries(fallbackEntries);
-                  }
-                }
-              })
-              .catch(() => {});
+
+    const loadLeague = async () => {
+      // 1. Try Oracle PostgreSQL via Prisma (fastest, authoritative source)
+      try {
+        const { data } = await supabase.from("atfal_gem_league").select("*");
+        if (active && Array.isArray(data) && data.length > 0) {
+          setLeagueEntries(
+            data.map((d) => ({
+              ...d,
+              student_id: String(d.student_id || d.id || "").trim(),
+              student_name: d.student_name || d.name || "Student",
+              photo_url: d.photo_url || d.photoUrl || d.avatar_url || d.photo || null,
+              months: d.months || {},
+              total_yearly_gems: d.total_yearly_gems || 0,
+            }))
+          );
+          return;
+        }
+      } catch (err) {
+        console.warn("[Top3Card] Postgres league fetch note:", err);
+      }
+
+      // 2. Secondary fallback: child_profiles
+      try {
+        const { data: profiles } = await supabase
+          .from("child_profiles")
+          .select("student_id, full_name, photo_url, avatar_url, photo, gem_league, group_name, its_id");
+        if (active && Array.isArray(profiles) && profiles.length > 0) {
+          const fallbackEntries = profiles
+            .filter((p) => p.gem_league && typeof p.gem_league === "object")
+            .map((p) => ({
+              student_id: String(p.student_id || p.id || "").trim(),
+              student_name: p.full_name || "Student",
+              photo_url: p.photo_url || p.avatar_url || p.photo || null,
+              group_name: p.group_name || "Atfal",
+              its_id: p.its_id || "",
+              months: p.gem_league.months || {},
+              total_yearly_gems: p.gem_league.total_yearly_gems || 0,
+            }));
+          if (fallbackEntries.length > 0) {
+            setLeagueEntries(fallbackEntries);
+            return;
           }
-        })
-        .catch(() => {});
+        }
+      } catch (_) {}
     };
+
     loadLeague();
-    const unsub = onDataChange("atfal_gem_league", loadLeague);
+
+    // Real-time listener via Firestore onSnapshot for instant live synchronization
+    let unsubSnapshot = () => {};
+    try {
+      const fDb = getFirestore(firebaseApp);
+      const colRef = collection(fDb, "atfal_gem_league");
+      unsubSnapshot = onSnapshot(
+        colRef,
+        (snap) => {
+          if (!active || !snap || snap.empty) return;
+          const list = [];
+          snap.forEach((d) => {
+            const data = d.data();
+            list.push({
+              ...data,
+              student_id: String(data.student_id || d.id || "").trim(),
+              student_name: data.student_name || "Student",
+              photo_url: data.photo_url || data.photoUrl || data.avatar_url || null,
+              months: data.months || {},
+              total_yearly_gems: data.total_yearly_gems || 0,
+            });
+          });
+          if (list.length > 0) {
+            setLeagueEntries(list);
+          }
+        },
+        () => {}
+      );
+    } catch (_) {}
+
+    // Auth state changed listener: re-run once Firebase auth initializes
+    let unsubAuth = () => {};
+    try {
+      unsubAuth = onAuthStateChanged(auth, () => {
+        if (active) loadLeague();
+      });
+    } catch (_) {}
+
+    // Adaptive retry timers in case auth / network took a few hundred ms
+    const retry1 = setTimeout(() => { if (active) loadLeague(); }, 1200);
+    const retry2 = setTimeout(() => { if (active) loadLeague(); }, 3000);
+
+    const unsubWindow = onDataChange("atfal_gem_league", loadLeague);
+
     return () => {
       active = false;
-      unsub();
+      unsubSnapshot();
+      unsubAuth();
+      unsubWindow();
+      clearTimeout(retry1);
+      clearTimeout(retry2);
     };
   }, []);
 
@@ -163,7 +255,7 @@ export default function AtfalLeagueTop3Card({
                 if (name) map[name] = photo;
               }
             });
-            setStudentPhotosMap(map);
+            setStudentPhotosMap((prev) => ({ ...prev, ...map }));
           }
         })
         .catch(() => {});

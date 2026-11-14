@@ -24508,7 +24508,7 @@ function AdminPortal({
                     portalAccessList={portalAccessList}
                     teacherAttendance={teacherAttendance}
                   />
-                  <AtfalLeagueTop3Card isAdmin={true} showDownload={true} />
+                  <AtfalLeagueTop3Card isAdmin={true} showDownload={true} students={students} />
                   <AtfalLeagueAdminInfographic
                     students={students}
                     teacherProfiles={teacherProfiles}
@@ -24528,7 +24528,7 @@ function AdminPortal({
               className="overview-container fade-in"
               style={{ marginTop: 0 }}
             >
-              <AtfalLeagueTop3Card isAdmin={true} showDownload={true} />
+              <AtfalLeagueTop3Card isAdmin={true} showDownload={true} students={students} />
               <AtfalLeagueAdminInfographic
                 students={students}
                 teacherProfiles={teacherProfiles}
@@ -39670,7 +39670,7 @@ function TeacherPortal({
                 />
               )}
 
-              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} />}
+              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} students={students} />}
 
               {/* Teacher Attendance Weekly History Card (Grid UI matching Asbaaq Attendance History Card) */}
               <TeacherAttendanceHistoryCard
