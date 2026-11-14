@@ -121,39 +121,45 @@ export default function Login({ onLoginSuccess }) {
     return saved !== "false";
   });
 
-  // Animated leaf wind particle burst when toggling/hiding password
-  const [leafParticles, setLeafParticles] = useState([]);
+  // Animated small stars sparkle over password digits when toggling/hiding password
+  const [starParticles, setStarParticles] = useState([]);
   const [isEyeAnimating, setIsEyeAnimating] = useState(false);
 
-  const triggerLeafBurst = () => {
+  const triggerPasswordStarSparkle = () => {
     setIsEyeAnimating(true);
-    setTimeout(() => setIsEyeAnimating(false), 550);
+    setTimeout(() => setIsEyeAnimating(false), 500);
 
-    const leafColors = [
+    // Sparkling star colors: vibrant gold, sunlit amber, starlight white, soft warm gold
+    const starColors = [
+      "#fde047",
+      "#facc15",
+      "#fbbf24",
+      "#ffffff",
       "#d4af37",
-      "#b8860b",
       "#f59e0b",
-      "#10b981",
-      "#84cc16",
-      "#eab308",
-      "#059669",
-      "#d97706"
+      "#fef08a",
     ];
 
-    const count = 14;
-    const newParticles = Array.from({ length: count }).map((_, i) => {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
-      const dist = 32 + Math.random() * 52;
-      const dx = Math.cos(angle) * dist + (Math.random() * 22 + 10);
-      const dy = Math.sin(angle) * dist - (Math.random() * 32 + 16);
-      const rot = Math.floor(Math.random() * 720) - 360;
-      const scale = 0.55 + Math.random() * 0.55;
-      const dur = 750 + Math.floor(Math.random() * 350);
-      const delay = Math.floor(Math.random() * 70);
-      const color = leafColors[i % leafColors.length];
+    const passLen = Math.max(3, Math.min((password || "").length, 24));
+    const maxSpan = Math.min(82, 14 + passLen * 3.8);
+
+    const count = 16;
+    const newStars = Array.from({ length: count }).map((_, i) => {
+      const left = 4 + Math.random() * maxSpan;
+      const top = 30 + Math.random() * 40;
+      const dx = (Math.random() - 0.5) * 16;
+      const dy = -(12 + Math.random() * 24);
+      const rot = Math.floor(Math.random() * 360);
+      const scale = 0.65 + Math.random() * 0.6;
+      const dur = 600 + Math.floor(Math.random() * 280);
+      const delay = Math.floor(Math.random() * 110);
+      const color = starColors[i % starColors.length];
+      const type = i % 2 === 0 ? "diamond" : "star";
 
       return {
         id: `${Date.now()}-${i}-${Math.random()}`,
+        left,
+        top,
         dx,
         dy,
         rot,
@@ -161,18 +167,19 @@ export default function Login({ onLoginSuccess }) {
         dur,
         delay,
         color,
+        type,
       };
     });
 
-    setLeafParticles(newParticles);
+    setStarParticles(newStars);
     setTimeout(() => {
-      setLeafParticles([]);
-    }, 1200);
+      setStarParticles([]);
+    }, 1050);
   };
 
   const handleTogglePassword = () => {
     setShowPassword((prev) => !prev);
-    triggerLeafBurst();
+    triggerPasswordStarSparkle();
   };
 
   useEffect(() => {
@@ -478,7 +485,7 @@ export default function Login({ onLoginSuccess }) {
 
             <div className="input-group">
               <label htmlFor="password">Password</label>
-              <div className="input-with-icon">
+              <div className="input-with-icon password-input-wrapper">
                 <Lock size={18} />
                 <input
                   id="password"
@@ -489,6 +496,38 @@ export default function Login({ onLoginSuccess }) {
                   required
                   autoComplete="current-password"
                 />
+
+                {/* Sparkling Stars over the password digits when showing/hiding */}
+                <div className="password-stars-overlay" aria-hidden="true">
+                  {starParticles.map((star) => (
+                    <span
+                      key={star.id}
+                      className="password-digit-star"
+                      style={{
+                        left: `${star.left}%`,
+                        top: `${star.top}%`,
+                        "--dx": `${star.dx}px`,
+                        "--dy": `${star.dy}px`,
+                        "--rot": `${star.rot}deg`,
+                        "--scale": star.scale,
+                        "--dur": `${star.dur}ms`,
+                        "--delay": `${star.delay}ms`,
+                        color: star.color,
+                      }}
+                    >
+                      {star.type === "diamond" ? (
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+                          <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor">
+                          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                      )}
+                    </span>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   className={`password-toggle-btn premium-eye ${isEyeAnimating ? "eye-pop-active" : ""}`}
@@ -499,27 +538,6 @@ export default function Login({ onLoginSuccess }) {
                   <span className={`eye-icon-inner ${isEyeAnimating ? "eye-spin-bounce" : ""}`}>
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </span>
-
-                  {/* Smashed leaves wind burst effect */}
-                  {leafParticles.map((p) => (
-                    <span
-                      key={p.id}
-                      className="smashed-leaf-particle"
-                      style={{
-                        "--dx": `${p.dx}px`,
-                        "--dy": `${p.dy}px`,
-                        "--rot": `${p.rot}deg`,
-                        "--scale": p.scale,
-                        "--dur": `${p.dur}ms`,
-                        "--delay": `${p.delay}ms`,
-                        color: p.color,
-                      }}
-                    >
-                      <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
-                        <path d="M1.5 14.5c.2-2.3 1.4-5.4 3.7-7.7C7.6 4.4 11.2 3.1 14.5 1.5c-1.6 3.3-2.9 6.9-5.3 9.3-2.3 2.3-5.4 3.5-7.7 3.7zM6.5 9.5l3-3"/>
-                      </svg>
-                    </span>
-                  ))}
                 </button>
               </div>
             </div>

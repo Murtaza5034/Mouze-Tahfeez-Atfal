@@ -366,7 +366,7 @@
 
 .input-with-icon input {
   width: 100%;
-  padding: 14px 50px 14px 48px;
+  padding: 14px 48px 14px 46px;
   border: 1.5px solid var(--glass-border);
   border-radius: 14px;
   font-size: 15px;
@@ -424,57 +424,58 @@
   color: var(--dark-gold);
 }
 
-/* Premium gold eye toggle for the login and forgot-password fields */
+/* Premium sleek eye toggle for the login and forgot-password fields */
 .password-toggle-btn.premium-eye {
-  right: 8px;
+  position: absolute;
+  right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.14), rgba(184, 134, 11, 0.10));
-  border: 1px solid rgba(212, 175, 55, 0.32);
-  color: var(--dark-gold);
-  box-shadow: 0 2px 8px rgba(24, 18, 4, 0.06);
-  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: var(--primary-gold, #c59b27);
+  box-shadow: none;
+  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  overflow: visible;
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  z-index: 3;
 }
 
 .password-toggle-btn.premium-eye svg {
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.25s ease;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.2s ease;
   pointer-events: none;
 }
 
 .password-toggle-btn.premium-eye:hover {
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.28), rgba(184, 134, 11, 0.24));
-  color: #7d5705;
-  border-color: rgba(212, 175, 55, 0.65);
-  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.18), 0 4px 14px rgba(184, 134, 11, 0.25);
+  background: rgba(212, 175, 55, 0.12);
+  color: #8f6505;
   transform: translateY(-50%) scale(1.08);
 }
 
 .password-toggle-btn.premium-eye:hover svg {
-  transform: scale(1.15);
+  transform: scale(1.12);
 }
 
 .password-toggle-btn.premium-eye:active {
+  background: rgba(212, 175, 55, 0.22);
   transform: translateY(-50%) scale(0.92);
 }
 
 /* Eye pop and morph bounce animation */
 .password-toggle-btn.premium-eye.eye-pop-active {
-  animation: eyeButtonPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: eyeButtonPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes eyeButtonPop {
   0% { transform: translateY(-50%) scale(1); }
-  40% { transform: translateY(-50%) scale(0.88); }
-  70% { transform: translateY(-50%) scale(1.14); }
+  35% { transform: translateY(-50%) scale(0.88); }
+  65% { transform: translateY(-50%) scale(1.12); }
   100% { transform: translateY(-50%) scale(1); }
 }
 
@@ -482,59 +483,64 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .eye-spin-bounce {
-  animation: eyeSpinMorph 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: eyeSpinMorph 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes eyeSpinMorph {
-  0% { transform: scale(0.7) rotate(-25deg); opacity: 0.5; }
-  60% { transform: scale(1.22) rotate(12deg); opacity: 1; }
+  0% { transform: scale(0.7) rotate(-20deg); opacity: 0.6; }
+  60% { transform: scale(1.18) rotate(10deg); opacity: 1; }
   100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
-/* Smashed leaf particles flying with the breeze/air */
-.smashed-leaf-particle {
+/* Password text stars overlay: sparkles over the digits when show/hide is toggled */
+.password-stars-overlay {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 14px;
+  top: 0;
+  left: 46px; /* starts right after the lock icon */
+  right: 48px; /* ends before the eye button so text never collides */
+  bottom: 0;
   pointer-events: none;
-  z-index: 12;
-  transform: translate(-50%, -50%) scale(0);
-  animation: smashedLeafFly var(--dur, 900ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  animation-delay: var(--delay, 0ms);
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+  overflow: visible;
+  z-index: 2;
 }
 
-.smashed-leaf-particle svg {
+.password-digit-star {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+  animation: passwordStarSparkle var(--dur, 700ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--delay, 0ms);
+  filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.85));
+}
+
+.password-digit-star svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-@keyframes smashedLeafFly {
+@keyframes passwordStarSparkle {
   0% {
-    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    transform: translate(-50%, -50%) scale(0) rotate(0deg);
     opacity: 0;
   }
-  15% {
-    transform: translate(calc(-50% + var(--dx) * 0.22), calc(-50% + var(--dy) * 0.28)) scale(var(--scale, 1)) rotate(calc(var(--rot) * 0.25));
+  20% {
+    transform: translate(calc(-50% + var(--dx) * 0.3), calc(-50% + var(--dy) * 0.3)) scale(var(--scale, 1)) rotate(calc(var(--rot) * 0.3));
     opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95));
   }
-  50% {
-    transform: translate(calc(-50% + var(--dx) * 0.65), calc(-50% + var(--dy) * 0.7 - 8px)) scale(calc(var(--scale, 1) * 0.85)) rotate(calc(var(--rot) * 0.7));
-    opacity: 0.85;
-  }
-  80% {
-    transform: translate(calc(-50% + var(--dx) * 0.9), calc(-50% + var(--dy) * 0.95 + 4px)) scale(calc(var(--scale, 1) * 0.55)) rotate(calc(var(--rot) * 0.9));
-    opacity: 0.45;
+  60% {
+    transform: translate(calc(-50% + var(--dx) * 0.75), calc(-50% + var(--dy) * 0.75)) scale(calc(var(--scale, 1) * 0.85)) rotate(calc(var(--rot) * 0.7));
+    opacity: 0.9;
   }
   100% {
-    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 12px)) scale(0.2) rotate(var(--rot));
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.1) rotate(var(--rot));
     opacity: 0;
   }
 }
@@ -546,8 +552,6 @@
 
 .input-with-icon:focus-within .password-toggle-btn.premium-eye {
   color: #8a6515;
-  border-color: rgba(212, 175, 55, 0.6);
-  animation: premiumEyeGlow 2.2s ease-in-out infinite;
 }
 
 @keyframes premiumEyeGlow {
