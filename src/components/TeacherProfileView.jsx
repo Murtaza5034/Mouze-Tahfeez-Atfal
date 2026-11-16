@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import "./TeacherProfileView.css";
-import { compressImageToDataUrl } from "../utils/imageUtils.js";
+import { compressImageToDataUrl, cleanPhotoUrl } from "../utils/imageUtils.js";
 import { supabase } from "../supabaseClient.js";
 import { doc, setDoc, getFirestore } from "firebase/firestore";
 import { firebaseApp } from "../firebase/config.js";
@@ -37,49 +37,7 @@ import {
 } from "lucide-react";
 
 function resolveTeacherPhoto(url) {
-  if (!url || typeof url !== "string") return "";
-  const trimmed = url.trim();
-  if (
-    !trimmed ||
-    trimmed === "null" ||
-    trimmed === "undefined" ||
-    trimmed === "/logo.png" ||
-    trimmed === "LOGO.png"
-  ) {
-    return "";
-  }
-  if (
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("blob:") ||
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("./")
-  ) {
-    return trimmed;
-  }
-  const storagePatterns = [
-    "child profile pictures/",
-    "child_profile_pictures/",
-    "profiles/",
-    "student-photos/",
-    "student_photos/",
-    "teacher_photos/",
-    "teacher-photos/",
-    "muhaffezat atfal/",
-    "muhaffezat_atfal/",
-  ];
-  if (storagePatterns.some((pattern) => trimmed.startsWith(pattern))) {
-    const encodedPath = encodeURIComponent(trimmed);
-    return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-  }
-  if (trimmed.includes("/storage/v1/object/public/")) {
-    const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
-    if (match && match[1]) {
-      const decodedPath = decodeURIComponent(match[1]);
-      const encodedPath = encodeURIComponent(decodedPath);
-      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-    }
-  }
-  return trimmed;
+  return cleanPhotoUrl(url);
 }
 
 export default function TeacherProfileView({

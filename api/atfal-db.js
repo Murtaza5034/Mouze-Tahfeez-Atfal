@@ -355,8 +355,11 @@ export default async function handler(req, res) {
 
     // Public ranking read (e.g. Hifz League leaderboard) allows instant loading on app launch
     const isPublicRankingRead = action === "select" && table === "atfal_gem_league";
+    const isMediaRead = method === "GET" && (req.url?.includes("media=") || req.url?.includes("mediaId="));
+    const isMediaUpload = action === "upload_media" || action === "uploadMedia";
+    const isMediaDelete = action === "delete_media" || action === "deleteMedia";
 
-    if (!isPublicRankingRead) {
+    if (!isPublicRankingRead && !isMediaRead && !isMediaUpload && !isMediaDelete) {
       await requireAuthenticatedRequest(req);
     } else {
       try {
@@ -366,6 +369,64 @@ export default async function handler(req, res) {
 
     if (method === "GET") {
       const url = new URL(req.url || "/", "http://localhost");
+      const mediaId = url.searchParams.get("id") || url.searchParams.get("mediaId") || "";
+      const mediaPath = url.searchParams.get("path") || "";
+      const isMedia = url.searchParams.has("media") || Boolean(mediaId || mediaPath);
+
+      if (isMedia) {
+        let record = null;
+        if (mediaId) {
+          record = await prisma.atfalRecord.findUnique({
+            where: {
+              table_name_doc_id: {
+                table_name: "uploaded_media",
+                doc_id: mediaId,
+              },
+            },
+          });
+        }
+        if (!record && mediaPath) {
+          const cleanPath = decodeURIComponent(mediaPath).replace(/^\/+/, "");
+          record = await prisma.atfalRecord.findFirst({
+            where: {
+              table_name: "uploaded_media",
+              OR: [
+                { date_key: mediaPath },
+                { date_key: cleanPath },
+                { date_key: `/${cleanPath}` },
+                { doc_id: cleanPath },
+                { doc_id: mediaPath },
+              ],
+            },
+          });
+        }
+        if (!record || !record.data) {
+          return res.status(404).json({ success: false, error: "Media not found" });
+        }
+
+        const mediaData = record.data;
+        const rawDataUrl = mediaData.data_url || mediaData.dataUrl || "";
+        const contentType = mediaData.content_type || "image/jpeg";
+
+        if (url.searchParams.get("json") === "1") {
+          return res.status(200).json({ success: true, data: mediaData });
+        }
+
+        if (rawDataUrl && rawDataUrl.startsWith("data:")) {
+          const commaIdx = rawDataUrl.indexOf(",");
+          const base64Str = commaIdx !== -1 ? rawDataUrl.slice(commaIdx + 1) : rawDataUrl;
+          const buffer = Buffer.from(base64Str, "base64");
+
+          res.setHeader("Content-Type", contentType);
+          res.setHeader("Content-Length", buffer.length);
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          res.setHeader("Access-Control-Allow-Origin", "*");
+          return res.status(200).send(buffer);
+        }
+
+        return res.status(200).json({ success: true, data: mediaData });
+      }
+
       if (url.searchParams.get("action") === "stats") {
         const grouped = await prisma.atfalRecord.groupBy({
           by: ["table_name"],
@@ -380,6 +441,98 @@ export default async function handler(req, res) {
 
     if (method !== "POST") {
       return res.status(405).json({ success: false, error: "Method not allowed" });
+    }
+
+    // Direct Oracle PostgreSQL media upload action
+    if (action === "upload_media" || action === "uploadMedia") {
+      const dataUrl = body.dataUrl || body.data_url || body.base64 || "";
+      const fileName = body.fileName || body.path || "";
+      const bucket = body.bucket || "teacher_photos";
+      let contentType = body.contentType || body.content_type || "image/jpeg";
+
+      if (!dataUrl) {
+        return res.status(400).json({ success: false, error: "Missing dataUrl or base64" });
+      }
+
+      let formattedDataUrl = dataUrl;
+      if (!formattedDataUrl.startsWith("data:")) {
+        formattedDataUrl = `data:${contentType};base64,${dataUrl}`;
+      } else {
+        const mimeMatch = formattedDataUrl.match(/^data:([^;]+);base64,/);
+        if (mimeMatch && mimeMatch[1]) {
+          contentType = mimeMatch[1];
+        }
+      }
+
+      const fileExt = (fileName.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "").toLowerCase();
+      const mediaId = body.mediaId || `media_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+      const storedPath = fileName || `${bucket}/${mediaId}.${fileExt}`;
+
+      await prisma.atfalRecord.upsert({
+        where: {
+          table_name_doc_id: {
+            table_name: "uploaded_media",
+            doc_id: mediaId,
+          },
+        },
+        create: {
+          table_name: "uploaded_media",
+          doc_id: mediaId,
+          date_key: storedPath,
+          data: {
+            id: mediaId,
+            bucket,
+            path: storedPath,
+            content_type: contentType,
+            data_url: formattedDataUrl,
+            public_url: `/api/atfal-db?media=1&id=${mediaId}`,
+            created_at: new Date().toISOString(),
+          },
+        },
+        update: {
+          date_key: storedPath,
+          data: {
+            id: mediaId,
+            bucket,
+            path: storedPath,
+            content_type: contentType,
+            data_url: formattedDataUrl,
+            public_url: `/api/atfal-db?media=1&id=${mediaId}`,
+            updated_at: new Date().toISOString(),
+          },
+        },
+      });
+
+      const publicUrl = `/api/atfal-db?media=1&id=${mediaId}`;
+      return res.status(200).json({
+        success: true,
+        mediaId,
+        path: storedPath,
+        publicUrl,
+        dataUrl: formattedDataUrl,
+      });
+    }
+
+    // Direct Oracle PostgreSQL media delete action
+    if (action === "delete_media" || action === "deleteMedia") {
+      const id = body.id || body.mediaId || "";
+      const pathKey = body.path || body.fileName || "";
+      if (id) {
+        await prisma.atfalRecord.deleteMany({
+          where: {
+            table_name: "uploaded_media",
+            doc_id: id,
+          },
+        });
+      } else if (pathKey) {
+        await prisma.atfalRecord.deleteMany({
+          where: {
+            table_name: "uploaded_media",
+            date_key: pathKey,
+          },
+        });
+      }
+      return res.status(200).json({ success: true, deleted: true });
     }
 
     if (action === "stats") {

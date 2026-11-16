@@ -336,115 +336,139 @@
 }
 
 .input-with-icon {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
 }
 
-/* Hide native browser password reveal / clear buttons to prevent double-eye icons */
-.input-with-icon input::-ms-reveal,
-.input-with-icon input::-ms-clear,
-.input-with-icon input::-webkit-credentials-auto-fill-button {
+/* Hide native browser password reveal / clear buttons across all browsers
+   NOTE: Rules MUST be kept in separate selector blocks so an unsupported selector
+   in one browser engine does not discard the rest of the rules. */
+input::-ms-reveal {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+
+input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+
+input::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+input::-webkit-contacts-auto-fill-button {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.input-with-icon input::-ms-reveal {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.input-with-icon input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.input-with-icon input::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
 .input-with-icon > svg:first-child {
-  position: absolute;
-  left: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--primary-gold);
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease, filter 0.3s ease;
-  z-index: 2;
-  flex-shrink: 0;
-  pointer-events: none;
+  position: absolute !important;
+  left: 16px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  color: var(--primary-gold) !important;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease, filter 0.3s ease !important;
+  z-index: 3 !important;
+  flex-shrink: 0 !important;
+  pointer-events: none !important;
 }
 
 .input-with-icon input {
-  width: 100%;
-  padding: 14px 48px 14px 46px;
-  border: 1.5px solid var(--glass-border);
-  border-radius: 14px;
-  font-size: 15px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  outline: none;
-  background: var(--off-white);
-  color: var(--deep-brown);
-  box-sizing: border-box;
+  width: 100% !important;
+  display: block !important;
+  padding: 14px 48px 14px 46px !important;
+  border: 1.5px solid var(--glass-border) !important;
+  border-radius: 14px !important;
+  font-size: 15px !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  outline: none !important;
+  background: var(--off-white) !important;
+  color: var(--deep-brown) !important;
+  box-sizing: border-box !important;
 }
 
 .input-with-icon input:focus {
-  border-color: var(--primary-gold);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.15), 0 4px 14px rgba(184, 134, 11, 0.08);
+  border-color: var(--primary-gold) !important;
+  background: #fff !important;
+  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.15), 0 4px 14px rgba(184, 134, 11, 0.08) !important;
 }
 
 .input-with-icon:focus-within > svg:first-child {
-  color: var(--dark-gold);
-  transform: translateY(-50%) scale(1.15);
-  filter: drop-shadow(0 0 4px rgba(212, 175, 55, 0.45));
+  color: var(--dark-gold) !important;
+  transform: translateY(-50%) scale(1.15) !important;
+  filter: drop-shadow(0 0 4px rgba(212, 175, 55, 0.45)) !important;
 }
 
-.password-toggle-btn {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--soft-brown);
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  z-index: 3;
-  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.password-toggle-btn:hover {
-  color: var(--primary-gold);
-  background: rgba(212, 175, 55, 0.1);
-  transform: translateY(-50%) scale(1.08);
-}
-
-.password-toggle-btn:active {
-  transform: translateY(-50%) scale(0.94);
-}
-
-.input-with-icon:focus-within .password-toggle-btn {
-  color: var(--dark-gold);
-}
-
-/* Premium sleek eye toggle for the login and forgot-password fields */
+.password-toggle-btn,
 .password-toggle-btn.premium-eye {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: transparent;
-  border: none;
-  color: var(--primary-gold, #c59b27);
-  box-shadow: none;
-  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-  z-index: 3;
+  position: absolute !important;
+  right: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--primary-gold, #c59b27) !important;
+  outline: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  z-index: 5 !important;
+  line-height: 1 !important;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+.password-toggle-btn::after,
+.password-toggle-btn.premium-eye::after {
+  display: none !important;
+  content: none !important;
 }
 
 .password-toggle-btn.premium-eye svg {
@@ -453,9 +477,10 @@
 }
 
 .password-toggle-btn.premium-eye:hover {
-  background: rgba(212, 175, 55, 0.12);
-  color: #8f6505;
-  transform: translateY(-50%) scale(1.08);
+  background: rgba(212, 175, 55, 0.14) !important;
+  color: #8f6505 !important;
+  transform: translateY(-50%) scale(1.08) !important;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.22) !important;
 }
 
 .password-toggle-btn.premium-eye:hover svg {
@@ -463,8 +488,8 @@
 }
 
 .password-toggle-btn.premium-eye:active {
-  background: rgba(212, 175, 55, 0.22);
-  transform: translateY(-50%) scale(0.92);
+  background: rgba(212, 175, 55, 0.24) !important;
+  transform: translateY(-50%) scale(0.92) !important;
 }
 
 /* Eye pop and morph bounce animation */
@@ -474,7 +499,7 @@
 
 @keyframes eyeButtonPop {
   0% { transform: translateY(-50%) scale(1); }
-  35% { transform: translateY(-50%) scale(0.88); }
+  35% { transform: translateY(-50%) scale(0.86); }
   65% { transform: translateY(-50%) scale(1.12); }
   100% { transform: translateY(-50%) scale(1); }
 }
@@ -504,7 +529,8 @@
   right: 48px; /* ends before the eye button so text never collides */
   bottom: 0;
   pointer-events: none;
-  overflow: visible;
+  overflow: hidden;
+  border-radius: 14px;
   z-index: 2;
 }
 

@@ -108,13 +108,26 @@ export function dataUrlToBlob(dataUrl) {
 const DEAD_PHOTO_HOSTS = [
   "xmlmfijikkptvwbkkoil.supabase.co",
   "medypnbcsjytbxiwenob.supabase.co",
+  "firebasestorage.googleapis.com",
 ];
 
 /**
  * Standardized profile photo URL resolver for Mauze Tahfeez.
- * Automatically resolves relative storage paths, Supabase storage URLs, and local data URLs
- * to working Firebase Storage URLs or valid paths. Discards dead hosts and bare filenames.
+ * Automatically resolves Oracle PostgreSQL media API paths, local data URLs,
+ * and safe asset paths. Maps legacy cloud storage paths to Oracle PostgreSQL media.
  */
+function toAbsoluteMediaUrl(path) {
+  if (!path || !path.startsWith("/")) return path;
+  const isAppOrLocal =
+    typeof window !== "undefined" &&
+    (window.location?.protocol === "capacitor:" ||
+      window.location?.protocol === "file:" ||
+      window.location?.protocol === "ionic:" ||
+      window.location?.hostname === "localhost" ||
+      window.location?.hostname === "127.0.0.1");
+  return isAppOrLocal ? `https://mouze-tahfeez-atfal.vercel.app${path}` : path;
+}
+
 export function cleanPhotoUrl(url) {
   if (!url) return "";
   try {
@@ -129,54 +142,50 @@ export function cleanPhotoUrl(url) {
     ) {
       return "";
     }
+
+    // Direct Base64 Data URL or Blob URL: instant rendering without network requests
     if (trimmed.startsWith("data:") || trimmed.startsWith("blob:")) {
       return trimmed;
     }
 
-    // 1. Supabase storage paths -> map to working Firebase Storage bucket
-    if (trimmed.includes("/storage/v1/object/public/")) {
-      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
-      if (match && match[1]) {
-        try {
-          const decodedPath = decodeURIComponent(match[1]);
-          const encodedPath = encodeURIComponent(decodedPath);
-          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-        } catch (_) {
-          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodeURIComponent(match[1])}?alt=media`;
-        }
+    // Direct Oracle PostgreSQL media endpoint
+    if (
+      trimmed.includes("/api/atfal-db?media") ||
+      trimmed.includes("/api/atfal-media") ||
+      trimmed.includes("/api/image-proxy")
+    ) {
+      let resolved = trimmed;
+      if (resolved.includes("/api/atfal-media")) {
+        resolved = resolved.replace("/api/atfal-media", "/api/atfal-db?media=1");
       }
+      if (!resolved.includes("media=")) {
+        resolved = resolved.replace("/api/atfal-db?", "/api/atfal-db?media=1&");
+      }
+      return toAbsoluteMediaUrl(resolved);
     }
 
-    // 2. Immediately discard any other defunct Supabase hosts (with or without protocol)
+    // Map legacy Firebase / Supabase Storage paths to Oracle PostgreSQL media
     if (
+      trimmed.includes("firebasestorage.googleapis.com") ||
+      trimmed.includes(".firebasestorage.app") ||
       trimmed.includes("medypnbcsjytbxiwenob.supabase.co") ||
       trimmed.includes("xmlmfijikkptvwbkkoil.supabase.co")
     ) {
+      const match =
+        trimmed.match(/\/o\/(.+?)(\?|$)/) ||
+        trimmed.match(/\/storage\/v1\/object\/public\/(.+?)(\?|$)/);
+      if (match && match[1]) {
+        try {
+          const decodedPath = decodeURIComponent(match[1]);
+          return toAbsoluteMediaUrl(
+            `/api/atfal-db?media=1&path=${encodeURIComponent(decodedPath)}`
+          );
+        } catch (_) {}
+      }
       return "";
     }
 
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-      try {
-        const host = new URL(trimmed).hostname;
-        if (DEAD_PHOTO_HOSTS.includes(host)) {
-          return "";
-        }
-      } catch (_) {
-        return "";
-      }
-      return trimmed;
-    }
-
-    // Safe root-relative asset paths
-    if (
-      trimmed.startsWith("/assets/") ||
-      trimmed.startsWith("/images/") ||
-      trimmed.startsWith("/icons/") ||
-      trimmed.startsWith("./assets/")
-    ) {
-      return trimmed;
-    }
-
+    // Standard storage bucket patterns (relative paths)
     const storagePatterns = [
       "child profile pictures/",
       "child_profile_pictures/",
@@ -189,23 +198,47 @@ export function cleanPhotoUrl(url) {
       "muhaffezat_atfal/",
     ];
     if (storagePatterns.some((pattern) => trimmed.startsWith(pattern))) {
-      const encodedPath = encodeURIComponent(trimmed);
-      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
+      return toAbsoluteMediaUrl(
+        `/api/atfal-db?media=1&path=${encodeURIComponent(trimmed)}`
+      );
     }
 
-    // 3. Bare image filenames (e.g. "IMG_8571.png", "ceg2wvyp2l-1785308180093.jpg", "JABIR DAWOODJI.jpg")
-    // Map directly to student-photos in Firebase Storage
-    if (!trimmed.includes("/") && !trimmed.includes("\\") && /\.(jpe?g|png|webp|gif|svg)$/i.test(trimmed)) {
-      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/student-photos%2F${encodeURIComponent(trimmed)}?alt=media`;
+    // Bare image filenames (e.g. "IMG_8571.png", "student.jpg")
+    if (
+      !trimmed.includes("/") &&
+      !trimmed.includes("\\") &&
+      /\.(jpe?g|png|webp|gif|svg)$/i.test(trimmed)
+    ) {
+      return toAbsoluteMediaUrl(
+        `/api/atfal-db?media=1&path=${encodeURIComponent("student-photos/" + trimmed)}`
+      );
     }
 
-    // Bare filenames without slashes that are not images
-    if (!trimmed.includes("/") && !trimmed.includes("\\")) {
-      return "";
+    // Safe root-relative asset paths
+    if (
+      trimmed.startsWith("/assets/") ||
+      trimmed.startsWith("/images/") ||
+      trimmed.startsWith("/icons/") ||
+      trimmed.startsWith("./assets/") ||
+      trimmed.startsWith("/api/")
+    ) {
+      return toAbsoluteMediaUrl(trimmed);
+    }
+
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      try {
+        const host = new URL(trimmed).hostname;
+        if (DEAD_PHOTO_HOSTS.some((dh) => host.includes(dh))) {
+          return "";
+        }
+      } catch (_) {
+        return "";
+      }
+      return trimmed;
     }
 
     if (trimmed.startsWith("/")) {
-      return trimmed;
+      return toAbsoluteMediaUrl(trimmed);
     }
 
     return "";

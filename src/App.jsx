@@ -144,7 +144,7 @@ import AdmissionForm from "./components/admissions/AdmissionForm";
 import AdmissionAdminDashboard from "./components/admissions/AdmissionAdminDashboard";
 import PremiumTodaySchedule from "./PremiumTodaySchedule";
 import AtfalGemLeagueCard from "./components/AtfalGemLeagueCard";
-import { compressImageToDataUrl, dataUrlToBlob } from "./utils/imageUtils";
+import { compressImageToDataUrl, dataUrlToBlob, cleanPhotoUrl } from "./utils/imageUtils";
 import AtfalTeacherLeagueEntry from "./components/AtfalTeacherLeagueEntry";
 import AtfalLeagueTop3Card from "./components/AtfalLeagueTop3Card";
 import AtfalLeagueAdminInfographic from "./components/AtfalLeagueAdminInfographic";
@@ -1567,107 +1567,8 @@ function getFileNameFromUrl(url) {
 // (xmlmfijikkptvwbkkoil.supabase.co) whose host no longer resolves on the
 // internet. Rendering those URLs fires ERR_NAME_NOT_RESOLVED requests. Filter
 // them out so the UI falls back to the default avatar without ever requesting
-// the dead host.
-const DEAD_PHOTO_HOSTS = [
-  "xmlmfijikkptvwbkkoil.supabase.co",
-  "medypnbcsjytbxiwenob.supabase.co",
-];
-function cleanPhotoUrl(url) {
-  if (!url) return "";
-  try {
-    if (typeof url !== "string") return "";
-    const trimmed = url.trim();
-    if (
-      !trimmed ||
-      trimmed === "null" ||
-      trimmed === "undefined" ||
-      trimmed === "/logo.png" ||
-      trimmed === "LOGO.png"
-    ) {
-      return "";
-    }
-    if (trimmed.startsWith("data:") || trimmed.startsWith("blob:")) {
-      return trimmed;
-    }
-
-    // 1. Supabase storage paths -> map to working Firebase Storage bucket
-    if (trimmed.includes("/storage/v1/object/public/")) {
-      const match = trimmed.match(/\/storage\/v1\/object\/public\/(.+)$/);
-      if (match && match[1]) {
-        try {
-          const decodedPath = decodeURIComponent(match[1]);
-          const encodedPath = encodeURIComponent(decodedPath);
-          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-        } catch (_) {
-          return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodeURIComponent(match[1])}?alt=media`;
-        }
-      }
-    }
-
-    // 2. Immediately discard any other defunct Supabase hosts (with or without protocol)
-    if (
-      trimmed.includes("medypnbcsjytbxiwenob.supabase.co") ||
-      trimmed.includes("xmlmfijikkptvwbkkoil.supabase.co")
-    ) {
-      return "";
-    }
-
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-      try {
-        const host = new URL(trimmed).hostname;
-        if (DEAD_PHOTO_HOSTS.includes(host)) {
-          return "";
-        }
-      } catch (_) {
-        return "";
-      }
-      return trimmed;
-    }
-
-    if (
-      trimmed.startsWith("/assets/") ||
-      trimmed.startsWith("/images/") ||
-      trimmed.startsWith("/icons/") ||
-      trimmed.startsWith("./assets/")
-    ) {
-      return trimmed;
-    }
-
-    const storagePatterns = [
-      "child profile pictures/",
-      "child_profile_pictures/",
-      "profiles/",
-      "student-photos/",
-      "student_photos/",
-      "teacher_photos/",
-      "teacher-photos/",
-      "muhaffezat atfal/",
-      "muhaffezat_atfal/",
-    ];
-    if (storagePatterns.some((pattern) => trimmed.startsWith(pattern))) {
-      const encodedPath = encodeURIComponent(trimmed);
-      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/${encodedPath}?alt=media`;
-    }
-
-    // 3. Bare image filenames (e.g. "IMG_8571.png", "ceg2wvyp2l-1785308180093.jpg", "JABIR DAWOODJI.jpg")
-    // Map directly to student-photos in Firebase Storage
-    if (!trimmed.includes("/") && !trimmed.includes("\\") && /\.(jpe?g|png|webp|gif|svg)$/i.test(trimmed)) {
-      return `https://firebasestorage.googleapis.com/v0/b/mawaid-b929a.firebasestorage.app/o/student-photos%2F${encodeURIComponent(trimmed)}?alt=media`;
-    }
-
-    if (!trimmed.includes("/") && !trimmed.includes("\\")) {
-      return "";
-    }
-
-    if (trimmed.startsWith("/")) {
-      return trimmed;
-    }
-
-    return "";
-  } catch (_) {
-    return "";
-  }
-}
+// Photo URL resolution is imported from ./utils/imageUtils (cleanPhotoUrl)
+// which handles Oracle PostgreSQL media endpoints, base64 data URLs, and legacy fallbacks.
 
 async function downloadFile(...args) {
   const { downloadFile: df } = await import("./downloadUtils");
@@ -20845,13 +20746,7 @@ function AdminPortal({
           .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
 
         if (!error && uploadData) {
-          let resolved = uploadData?.publicUrl || uploadData?.path || "";
-          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
-            const { data: publicUrlData } = await supabase.storage
-              .from("teacher_photos")
-              .getPublicUrl(resolved || fileName);
-            resolved = publicUrlData?.publicUrl || resolved;
-          }
+          let resolved = uploadData?.publicUrl || uploadData?.dataUrl || uploadData?.path || "";
           if (resolved) uploadedUrl = resolved;
         }
       } catch (stErr) {
@@ -21425,13 +21320,7 @@ function AdminPortal({
           .from("teacher_photos")
           .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
         if (!error && uploadData) {
-          let resolved = uploadData?.publicUrl || uploadData?.path || "";
-          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
-            const { data: publicUrlData } = await supabase.storage
-              .from("teacher_photos")
-              .getPublicUrl(resolved || fileName);
-            resolved = publicUrlData?.publicUrl || resolved;
-          }
+          let resolved = uploadData?.publicUrl || uploadData?.dataUrl || uploadData?.path || "";
           if (resolved) uploadedUrl = resolved;
         }
       } catch (stErr) {
@@ -21474,13 +21363,7 @@ function AdminPortal({
           .from("teacher_photos")
           .upload(fileName, uploadPayload, { contentType: uploadPayload.type || "image/jpeg", upsert: true });
         if (!error && uploadData) {
-          let resolved = uploadData?.publicUrl || uploadData?.path || "";
-          if (!resolved || (!String(resolved).startsWith("http") && !String(resolved).startsWith("data:"))) {
-            const { data: publicUrlData } = await supabase.storage
-              .from("teacher_photos")
-              .getPublicUrl(resolved || fileName);
-            resolved = publicUrlData?.publicUrl || resolved;
-          }
+          let resolved = uploadData?.publicUrl || uploadData?.dataUrl || uploadData?.path || "";
           if (resolved) uploadedUrl = resolved;
         }
       } catch (stErr) {
@@ -39670,7 +39553,7 @@ function TeacherPortal({
                 />
               )}
 
-              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} students={filteredStudents || []} />}
+              {!isKibarTeacher && <AtfalLeagueTop3Card isTeacher={true} students={schoolData?.students || filteredStudents || []} />}
 
               {/* Teacher Attendance Weekly History Card (Grid UI matching Asbaaq Attendance History Card) */}
               <TeacherAttendanceHistoryCard
@@ -48287,11 +48170,20 @@ export default function App() {
           const consolidatedTeacherProfiles = Array.from(teacherMap.values());
 
           const attendanceData = attendanceResponse.data || [];
-          const allWeeklyResults = [
+          const seenResultKeys = new Set();
+          const allWeeklyResults = [];
+          [
             ...(directStudentResultsResponse?.data || []),
             ...(resultsResponse?.data || []),
             ...(archiveResultsResponse?.data || []),
-          ];
+          ].forEach((r) => {
+            if (!r) return;
+            const key = String(r.id || `${r.student_id}_${r.week_date}`);
+            if (!seenResultKeys.has(key)) {
+              seenResultKeys.add(key);
+              allWeeklyResults.push(r);
+            }
+          });
           parentFullResultsCache = allWeeklyResults;
 
           const processedStudents = buildStudents(
@@ -48683,6 +48575,20 @@ export default function App() {
             archiveData = archiveResponseData;
         } catch (_e) { }
 
+        const seenResultKeys = new Set();
+        const allWeeklyResults = [];
+        [
+          ...(resultsResponse?.data || []),
+          ...(archiveData || []),
+        ].forEach((r) => {
+          if (!r) return;
+          const key = String(r.id || `${r.student_id}_${r.week_date}`);
+          if (!seenResultKeys.has(key)) {
+            seenResultKeys.add(key);
+            allWeeklyResults.push(r);
+          }
+        });
+
         if (supportTicketsResponse?.data)
           setSupportTickets(supportTicketsResponse.data);
 
@@ -48829,7 +48735,7 @@ export default function App() {
 
         const students = buildStudents(
           rawProfilesList,
-          resultsResponse.data || [],
+          allWeeklyResults,
           enrichedProfiles,
           isKibarAdmin ? "kibar" : "atfal",
         );
@@ -48930,7 +48836,7 @@ export default function App() {
 
         setSchoolData({
           students,
-          weeklyResults: resultsResponse.data || [],
+          weeklyResults: allWeeklyResults,
           announcements: eventsResponse.data || [],
           schedule: scheduleResponse.data || [],
           portalAccessList: resolvedPortalAccess,
@@ -48946,7 +48852,7 @@ export default function App() {
               role,
               schoolData: {
                 students: (students || []).slice(0, 500),
-                weeklyResults: (resultsResponse.data || []).slice(0, 200),
+                weeklyResults: (allWeeklyResults || []).slice(0, 500),
                 announcements: (eventsResponse.data || []).slice(0, 20),
                 schedule: (scheduleResponse.data || []).slice(0, 200),
                 portalAccessList: (resolvedPortalAccess || []).slice(0, 500),
@@ -48985,7 +48891,7 @@ export default function App() {
             }
             const currentSid = students[0]?.student_id;
             if (!currentSid) return current;
-            const freshResults = resultsResponse.data || [];
+            const freshResults = allWeeklyResults;
             const matchingResults = freshResults
               .filter((r) => String(r.student_id) === String(currentSid))
               .sort(
@@ -50804,10 +50710,14 @@ export default function App() {
 
       if (error) throw error;
 
-      const { data: publicUrlData } = await supabase.storage
-        .from("teacher_photos")
-        .getPublicUrl(fileName);
-      const photoUrl = (publicUrlData && publicUrlData.publicUrl) || "";
+      let photoUrl = data?.publicUrl || data?.dataUrl || "";
+      if (!photoUrl) {
+        const { data: publicUrlData } = await supabase.storage
+          .from("teacher_photos")
+          .getPublicUrl(fileName);
+        photoUrl = (publicUrlData && publicUrlData.publicUrl) || "";
+      }
+      photoUrl = cleanPhotoUrl(photoUrl) || photoUrl;
       if (!photoUrl)
         throw new Error(
           "Could not generate a public URL for the uploaded photo.",

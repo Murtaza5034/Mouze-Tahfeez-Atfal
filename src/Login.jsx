@@ -485,7 +485,7 @@ export default function Login({ onLoginSuccess }) {
 
             <div className="input-group">
               <label htmlFor="password">Password</label>
-              <div className="input-with-icon password-input-wrapper">
+              <div className="input-with-icon">
                 <Lock size={18} />
                 <input
                   id="password"

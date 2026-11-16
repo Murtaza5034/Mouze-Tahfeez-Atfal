@@ -6,7 +6,7 @@
     "teacherEmail": "husain.kheroda@mahadalzahra.com",
     "role": "muhaffiz",
     "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191856
+    "verifiedAt": 1794689250136
   },
   "917851914045": {
     "phone": "917851914045",
@@ -15,70 +15,7 @@
     "teacherEmail": "mustafamanpur1@gmail.com",
     "role": "muhaffiz",
     "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191871
-  },
-  "919610031332": {
-    "phone": "919610031332",
-    "teacherId": "8ba80c96-ac60-43a9-8f71-016075789a1d",
-    "teacherName": "Batul Ben Gheewala",
-    "teacherEmail": "batool5152@yahoo.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191873
-  },
-  "919510366009": {
-    "phone": "919510366009",
-    "teacherId": "927792f0-d57d-4062-a2cc-0cd421c17d7e",
-    "teacherName": "Janab Mulla Moiz bhai Nihal",
-    "teacherEmail": "moiz.nihal@mahadalzahra.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191874
-  },
-  "918233980052": {
-    "phone": "918233980052",
-    "teacherId": "beaf8929-3bdb-4b05-890d-a329dd54adda",
-    "teacherName": "Zahabiyah M.Moiz bhai Rampurawala",
-    "teacherEmail": "zahabiyarampura6@gmail.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191874
-  },
-  "918141745352": {
-    "phone": "918141745352",
-    "teacherId": "d08cf3fb-a217-4388-bf5d-4aa33e74a85d",
-    "teacherName": "Janab Mansoor bhai Taskeen",
-    "teacherEmail": "mansoor.taskeen@mahadalzahra.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191875
-  },
-  "916375250267": {
-    "phone": "916375250267",
-    "teacherId": "d3dc442f-ffe5-41a5-b4ee-4cda4212f2f4",
-    "teacherName": "Janab Mulla Murtaza bhai Hamid",
-    "teacherEmail": "murtaza.mohammed.hamid@mahadalzahra.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191877
-  },
-  "916367584948": {
-    "phone": "916367584948",
-    "teacherId": "d75139d2-adf6-475d-86f6-7b27ce8e4779",
-    "teacherName": "Janab Mulla Yusuf bhai Chikli",
-    "teacherEmail": "ychikhly156@gmail.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191878
-  },
-  "919166621673": {
-    "phone": "919166621673",
-    "teacherId": "e26fbf21-4f5a-4e9c-bad8-17d8d692aa25",
-    "teacherName": "Fatema bai Husain bhai Patan",
-    "teacherEmail": "saifuddin5287@gmail.com",
-    "role": "muhaffiz",
-    "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191879
+    "verifiedAt": 1794689250137
   },
   "917021559548": {
     "phone": "917021559548",
@@ -87,7 +24,43 @@
     "teacherEmail": "taherrawat786@gmail.com",
     "role": "masool",
     "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191872
+    "verifiedAt": 1794689250138
+  },
+  "919610031332": {
+    "phone": "919610031332",
+    "teacherId": "8ba80c96-ac60-43a9-8f71-016075789a1d",
+    "teacherName": "Batul Ben Gheewala",
+    "teacherEmail": "batool5152@yahoo.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250139
+  },
+  "919510366009": {
+    "phone": "919510366009",
+    "teacherId": "927792f0-d57d-4062-a2cc-0cd421c17d7e",
+    "teacherName": "Janab Mulla Moiz bhai Nihal",
+    "teacherEmail": "moiz.nihal@mahadalzahra.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250140
+  },
+  "918233980052": {
+    "phone": "918233980052",
+    "teacherId": "beaf8929-3bdb-4b05-890d-a329dd54adda",
+    "teacherName": "Zahabiyah M.Moiz bhai Rampurawala",
+    "teacherEmail": "zahabiyarampura6@gmail.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250141
+  },
+  "918141745352": {
+    "phone": "918141745352",
+    "teacherId": "d08cf3fb-a217-4388-bf5d-4aa33e74a85d",
+    "teacherName": "Janab Mansoor bhai Taskeen",
+    "teacherEmail": "mansoor.taskeen@mahadalzahra.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250142
   },
   "919116555327": {
     "phone": "919116555327",
@@ -96,6 +69,33 @@
     "teacherEmail": "ruqaiyahbadnagar553@gmail.com",
     "role": "muhaffiz",
     "verificationType": "auto_profile_phone",
-    "verifiedAt": 1794564191876
+    "verifiedAt": 1794689250143
+  },
+  "916375250267": {
+    "phone": "916375250267",
+    "teacherId": "d3dc442f-ffe5-41a5-b4ee-4cda4212f2f4",
+    "teacherName": "Janab Mulla Murtaza bhai Hamid",
+    "teacherEmail": "murtaza.mohammed.hamid@mahadalzahra.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250143
+  },
+  "916367584948": {
+    "phone": "916367584948",
+    "teacherId": "d75139d2-adf6-475d-86f6-7b27ce8e4779",
+    "teacherName": "Janab Mulla Yusuf bhai Chikli",
+    "teacherEmail": "ychikhly156@gmail.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250144
+  },
+  "919166621673": {
+    "phone": "919166621673",
+    "teacherId": "e26fbf21-4f5a-4e9c-bad8-17d8d692aa25",
+    "teacherName": "Fatema bai Husain bhai Patan",
+    "teacherEmail": "saifuddin5287@gmail.com",
+    "role": "muhaffiz",
+    "verificationType": "auto_profile_phone",
+    "verifiedAt": 1794689250146
   }
 }

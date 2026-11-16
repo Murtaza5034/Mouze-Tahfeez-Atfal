@@ -99,10 +99,19 @@
     "its_number": "50432737",
     "last_achieved_sanad": "Marhala Salesa (Juz 26 to 30 Sanad)",
     "full_name": "Murtaza hamid",
-    "updated_at": "2026-11-03T06:34:35.702Z",
+    "updated_at": "2026-11-14T07:04:14.185Z",
     "jamaat": "Taherabad",
     "dob": null,
     "timeline_audit_log": [
+      {
+        "id": "log_1794639854185",
+        "action": "update_status",
+        "from_status": "rejected",
+        "to_status": "waiting",
+        "timestamp": "2026-11-14T07:04:14.185Z",
+        "actor": "murtaza.mohammed.hamid@mahadalzahra.com",
+        "note": "Status updated from rejected to waiting"
+      },
       {
         "id": "log_1793687675704",
         "action": "update_status",
@@ -126,11 +135,11 @@
     "age": 28,
     "email": "mh.developer53@gmail.com",
     "venue_and_time": "Burhani Masjid, Pakhti Mubarak, Afternoon 4:30pm to 5:30pm",
-    "status": "rejected",
+    "status": "waiting",
     "whatsapp_number": "+919930852533",
     "applicationId": "MT-1447-51889336",
     "action": "update_status",
-    "newStatus": "rejected",
+    "newStatus": "waiting",
     "adminUser": "murtaza.mohammed.hamid@mahadalzahra.com",
     "adminNote": "",
     "is_trash": false,
@@ -189,66 +198,5 @@
     "last_action_by": "murtaza.mohammed.hamid@mahadalzahra.com",
     "enrollment_confirmed": true,
     "confirmed_at": "2026-10-10T12:30:06.275Z"
-  },
-  {
-    "id": "MT-1447-68247751",
-    "enrolled_count": 0,
-    "gender": "male",
-    "submitted_at": "2026-10-21T06:48:10.797Z",
-    "created_at": "2026-10-21T06:48:10.797Z",
-    "program": "Al-Kibar (Adults)",
-    "application_id": "MT-1447-68247751",
-    "resume_count": 0,
-    "exit_count": 0,
-    "its_number": "12345678",
-    "last_achieved_sanad": "Inshiqaq Sanad",
-    "full_name": "Demo",
-    "updated_at": "2026-11-03T06:43:38.432Z",
-    "jamaat": "Taherabad",
-    "dob": null,
-    "timeline_audit_log": [
-      {
-        "id": "log_1793688218432",
-        "action": "move_to_trash",
-        "from_status": "waiting",
-        "to_status": "trash",
-        "timestamp": "2026-11-03T06:43:38.432Z",
-        "actor": "murtaza.mohammed.hamid@mahadalzahra.com",
-        "note": "Status updated from waiting to trash"
-      },
-      {
-        "id": "log_1792565402825",
-        "action": "update_status",
-        "from_status": "pending",
-        "to_status": "waiting",
-        "timestamp": "2026-10-21T06:50:02.824Z",
-        "actor": "taher.rawat@mahadalzahra.com",
-        "note": "Status updated from pending to waiting"
-      },
-      {
-        "id": "log_1792565290799",
-        "action": "submitted",
-        "from_status": "none",
-        "to_status": "pending",
-        "timestamp": "2026-10-21T06:48:10.797Z",
-        "actor": "Applicant (Online Form)",
-        "note": "Admission form successfully submitted online."
-      }
-    ],
-    "hifz_till": null,
-    "age": 27,
-    "email": "mh.developer53@gmail.com",
-    "venue_and_time": "Burhani Masjid, Pakhti Mubarak, Afternoon 4:30pm to 5:30pm",
-    "status": "trash",
-    "whatsapp_number": "+916375250267",
-    "applicationId": "MT-1447-68247751",
-    "action": "move_to_trash",
-    "newStatus": "waiting",
-    "adminUser": "murtaza.mohammed.hamid@mahadalzahra.com",
-    "adminNote": "",
-    "is_trash": true,
-    "trashed_at": "2026-11-03T06:43:38.432Z",
-    "last_action_by": "murtaza.mohammed.hamid@mahadalzahra.com",
-    "trashed_from_status": "waiting"
   }
 ]

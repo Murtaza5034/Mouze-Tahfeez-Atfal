@@ -2100,18 +2100,65 @@ p:not([class*="card"]):not([class*="record"]):not([class*="table"]):not([class*=
   width: 100%;
 }
 
-/* Suppress browser native password reveal / clear buttons to prevent double-eye overlays */
-input[type="password"]::-ms-reveal,
-input[type="password"]::-ms-clear,
-input[type="password"]::-webkit-credentials-auto-fill-button,
-.password-input-wrapper input::-ms-reveal,
-.password-input-wrapper input::-ms-clear,
-.password-input-wrapper input::-webkit-credentials-auto-fill-button,
-.app-lock-pin-input::-ms-reveal,
+/* Suppress browser native password reveal / clear buttons across all browsers
+   NOTE: Keep rules separate so an unsupported selector in one engine does not discard others. */
+input[type="password"]::-ms-reveal {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+input[type="password"]::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+input[type="password"]::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.password-input-wrapper input::-ms-reveal {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.password-input-wrapper input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.password-input-wrapper input::-webkit-credentials-auto-fill-button {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.app-lock-pin-input::-ms-reveal {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .app-lock-pin-input::-ms-clear {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
@@ -11714,7 +11761,7 @@ h4.attendance-rating-text,
     font-size: 15px;
   }
 
-  button,
+  button:not(.password-toggle-btn):not(.portal-password-toggle-btn):not(.premium-eye),
   .btn,
   [role="button"],
   .nav-link,
@@ -15399,7 +15446,7 @@ h4.attendance-rating-text,
    dropdown triggers (.searchable-select-trigger) keep their
    original look.
    ============================================================ */
-button:not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn) {
+button:not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):not(.password-toggle-btn):not(.portal-password-toggle-btn):not(.premium-eye) {
   position: relative;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -15408,7 +15455,7 @@ button:not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(
 }
 
 /* Twinkling light sweep — a moving streak of light across the button */
-button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn)::after {
+button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):not(.password-toggle-btn):not(.portal-password-toggle-btn):not(.premium-eye)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -15426,8 +15473,8 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
   transition: opacity 0.25s ease;
 }
 
-button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):hover::after,
-button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):focus-visible::after {
+button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):not(.password-toggle-btn):not(.portal-password-toggle-btn):not(.premium-eye):hover::after,
+button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.sidebar-link):not(.drawer-link):not(.searchable-select-trigger):not(.drawer-close):not(.sidebar-close-btn):not(.password-toggle-btn):not(.portal-password-toggle-btn):not(.premium-eye):focus-visible::after {
   opacity: 1;
   animation: globalBtnTwinkle 1.5s ease-in-out infinite;
 }
@@ -18459,4 +18506,4 @@ button[class*="submit"] span,
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
   box-shadow: 0 18px 45px -10px rgba(0, 0, 0, 0.5),
               inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.2) !important;
-}
+}

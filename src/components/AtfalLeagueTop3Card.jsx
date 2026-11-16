@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import "./AtfalLeagueTop3Card.css";
 import { supabase } from "../supabaseClient";
+import { callAtfalDb } from "../services/atfalDbApi";
 import { onDataChange } from "../firebase/db";
 import { collection, onSnapshot, getFirestore } from "firebase/firestore";
 import { firebaseApp } from "../firebase/config";
@@ -156,6 +157,26 @@ export default function AtfalLeagueTop3Card({
         console.warn("[Top3Card] Postgres league fetch note:", err);
       }
 
+      // 1b. Direct callAtfalDb fallback
+      try {
+        const res = await callAtfalDb({ action: "select", table: "atfal_gem_league" });
+        if (active && res && Array.isArray(res.data) && res.data.length > 0) {
+          setLeagueEntries(
+            res.data.map((d) => ({
+              ...d,
+              student_id: String(d.student_id || d.id || "").trim(),
+              student_name: d.student_name || d.name || "Student",
+              photo_url: d.photo_url || d.photoUrl || d.avatar_url || d.photo || null,
+              months: d.months || {},
+              total_yearly_gems: d.total_yearly_gems || 0,
+            }))
+          );
+          return;
+        }
+      } catch (err) {
+        console.warn("[Top3Card] Direct atfal-db fallback note:", err);
+      }
+
       // 2. Secondary fallback: child_profiles
       try {
         const { data: profiles } = await supabase
@@ -205,7 +226,12 @@ export default function AtfalLeagueTop3Card({
             });
           });
           if (list.length > 0) {
-            setLeagueEntries(list);
+            setLeagueEntries((prev) => {
+              const prevScored = prev.filter(p => Object.values(p.months || {}).some(m => (m?.monthly_total || 0) > 0 || (m?.weeks && Object.values(m.weeks).some(w => (w?.total || 0) > 0))));
+              const nextScored = list.filter(p => Object.values(p.months || {}).some(m => (m?.monthly_total || 0) > 0 || (m?.weeks && Object.values(m.weeks).some(w => (w?.total || 0) > 0))));
+              if (prevScored.length >= nextScored.length && prevScored.length > 0) return prev;
+              return list;
+            });
           }
         },
         () => {}
