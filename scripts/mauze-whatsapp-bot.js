@@ -928,21 +928,35 @@ export function normalizeChatCommand(text) {
 }
 
 export const START_CHAT_COMMANDS = [
-  'start chat', 'startchat', 'start the chat', 'chat start', 'start bot', 'bot start'
+  'start chat', 'startchat', 'start the chat', 'chat start', 'start bot', 'bot start', 'start', 'menu', 'main menu'
 ];
 
 export const CLOSE_CHAT_COMMANDS = [
-  'close chat', 'closechat', 'close the chat', 'chat close', 'end chat', 'stop chat', 'stop bot', 'bot stop', 'close bot'
+  'close chat', 'closechat', 'close the chat', 'chat close',
+  'end chat', 'endchat', 'end the chat', 'chat end',
+  'stop chat', 'stop bot', 'bot stop', 'close bot',
+  'close', 'end', 'stop', 'exit'
 ];
 
-/** True only for the explicit "Start chat" trigger (never for a bare 'start'). */
+/** True only for explicit start triggers ("startchat", "start chat", etc.). Never triggers on casual greetings. */
 export function isStartChatCommand(text) {
-  return START_CHAT_COMMANDS.includes(normalizeChatCommand(text));
+  if (!text) return false;
+  const norm = normalizeChatCommand(text);
+  const clean = String(text).toLowerCase().trim();
+  return START_CHAT_COMMANDS.includes(norm) ||
+    clean === 'startchat' || clean === 'start chat' || clean === '/startchat' || clean === '/start chat' ||
+    clean === '/start' || clean === 'start' || clean === '/menu' || clean === 'menu';
 }
 
-/** True only for the explicit "Close chat" trigger. */
+/** True for close/end chat triggers ("close chat", "end chat", etc.). */
 export function isCloseChatCommand(text) {
-  return CLOSE_CHAT_COMMANDS.includes(normalizeChatCommand(text));
+  if (!text) return false;
+  const norm = normalizeChatCommand(text);
+  const clean = String(text).toLowerCase().trim();
+  return CLOSE_CHAT_COMMANDS.includes(norm) ||
+    clean === 'close chat' || clean === 'closechat' || clean === 'end chat' || clean === 'endchat' ||
+    clean === 'close' || clean === 'end' || clean === '/close' || clean === '/end' || clean === '/stop' ||
+    clean === 'stop' || clean === 'exit' || clean === '/exit';
 }
 
 /** True for common greetings or direct start/menu requests. */
@@ -4505,8 +4519,9 @@ export function formatGuidedChatWelcome(identity = {}) {
       `3️⃣ *3* — Leave Application & Status 📝\n` +
       `4️⃣ *4* — Atfal Gem League Points 💎\n` +
       `5️⃣ *5* — Helpline 📞\n\n` +
+      `_Type *end chat* or *close chat* anytime to chat with the admin directly._\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Type 1 (Result Card) • 2 (Hazri) • 3 (Leave Status) • 4 (League Points)*`;
+      `💬 *Reply with a number (1 - 5) or type end chat*`;
   }
 
   // C. Brand-new / Unregistered Number
@@ -4518,17 +4533,19 @@ export function formatGuidedChatWelcome(identity = {}) {
     `👉 https://mouze-tahfeez-atfal.vercel.app/admission\n\n` +
     `🌐 *Portal:* https://mouze-tahfeez-atfal.vercel.app/\n` +
     `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n\n` +
+    `_Type *end chat* or *close chat* anytime to chat with the admin directly._\n\n` +
     `Regards,\n*Mauze Tahfeez - Galiakot*`;
 }
 
 /**
  * Builds the "Close chat" confirmation. The bot remains completely silent
- * in normal chat until the user explicitly types "Start chat" again.
+ * in normal chat until the user explicitly types "startchat" again.
  */
 export function formatGuidedChatClosed(wasOpen = true) {
   return `🌹 *Afzalus Salaam*\n\n` +
-    `Assistant is paused for manual conversation.\n` +
-    `Type *menu* or *start chat* anytime to see options again.\n\n` +
+    `Assistant chat session is closed.\n` +
+    `You can now chat normally with the admin.\n` +
+    `Type *startchat* anytime to open the automated bot menu again.\n\n` +
     `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
     `*Mauze Tahfeez - Galiakot*`;
 }
@@ -4610,9 +4627,9 @@ export async function handleIncomingWhatsAppMessage(msg) {
   const cleanCmd = rawText.toLowerCase().trim();
 
   // =========================================================================
-  // GUIDED CHAT SESSION GATE — "Start chat" / "Close chat" / Smart Trigger
+  // GUIDED CHAT SESSION GATE — "startchat" / "close chat" / "end chat"
   // =========================================================================
-  const isStartCmd = isStartChatCommand(rawText) || isGreetingOrStartOnly(rawText);
+  const isStartCmd = isStartChatCommand(rawText);
   if (isStartCmd) {
     const startSafety = checkSafetyLimit(senderPhone);
     if (!startSafety.allowed) {
@@ -4629,7 +4646,7 @@ export async function handleIncomingWhatsAppMessage(msg) {
   }
 
   if (isCloseChatCommand(rawText)) {
-    // Closing is the safe action, so it is ALWAYS honoured - never throttled.
+    // Closing/ending is the safe action, so it is ALWAYS honoured - never throttled.
     let wasOpen = closeChatSession(senderPhone);
     if (rawJidId && rawJidId !== senderPhone) {
       wasOpen = closeChatSession(rawJidId) || wasOpen;
@@ -4640,20 +4657,15 @@ export async function handleIncomingWhatsAppMessage(msg) {
     return;
   }
 
-  // Active or Smart Trigger check: if session is not already open, auto-open it
-  // whenever user sends an actionable keyword, 8-digit ITS number, or menu option
+  // Active Session Gate:
+  // The bot MUST NOT auto-respond to "hii", "salam", or regular messages.
+  // ONLY if the session is currently active (user previously typed "startchat"),
+  // the bot continues to reply on menu numbers and options until the user types "end chat" or "close chat".
+  // Otherwise, silent pass-through allows normal manual conversation with the admin.
   let hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
   if (!hasOpenSession) {
-    if (isBotInteractionTrigger(rawText) || /^\d{5,10}$/.test(cleanCmd) || cleanCmd.startsWith('/') || cleanCmd.startsWith('mt-')) {
-      const identity = resolveGuidedChatIdentity(senderPhone, rawJidId);
-      openChatSession(senderPhone, identity.role);
-      if (rawJidId && rawJidId !== senderPhone) openChatSession(rawJidId, identity.role);
-      hasOpenSession = true;
-      console.log(`[CHAT-GATE] ⚡ Auto-opened guided chat for +${senderPhone} on active trigger: "${rawText}"`);
-    } else {
-      console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while the bot is OFF. Normal chat mode (silent pass-through).`);
-      return;
-    }
+    console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while bot is closed. Normal admin chat mode (silent pass-through).`);
+    return;
   }
 
   // Rate Limiting & Anti-Spam Check - only ever applies INSIDE an open guided
@@ -4970,11 +4982,10 @@ export async function handleIncomingWhatsAppMessage(msg) {
       return;
     }
 
-    // If teacher typed a greeting or explicit menu keyword
+    // If teacher typed an explicit start or menu keyword
     const isTeacherMenuKeyword = [
-      'menu', '/menu', 'hi', 'hii', 'hiii', 'hello', 'hey',
-      'salam', 'salaam', 'salam jameel', 'help', '/help',
-      'start', '/start', 'start chat', 'dashboard', 'main menu'
+      'startchat', 'start chat', '/startchat', 'start', '/start',
+      'menu', '/menu', 'dashboard', 'main menu', 'help', '/help'
     ].includes(cleanCmd);
 
     if (isTeacherMenuKeyword) {
@@ -5444,21 +5455,18 @@ export async function handleIncomingWhatsAppMessage(msg) {
     return;
   }
 
-  // ── GREETINGS & MENU TRIGGER HANDLER ──
-  const isGreetingCmd = [
-    'hi', 'hii', 'hiii', 'hello', 'hey', 'salam', 'salaam', 'salam jameel', 'start', '/start', 'start chat'
-  ].includes(cleanCmd);
-
-  const isMenuExplicit = [
-    'menu', '/menu', 'options', '/options', 'help menu', 'main menu', 'help', '/help'
+  // ── MENU TRIGGER HANDLER ──
+  const isMenuTrigger = [
+    'startchat', 'start chat', '/startchat', 'start', '/start',
+    'menu', '/menu', 'options', '/options', 'main menu', 'help', '/help'
   ].includes(cleanCmd);
 
   const admOptionText = admRecord
     ? `6️⃣ *6* — Admission Status (\`${admRecord.application_id}\`) 📋\n`
     : '';
 
-  // 1. Explicit Menu Request OR Greeting (hi, salam, start chat): Send Welcome / Menu Template
-  if (isMenuExplicit || isGreetingCmd) {
+  // Explicit Menu Request: Send Welcome / Menu Template
+  if (isMenuTrigger) {
     await sendWhatsAppMessage(remoteJid, {
       text: `Salam Jameel,\nRespected Parent,\n\n` +
         `Welcome to *Mauze Tahfeez Galiakot*.\n\n` +
