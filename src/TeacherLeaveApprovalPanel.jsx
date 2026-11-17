@@ -353,11 +353,11 @@ export default function TeacherLeaveApprovalPanel({
         });
       }
 
-      // 2. Broadcast in-app & FCM notification
+      // 2. Broadcast in-app & FCM notification (role-targeted to teacher)
       broadcastNotification(
         "Leave Approved",
         `Your leave application (${lv.from_date} → ${lv.to_date}) has been approved. Admin remark: ${comment}`,
-        "user",
+        getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
         String(lv.teacher_id),
         "Apply Leave"
       );
@@ -514,11 +514,11 @@ export default function TeacherLeaveApprovalPanel({
         });
       }
 
-      // 4. In-app & FCM notification
+      // 4. In-app & FCM notification (role-targeted to teacher)
       broadcastNotification(
         "Leave Approved",
         `Your leave application (${lv.from_date} → ${lv.to_date}) has been approved with ${assigned.length} substitute assignment(s).`,
-        "user",
+        getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
         String(lv.teacher_id),
         "Apply Leave"
       );
@@ -594,11 +594,11 @@ export default function TeacherLeaveApprovalPanel({
         });
       }
 
-      // Multichannel in-app & FCM notification
+      // Multichannel in-app & FCM notification (role-targeted to teacher)
       broadcastNotification(
         "Leave Application Update",
         `Your leave application (${lv.from_date} → ${lv.to_date}) has been rejected. Remark: ${comment}`,
-        "user",
+        getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
         String(lv.teacher_id),
         "Apply Leave"
       );
@@ -672,11 +672,11 @@ export default function TeacherLeaveApprovalPanel({
         });
       }
 
-      // Multichannel in-app & FCM notification
+      // Multichannel in-app & FCM notification (role-targeted to teacher)
       broadcastNotification(
         "Leave Subject To Approve",
         `Your leave application (${lv.from_date} → ${lv.to_date}) has been marked subject to approval. Remark: ${comment}`,
-        "user",
+        getSectionScope() === "kibar" ? "kibar-teacher" : "teacher",
         String(lv.teacher_id),
         "Apply Leave"
       );

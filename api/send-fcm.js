@@ -98,12 +98,42 @@ function notificationUrl(data) {
   return params.length ? '/?' + params.join('&') : (data?.url || '/');
 }
 
-async function tokensForUser(userId, section = 'atfal') {
+function roleMatches(tokenRole, targetRole) {
+  if (!targetRole || targetRole === 'all' || targetRole === 'user') return true;
+  const target = String(targetRole).toLowerCase().trim();
+  const r = String(tokenRole || '').toLowerCase().trim();
+  if (r === target) return true;
+
+  const isTargetParents = target === 'parents' || target === 'parent' || target === 'students' || target === 'student';
+  if (isTargetParents && (r === 'parents' || r === 'parent' || r === 'student' || r === 'students')) return true;
+
+  const isTargetTeacher = target === 'teacher' || target === 'teachers';
+  if (isTargetTeacher && (r === 'teacher' || r === 'teachers')) return true;
+
+  const isTargetAdmin = target === 'admin' || target === 'admins' || target === 'superadmin';
+  if (isTargetAdmin && (r === 'admin' || r === 'admins' || r === 'superadmin')) return true;
+
+  const isTargetKibarStudent = target === 'kibar-student' || target === 'kibar-students' || target === 'kibar-parent' || target === 'kibar-parents';
+  if (isTargetKibarStudent && (r === 'kibar-student' || r === 'kibar-students' || r === 'kibar-parent' || r === 'kibar-parents')) return true;
+
+  const isTargetKibarTeacher = target === 'kibar-teacher' || target === 'kibar-teachers';
+  if (isTargetKibarTeacher && (r === 'kibar-teacher' || r === 'kibar-teachers')) return true;
+
+  const isTargetKibarAdmin = target === 'kibar-admin' || target === 'kibar-admins';
+  if (isTargetKibarAdmin && (r === 'kibar-admin' || r === 'kibar-admins' || r === 'admin')) return true;
+
+  return false;
+}
+
+async function tokensForUser(userId, section = 'atfal', targetRole = null) {
   if (!userId) return [];
   const out = [];
   const col = 'user_fcm_tokens';
   const rawId = String(userId).trim();
   const rawIdLower = rawId.toLowerCase();
+
+  const isTargetParents = targetRole && roleMatches('parents', targetRole);
+  const isTargetTeacher = targetRole && roleMatches('teacher', targetRole);
 
   // 0. Check in-memory token cache
   for (const [tkn, doc] of _tokenCache.entries()) {
@@ -111,7 +141,9 @@ async function tokensForUser(userId, section = 'atfal') {
       String(doc.user_id || '').toLowerCase() === rawIdLower ||
       String(doc.email || '').toLowerCase() === rawIdLower
     ) {
-      out.push(tkn);
+      if (roleMatches(doc.user_role, targetRole)) {
+        out.push(tkn);
+      }
     }
   }
 
@@ -119,10 +151,13 @@ async function tokensForUser(userId, section = 'atfal') {
   try {
     const snap = await db.collection(col).where('user_id', '==', rawId).limit(200).get();
     snap.docs.forEach((d) => {
-      const t = d.data().fcm_token || d.id;
+      const data = d.data();
+      const t = data.fcm_token || d.id;
       if (t) {
-        out.push(String(t));
-        _tokenCache.set(String(t), { ...d.data(), fcm_token: String(t) });
+        _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+        if (roleMatches(data.user_role, targetRole)) {
+          out.push(String(t));
+        }
       }
     });
   } catch (_) {}
@@ -133,8 +168,14 @@ async function tokensForUser(userId, section = 'atfal') {
     try {
       const snapEmail = await db.collection(col).where('email', '==', emNorm).limit(200).get();
       snapEmail.docs.forEach((d) => {
-        const t = d.data().fcm_token || d.id;
-        if (t) out.push(String(t));
+        const data = d.data();
+        const t = data.fcm_token || d.id;
+        if (t) {
+          _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+          if (roleMatches(data.user_role, targetRole)) {
+            out.push(String(t));
+          }
+        }
       });
     } catch (_) {}
 
@@ -146,8 +187,14 @@ async function tokensForUser(userId, section = 'atfal') {
           if (resolvedUid && resolvedUid !== rawId) {
             const snapUid = await db.collection(col).where('user_id', '==', resolvedUid).limit(200).get();
             snapUid.docs.forEach((d) => {
-              const t = d.data().fcm_token || d.id;
-              if (t) out.push(String(t));
+              const data = d.data();
+              const t = data.fcm_token || d.id;
+              if (t) {
+                _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+                if (roleMatches(data.user_role, targetRole)) {
+                  out.push(String(t));
+                }
+              }
             });
           }
         }
@@ -165,130 +212,170 @@ async function tokensForUser(userId, section = 'atfal') {
         if (uid) {
           const su = await db.collection(col).where('user_id', '==', uid).limit(200).get();
           su.docs.forEach((d) => {
-            const t = d.data().fcm_token || d.id;
-            if (t) out.push(String(t));
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
           });
         }
         if (em) {
           const se = await db.collection(col).where('email', '==', em).limit(200).get();
           se.docs.forEach((d) => {
-            const t = d.data().fcm_token || d.id;
-            if (t) out.push(String(t));
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
           });
         }
       }
     } catch (_) {}
   }
 
-  // 4. Student lookup in child_profiles & kibar_child_profiles (by doc id, student_id, its, id)
-  for (const childCol of ['child_profiles', 'kibar_child_profiles']) {
-    try {
-      const pids = [];
-      const pemails = [];
+  // 4. Student lookup in child_profiles & kibar_child_profiles (only if not strictly a teacher target)
+  if (!isTargetTeacher) {
+    for (const childCol of ['child_profiles', 'kibar_child_profiles']) {
+      try {
+        const pids = [];
+        const pemails = [];
 
-      const d1 = await db.collection(childCol).doc(rawId).get();
-      if (d1.exists) {
-        if (d1.data()?.parent_user_id) pids.push(String(d1.data().parent_user_id));
-        if (d1.data()?.parent_id) pids.push(String(d1.data().parent_id));
-        if (d1.data()?.parent_email) pemails.push(String(d1.data().parent_email));
-      }
-      if (rawIdLower !== rawId) {
-        const d2 = await db.collection(childCol).doc(rawIdLower).get();
-        if (d2.exists) {
-          if (d2.data()?.parent_user_id) pids.push(String(d2.data().parent_user_id));
-          if (d2.data()?.parent_id) pids.push(String(d2.data().parent_id));
-          if (d2.data()?.parent_email) pemails.push(String(d2.data().parent_email));
+        const d1 = await db.collection(childCol).doc(rawId).get();
+        if (d1.exists) {
+          if (d1.data()?.parent_user_id) pids.push(String(d1.data().parent_user_id));
+          if (d1.data()?.parent_id) pids.push(String(d1.data().parent_id));
+          if (d1.data()?.parent_email) pemails.push(String(d1.data().parent_email));
         }
-      }
+        if (rawIdLower !== rawId) {
+          const d2 = await db.collection(childCol).doc(rawIdLower).get();
+          if (d2.exists) {
+            if (d2.data()?.parent_user_id) pids.push(String(d2.data().parent_user_id));
+            if (d2.data()?.parent_id) pids.push(String(d2.data().parent_id));
+            if (d2.data()?.parent_email) pemails.push(String(d2.data().parent_email));
+          }
+        }
 
-      const rawNum = Number(rawId);
-      const isNum = !isNaN(rawNum);
+        const rawNum = Number(rawId);
+        const isNum = !isNaN(rawNum);
 
-      const queries = [
-        db.collection(childCol).where('student_id', '==', rawId).limit(5).get(),
-        db.collection(childCol).where('its', '==', rawId).limit(5).get(),
-        db.collection(childCol).where('id', '==', rawId).limit(5).get()
-      ];
-      if (isNum) {
-        queries.push(db.collection(childCol).where('student_id', '==', rawNum).limit(5).get());
-        queries.push(db.collection(childCol).where('its', '==', rawNum).limit(5).get());
-        queries.push(db.collection(childCol).where('id', '==', rawNum).limit(5).get());
-      }
-      const childResults = await Promise.all(queries);
-      for (const q of childResults) {
-        q.docs.forEach((d) => {
-          if (d.data()?.parent_user_id) pids.push(String(d.data().parent_user_id));
-          if (d.data()?.parent_id) pids.push(String(d.data().parent_id));
-          if (d.data()?.parent_email) pemails.push(String(d.data().parent_email));
-          if (d.data()?.user_id) pids.push(String(d.data().user_id));
-        });
-      }
+        const queries = [
+          db.collection(childCol).where('student_id', '==', rawId).limit(5).get(),
+          db.collection(childCol).where('its', '==', rawId).limit(5).get(),
+          db.collection(childCol).where('id', '==', rawId).limit(5).get()
+        ];
+        if (isNum) {
+          queries.push(db.collection(childCol).where('student_id', '==', rawNum).limit(5).get());
+          queries.push(db.collection(childCol).where('its', '==', rawNum).limit(5).get());
+          queries.push(db.collection(childCol).where('id', '==', rawNum).limit(5).get());
+        }
+        const childResults = await Promise.all(queries);
+        for (const q of childResults) {
+          q.docs.forEach((d) => {
+            if (d.data()?.parent_user_id) pids.push(String(d.data().parent_user_id));
+            if (d.data()?.parent_id) pids.push(String(d.data().parent_id));
+            if (d.data()?.parent_email) pemails.push(String(d.data().parent_email));
+            if (d.data()?.user_id) pids.push(String(d.data().user_id));
+          });
+        }
 
-      for (const pid of [...new Set(pids)]) {
-        const snapPid = await db.collection(col).where('user_id', '==', pid).limit(200).get();
-        snapPid.docs.forEach((d) => {
-          const t = d.data().fcm_token || d.id;
-          if (t) out.push(String(t));
-        });
-      }
+        for (const pid of [...new Set(pids)]) {
+          const snapPid = await db.collection(col).where('user_id', '==', pid).limit(200).get();
+          snapPid.docs.forEach((d) => {
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
+          });
+        }
 
-      for (const pem of [...new Set(pemails)]) {
-        const pemNorm = normalizeEmail(pem);
-        const snapPem = await db.collection(col).where('email', '==', pemNorm).limit(200).get();
-        snapPem.docs.forEach((d) => {
-          const t = d.data().fcm_token || d.id;
-          if (t) out.push(String(t));
-        });
-      }
-    } catch (_) {}
+        for (const pem of [...new Set(pemails)]) {
+          const pemNorm = normalizeEmail(pem);
+          const snapPem = await db.collection(col).where('email', '==', pemNorm).limit(200).get();
+          snapPem.docs.forEach((d) => {
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
+          });
+        }
+      } catch (_) {}
+    }
   }
 
-  // 5. Teacher lookup in teacher_profiles & kibar_teacher_profiles
-  for (const teacherCol of ['teacher_profiles', 'kibar_teacher_profiles']) {
-    try {
-      const teacherUids = [];
-      const teacherEmails = [];
+  // 5. Teacher lookup in teacher_profiles & kibar_teacher_profiles (only if not strictly a parent target)
+  if (!isTargetParents) {
+    for (const teacherCol of ['teacher_profiles', 'kibar_teacher_profiles']) {
+      try {
+        const teacherUids = [];
+        const teacherEmails = [];
 
-      const td = await db.collection(teacherCol).doc(rawId).get();
-      if (td.exists) {
-        if (td.data()?.user_id) teacherUids.push(String(td.data().user_id));
-        if (td.data()?.email) teacherEmails.push(String(td.data().email));
-      }
+        const td = await db.collection(teacherCol).doc(rawId).get();
+        if (td.exists) {
+          if (td.data()?.user_id) teacherUids.push(String(td.data().user_id));
+          if (td.data()?.email) teacherEmails.push(String(td.data().email));
+        }
 
-      const rawNum = Number(rawId);
-      const isNum = !isNaN(rawNum);
-      const tQueries = [
-        db.collection(teacherCol).where('teacher_id', '==', rawId).limit(5).get(),
-        db.collection(teacherCol).where('id', '==', rawId).limit(5).get()
-      ];
-      if (isNum) {
-        tQueries.push(db.collection(teacherCol).where('teacher_id', '==', rawNum).limit(5).get());
-      }
-      const tResults = await Promise.all(tQueries);
-      for (const qTeacher of tResults) {
-        qTeacher.docs.forEach((d) => {
-          if (d.data()?.user_id) teacherUids.push(String(d.data().user_id));
-          if (d.data()?.email) teacherEmails.push(String(d.data().email));
-        });
-      }
+        const rawNum = Number(rawId);
+        const isNum = !isNaN(rawNum);
+        const tQueries = [
+          db.collection(teacherCol).where('teacher_id', '==', rawId).limit(5).get(),
+          db.collection(teacherCol).where('id', '==', rawId).limit(5).get()
+        ];
+        if (isNum) {
+          tQueries.push(db.collection(teacherCol).where('teacher_id', '==', rawNum).limit(5).get());
+        }
+        const tResults = await Promise.all(tQueries);
+        for (const qTeacher of tResults) {
+          qTeacher.docs.forEach((d) => {
+            if (d.data()?.user_id) teacherUids.push(String(d.data().user_id));
+            if (d.data()?.email) teacherEmails.push(String(d.data().email));
+          });
+        }
 
-      for (const tuid of [...new Set(teacherUids)]) {
-        const st = await db.collection(col).where('user_id', '==', tuid).limit(200).get();
-        st.docs.forEach((d) => {
-          const t = d.data().fcm_token || d.id;
-          if (t) out.push(String(t));
-        });
-      }
+        for (const tuid of [...new Set(teacherUids)]) {
+          const st = await db.collection(col).where('user_id', '==', tuid).limit(200).get();
+          st.docs.forEach((d) => {
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
+          });
+        }
 
-      for (const tem of [...new Set(teacherEmails)]) {
-        const temNorm = normalizeEmail(tem);
-        const ste = await db.collection(col).where('email', '==', temNorm).limit(200).get();
-        ste.docs.forEach((d) => {
-          const t = d.data().fcm_token || d.id;
-          if (t) out.push(String(t));
-        });
-      }
-    } catch (_) {}
+        for (const tem of [...new Set(teacherEmails)]) {
+          const temNorm = normalizeEmail(tem);
+          const ste = await db.collection(col).where('email', '==', temNorm).limit(200).get();
+          ste.docs.forEach((d) => {
+            const data = d.data();
+            const t = data.fcm_token || d.id;
+            if (t) {
+              _tokenCache.set(String(t), { ...data, fcm_token: String(t) });
+              if (roleMatches(data.user_role, targetRole)) {
+                out.push(String(t));
+              }
+            }
+          });
+        }
+      } catch (_) {}
+    }
   }
 
   return [...new Set(out)];
@@ -312,13 +399,6 @@ async function tokensForRole(role, section = 'atfal') {
     console.warn('[send-fcm] Firestore tokens read note (using cache fallback if available):', snapErr?.message);
   }
 
-  const isTargetParents = target === 'parents' || target === 'parent' || target === 'students' || target === 'student';
-  const isTargetTeacher = target === 'teacher' || target === 'teachers';
-  const isTargetAdmin = target === 'admin' || target === 'admins' || target === 'superadmin';
-  const isTargetKibarStudent = target === 'kibar-student' || target === 'kibar-students';
-  const isTargetKibarTeacher = target === 'kibar-teacher' || target === 'kibar-teachers';
-  const isTargetKibarAdmin = target === 'kibar-admin' || target === 'kibar-admins';
-
   for (const data of _tokenCache.values()) {
     const r = String(data.user_role || '').toLowerCase().trim();
     const t = data.fcm_token || data.token;
@@ -332,15 +412,7 @@ async function tokensForRole(role, section = 'atfal') {
       continue;
     }
 
-    if (
-      r === target ||
-      (isTargetParents && (r === 'parents' || r === 'parent' || r === 'student' || r === 'students')) ||
-      (isTargetTeacher && (r === 'teacher' || r === 'teachers')) ||
-      (isTargetAdmin && (r === 'admin' || r === 'admins' || r === 'superadmin')) ||
-      (isTargetKibarStudent && (r === 'kibar-student' || r === 'kibar-students')) ||
-      (isTargetKibarTeacher && (r === 'kibar-teacher' || r === 'kibar-teachers')) ||
-      (isTargetKibarAdmin && (r === 'kibar-admin' || r === 'admin'))
-    ) {
+    if (roleMatches(r, target)) {
       out.push(String(t));
     }
   }
@@ -897,7 +969,7 @@ export default async function handler(req, res) {
 
     try {
       if (targetUser && targetUser !== 'all') {
-        const uTokens = await tokensForUser(targetUser, section);
+        const uTokens = await tokensForUser(targetUser, section, targetRole);
         tokens.push(...uTokens);
       } else if (targetRole) {
         const rTokens = await tokensForRole(targetRole, section);
@@ -907,7 +979,44 @@ export default async function handler(req, res) {
       console.warn('Token lookup warning:', lookupErr.message);
     }
 
+    if (targetRole && targetRole !== 'all' && targetRole !== 'user') {
+      tokens = tokens.filter((t) => {
+        const cached = _tokenCache.get(String(t));
+        if (cached && cached.user_role) {
+          return roleMatches(cached.user_role, targetRole);
+        }
+        return true;
+      });
+    }
+
     tokens = [...new Set(tokens.filter(Boolean))];
+
+    // Realtime sync leave records to Firestore student_leaves so WhatsApp bot listener triggers instantly
+    if (dataMap.type === 'leave_applied' || dataMap.type === 'leave' || dataMap.type === 'leave_action') {
+      try {
+        const lvDocId = String(dataMap.leaveId || dataMap.id || '');
+        const lvData = {
+          student_id: String(dataMap.studentId || ''),
+          student_name: String(dataMap.student_name || dataMap.childName || ''),
+          from_date: String(dataMap.from_date || dataMap.fromDate || ''),
+          to_date: String(dataMap.to_date || dataMap.toDate || ''),
+          reason: String(dataMap.reason || ''),
+          status: String(dataMap.status || 'Pending'),
+          admin_comment: String(dataMap.admin_comment || dataMap.comment || ''),
+          phone: String(dataMap.phone || ''),
+          its: String(dataMap.its || ''),
+          section: section,
+          updated_at: new Date().toISOString()
+        };
+        if (lvDocId) {
+          await db.collection('student_leaves').doc(lvDocId).set(lvData, { merge: true });
+        } else {
+          await db.collection('student_leaves').add(lvData);
+        }
+      } catch (lvErr) {
+        console.warn('[send-fcm] student_leaves sync note:', lvErr?.message);
+      }
+    }
 
     // 2. Write to Inbox if requested
     let createdInboxId = String(dataMap.inbox_item_id || dataMap.id || dataMap.notification_id || '');

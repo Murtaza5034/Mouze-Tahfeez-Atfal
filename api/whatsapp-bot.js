@@ -18,11 +18,20 @@ export default async function handler(req, res) {
   const { action } = req.query || {};
   const pathname = req.url ? new URL(req.url, "http://localhost").pathname : "";
 
-  // 1. Check upstream local bot if running on port 2785, 8080, or 3000
-  const candidatePorts = [2785, 8080, 3000];
-  let upstreamResponse = null;
+  // 1. Check upstream bot: public bot URL if configured, or local ports (2785, 8080, 3000)
+  const botBase = String(
+    process.env.WHATSAPP_BOT_URL || process.env.WHATSAPP_BOT_PUBLIC_URL || ""
+  ).replace(/\/+$/, "");
 
-  for (const port of candidatePorts) {
+  const candidateBases = [
+    ...(botBase ? [botBase] : []),
+    "http://127.0.0.1:2785",
+    "http://localhost:2785",
+    "http://127.0.0.1:8080",
+    "http://127.0.0.1:3000"
+  ];
+
+  for (const base of candidateBases) {
     try {
       let targetPath = "/api/status";
       if (action === "start" || pathname.endsWith("/start")) targetPath = "/api/start";
@@ -32,8 +41,9 @@ export default async function handler(req, res) {
       else if (action === "dispatches" || pathname.endsWith("/dispatches")) targetPath = "/api/dispatches";
       else if (action === "qr" || pathname.endsWith("/qr")) targetPath = "/qr";
       else if (action === "send-message" || pathname.endsWith("/send-message") || action === "send-text" || pathname.endsWith("/send-text")) targetPath = "/api/send-message";
+      else if (action === "notify-student-update" || pathname.endsWith("/notify-student-update")) targetPath = "/api/notify-student-update";
 
-      const upstream = await fetch(`http://127.0.0.1:${port}${targetPath}`, {
+      const upstream = await fetch(`${base}${targetPath}`, {
         method: req.method,
         headers: {
           "Content-Type": req.headers["content-type"] || "application/json",

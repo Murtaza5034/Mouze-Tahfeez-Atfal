@@ -5580,7 +5580,12 @@ export function findStudentInRosterById(studentId, nameHint) {
   const name = String(nameHint || '').trim().toLowerCase();
 
   if (sid) {
-    const byId = embeddedRoster.find(s => s.student_id === sid || s.id === sid);
+    const byId = embeddedRoster.find(s =>
+      String(s.student_id || '') === sid ||
+      String(s.id || '') === sid ||
+      (s.its && String(s.its) === sid) ||
+      (s.its_number && String(s.its_number) === sid)
+    );
     if (byId) return byId;
   }
   if (name) {
@@ -5613,10 +5618,25 @@ export async function dispatchStudentNotification(payload) {
 
   const isEventBroadcast = type === 'event_leave' && !targetPhone && !targetIts && !targetStudentId;
 
-  // If a specific student was targeted but is NOT active in the Firestore roster (removed or unlinked), skip!
-  if (targetStudentId && !rosterMatch && !isEventBroadcast) {
-    console.log(`[DISPATCH-SKIPPED] 🛡️ Student ${targetStudentId} (${targetName || 'N/A'}) is unlinked or removed from portal, ignoring WhatsApp notification.`);
+  // If a specific student was targeted and neither roster matched nor a direct phone number was provided, skip!
+  if (targetStudentId && !rosterMatch && !isEventBroadcast && !targetPhone) {
+    console.log(`[DISPATCH-SKIPPED] 🛡️ Student ${targetStudentId} (${targetName || 'N/A'}) not in roster and no phone provided, ignoring WhatsApp notification.`);
     return;
+  }
+
+  // Deduplication for leave notifications (prevent duplicate shoots from concurrent triggers)
+  if (type === 'leave_applied' || type === 'leave' || type === 'leave_action') {
+    const cleanId = String(targetStudentId || targetIts || targetName || targetPhone).trim().toLowerCase();
+    const lvStatus = details?.status || 'Pending';
+    const lvPeriod = details?.fromDate || details?.from_date || '';
+    const dedupeKey = `leave:${cleanId}:${type}:${lvStatus}:${lvPeriod}`;
+    const now = Date.now();
+    const lastTime = sentAttendanceNotificationKeys.get(dedupeKey) || 0;
+    if (now - lastTime < 2 * 60 * 1000) {
+      console.log(`[LEAVE-DEDUP] 🛡️ Suppressed duplicate leave notification for ${targetName || targetStudentId} (${lvStatus}). Already dispatched.`);
+      return { success: true, delivered: 0, suppressed: true, deduplicated: true };
+    }
+    sentAttendanceNotificationKeys.set(dedupeKey, now);
   }
 
   // Collect all recipient WhatsApp numbers strictly for this child
@@ -6077,12 +6097,17 @@ export function initFirestoreRealtimeListeners() {
           if (processedFirestoreEvents.has(eventKey)) return;
           processedFirestoreEvents.add(eventKey);
 
+          const targetLeavePhone = data.phone || data.mobile || data.parent_phone || data.whatsapp_number || '';
+          const targetLeaveIts = data.its || data.its_id || '';
+
           if (change.type === 'added') {
             const isAction = /approved|rejected/i.test(data.status);
             dispatchStudentNotification({
               type: isAction ? 'leave_action' : 'leave_applied',
               studentId: data.student_id,
               name: data.student_name,
+              phone: targetLeavePhone,
+              its: targetLeaveIts,
               details: {
                 status: data.status,
                 fromDate: data.from_date || data.leave_date,
@@ -6099,6 +6124,8 @@ export function initFirestoreRealtimeListeners() {
                 type: 'leave_chat_message',
                 studentId: data.student_id,
                 name: data.student_name,
+                phone: targetLeavePhone,
+                its: targetLeaveIts,
                 details: {
                   comment: lastMsg.text
                 }
@@ -6108,6 +6135,8 @@ export function initFirestoreRealtimeListeners() {
                 type: 'leave_action',
                 studentId: data.student_id,
                 name: data.student_name,
+                phone: targetLeavePhone,
+                its: targetLeaveIts,
                 details: {
                   status: data.status,
                   fromDate: data.from_date || data.leave_date,

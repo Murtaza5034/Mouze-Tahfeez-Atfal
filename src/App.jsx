@@ -1895,7 +1895,7 @@ const broadcastNotification = async (
     const notifPayload = {
       action: 'notify_student_update',
       type: updateType,
-      studentId: targetUser || extraData?.student_id || extraData?.studentId || null,
+      studentId: extraData?.studentId || extraData?.student_id || (targetUser && !String(targetUser).includes("-") ? targetUser : null),
       phone: extraData?.phone || extraData?.whatsapp_number || extraData?.mobile || extraData?.parent_phone || null,
       its: extraData?.its || extraData?.student_id || null,
       name: extraData?.childName || extraData?.student_name || extraData?.name || null,
@@ -1913,12 +1913,27 @@ const broadcastNotification = async (
       }
     };
 
-    // Direct instant shoot to WhatsApp Bot
-    fetch('http://localhost:2785/api/notify-student-update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(notifPayload)
-    }).catch((waErr) => console.warn('[WhatsApp Dispatch Notice]:', waErr.message));
+    // Direct instant shoot to WhatsApp Bot with multiple fallbacks
+    const waEndpoints = [
+      "http://localhost:2785/api/notify-student-update",
+      "http://127.0.0.1:2785/api/notify-student-update",
+      "/api/whatsapp-bot?action=notify-student-update",
+      "https://mouze-tahfeez-atfal.vercel.app/api/whatsapp-bot?action=notify-student-update",
+    ];
+    if (typeof window !== "undefined" && window.location?.origin && !window.location.origin.includes("localhost")) {
+      waEndpoints.unshift(`${window.location.origin}/api/whatsapp-bot?action=notify-student-update`);
+    }
+    for (const ep of waEndpoints) {
+      try {
+        const waRes = await fetch(ep, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(notifPayload),
+          signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined,
+        });
+        if (waRes && waRes.ok) break;
+      } catch (_) {}
+    }
   } catch (_) { }
 
   return { inboxError, fcmError, fcmData };
@@ -10367,12 +10382,13 @@ function ChildLeaveApply({
         }
       }
 
-      // 3. Confirm submission to parent
+      // 3. Confirm submission to parent (strictly targeted to parent role)
       try {
+        const parentTargetRole = sectionKibar ? "kibar-parent" : "parents";
         await broadcastNotification(
           `Leave Application Submitted: ${sName}`,
           `Your leave application for ${sName} has been submitted. Dates: ${leaveWindowLabel}. Reason: ${reason || "Not provided"}. Status: Pending Admin Approval.`,
-          "user",
+          parentTargetRole,
           user?.id || sId,
           "Apply Leave",
           {
@@ -10382,7 +10398,8 @@ function ChildLeaveApply({
             section: targetSection,
             studentId: String(sId),
             student_name: sName,
-            phone: studentProfile?.phone || studentProfile?.whatsapp_number || "",
+            childName: sName,
+            phone: studentProfile?.phone || studentProfile?.whatsapp_number || studentProfile?.mobile || studentProfile?.parent_phone || "",
             its: studentProfile?.its || sId,
             from_date: fromGreg,
             to_date: tillGreg,
@@ -17558,26 +17575,45 @@ function AdminLeaveManagement({
 
     onShowAction("success", `Leave ${statusLabel}! Notification sent.`);
 
+    let studentPhone = student?.mobile || student?.phone || student?.parent_phone || student?.whatsapp_number || leaveToUpdate?.phone || leaveToUpdate?.whatsapp_number || "";
+    let studentIts = student?.its || student?.its_id || student?.student_id || leaveToUpdate?.student_id || "";
+    if (!studentPhone && leaveToUpdate?.student_id) {
+      try {
+        const childTable = sectionKibar ? "kibar_child_profiles" : "child_profiles";
+        const { data: cData } = await supabase
+          .from(childTable)
+          .select("whatsapp_number, phone, mobile, parent_phone, its, its_number, name, full_name")
+          .or(`student_id.eq.${leaveToUpdate.student_id},id.eq.${leaveToUpdate.student_id},its.eq.${leaveToUpdate.student_id}`)
+          .maybeSingle();
+        if (cData) {
+          studentPhone = cData.whatsapp_number || cData.parent_phone || cData.phone || cData.mobile || "";
+          if (!studentIts) studentIts = cData.its || cData.its_number || "";
+        }
+      } catch (_) {}
+    }
+
     const targetUser = leaveToUpdate?.parent_id || leaveToUpdate?.user_id;
     const targetRecipient = targetUser || leaveToUpdate?.student_id || student?.id;
     if (targetRecipient) {
       try {
         const targetSection = sectionKibar ? "kibar" : "atfal";
+        const parentRole = sectionKibar ? "kibar-parent" : "parents";
         await broadcastNotification(
           `Leave ${statusLabel}`,
           notifyBody,
-          "user",
+          parentRole,
           targetRecipient,
           "Apply Leave",
           {
-            type: "leave",
+            type: "leave_action",
             redirectPage: "Apply Leave",
             leaveId: String(id),
             section: targetSection,
-            studentId: String(leaveToUpdate?.student_id || student?.student_id || ""),
+            studentId: String(leaveToUpdate?.student_id || student?.student_id || student?.id || ""),
             student_name: studentName,
-            phone: student?.mobile || student?.phone || student?.parent_phone || student?.whatsapp_number || "",
-            its: student?.its || student?.its_id || student?.student_id || leaveToUpdate?.student_id || "",
+            childName: studentName,
+            phone: studentPhone,
+            its: studentIts,
             status: statusLabel,
             from_date: leaveToUpdate?.from_date || leaveToUpdate?.fromDate || "",
             to_date: leaveToUpdate?.to_date || leaveToUpdate?.toDate || "",
