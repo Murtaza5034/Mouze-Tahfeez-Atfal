@@ -3510,21 +3510,9 @@ function isTeacherOrStaffProfile(p, currentTeacherProfiles = []) {
   }
   if (p.is_teacher === true) return true;
 
-  // Explicit student profiles with student_id are NOT teachers or staff
-  if (
-    p.student_id &&
-    role !== "teacher" &&
-    role !== "kibar-teacher" &&
-    role !== "admin" &&
-    role !== "kibar-admin" &&
-    !p.is_teacher
-  ) {
-    return false;
-  }
-
-  const rawSid = String(p.id || p.user_id || "").toLowerCase().trim();
+  const rawSid = String(p.id || p.user_id || p.student_id || p.teacher_id || p.teacherId || "").toLowerCase().trim();
   // Don't treat parent_email as a teacher email
-  const rawEmail = String(p.email || "").toLowerCase().trim();
+  const rawEmail = String(p.email || p.teacher_email || "").toLowerCase().trim();
   const rawName = normalizeText(p.full_name || p.name || "");
 
   if (
@@ -3533,6 +3521,8 @@ function isTeacherOrStaffProfile(p, currentTeacherProfiles = []) {
     rawName.includes("developer admin") ||
     rawName.includes("taher rawat") ||
     rawName.includes("taher bhai rawat") ||
+    (rawName.includes("zahabiyah") && (rawName.includes("rampurawala") || rawName.includes("moiz"))) ||
+    (rawName.includes("mansoor") && (rawName.includes("taskeen") || rawName.includes("mansur"))) ||
     isTaherAdminUser(rawEmail, rawSid) ||
     isTaherAdminUser(p)
   ) {
@@ -5315,6 +5305,15 @@ function buildStudents(
     if (role === "kibar-student" || role === "kibar-teacher" || role === "kibar-admin") return true;
     const sId = String(d.student_id || d.id || "").trim();
     if (sId === "VED0Qd8aMIUAfHpdFeVWYAbzKm83") return true; // Mulla Idris Gadiyali (kibar student)
+    const norm = normalizeText(d.full_name || d.name || "");
+    if (
+      norm.includes("gadiyali") ||
+      norm.includes("presswala") ||
+      norm.includes("idris bhai hatim bhai") ||
+      norm.includes("fatema bai shaikh juzer")
+    ) {
+      return true;
+    }
     return false;
   };
   const isAtfalDoc = (d) => {
@@ -5330,7 +5329,7 @@ function buildStudents(
     if (!p) return false;
     if (isTeacherOrStaffProfile(p, teacherProfiles)) return false;
     const nm = normalizeText(p.full_name || p.name || "");
-    if (nm.includes("demo student")) return false;
+    if (nm.includes("demo") || nm.startsWith("demo")) return false;
     return true;
   });
   let results = weeklyResults || [];
@@ -37178,8 +37177,37 @@ function TeacherPortal({
     ) {
       supabase.rpc("get_all_child_profiles").then(({ data, error }) => {
         if (!error && data) {
+          const isKibarProfile = (d) => {
+            if (!d || typeof d !== "object") return false;
+            if (d.is_kibar === true || d.is_kibar_student === true) return true;
+            const sec = String(d.section || "").trim().toLowerCase();
+            if (sec === "kibar") return true;
+            const r = String(d.portal_role || d.role || "").trim().toLowerCase();
+            if (r === "kibar-student" || r === "kibar-teacher" || r === "kibar-admin") return true;
+            const sId = String(d.student_id || d.id || "").trim();
+            if (sId === "VED0Qd8aMIUAfHpdFeVWYAbzKm83") return true;
+            const norm = normalizeText(d.full_name || d.name || "");
+            if (
+              norm.includes("gadiyali") ||
+              norm.includes("presswala") ||
+              norm.includes("idris bhai hatim bhai") ||
+              norm.includes("fatema bai shaikh juzer")
+            ) {
+              return true;
+            }
+            return false;
+          };
+          const filtered = (data || []).filter((p) => {
+            if (!p) return false;
+            if (isTeacherOrStaffProfile(p, teacherProfiles)) return false;
+            if (isKibarProfile(p)) return false;
+            const nm = normalizeText(p.full_name || p.name || "");
+            if (nm.includes("demo") || nm.startsWith("demo")) return false;
+            if (p.is_active === false) return false;
+            return true;
+          });
           setAllSchoolStudents(
-            data.map((p) => ({
+            filtered.map((p) => ({
               student_id: p.student_id || p.id,
               name: p.full_name || "",
               arabic_name: fixArabicScript(p.arabic_name),
@@ -37198,7 +37226,7 @@ function TeacherPortal({
         }
       });
     }
-  }, [activePage, portalRole]);
+  }, [activePage, portalRole, teacherProfiles]);
 
   const handleSaveBadalProgress = async (studentId) => {
     const raw = badalProgressDraft[studentId];
@@ -41440,13 +41468,40 @@ function TeacherPortal({
                   <Search size={16} className="badal-universal-search-icon" />
                   <SearchableSelect
                     options={(() => {
+                      const isBadalKibar = (d) => {
+                        if (!d || typeof d !== "object") return false;
+                        if (d.is_kibar === true || d.is_kibar_student === true) return true;
+                        const sec = String(d.section || "").trim().toLowerCase();
+                        if (sec === "kibar") return true;
+                        const r = String(d.portal_role || d.role || "").trim().toLowerCase();
+                        if (r === "kibar-student" || r === "kibar-teacher" || r === "kibar-admin") return true;
+                        const norm = normalizeText(d.name || d.full_name || "");
+                        if (
+                          norm.includes("gadiyali") ||
+                          norm.includes("presswala") ||
+                          norm.includes("idris bhai hatim bhai") ||
+                          norm.includes("fatema bai shaikh juzer")
+                        ) {
+                          return true;
+                        }
+                        return false;
+                      };
                       const byTeacher = new Map();
-                      (universalStudents || []).forEach((s) => {
-                        const tName =
-                          s.teacherName || s.groupName || "Unassigned";
-                        if (!byTeacher.has(tName)) byTeacher.set(tName, []);
-                        byTeacher.get(tName).push(s);
-                      });
+                      (universalStudents || [])
+                        .filter((s) => {
+                          if (!s) return false;
+                          if (isTeacherOrStaffProfile(s, teacherProfiles)) return false;
+                          if (isBadalKibar(s)) return false;
+                          const nm = normalizeText(s.name || s.full_name || "");
+                          if (nm.includes("demo") || nm.startsWith("demo")) return false;
+                          return true;
+                        })
+                        .forEach((s) => {
+                          const tName =
+                            s.teacherName || s.groupName || "Unassigned";
+                          if (!byTeacher.has(tName)) byTeacher.set(tName, []);
+                          byTeacher.get(tName).push(s);
+                        });
                       const opts = [];
                       byTeacher.forEach((list, tName) => {
                         list.forEach((s) =>
