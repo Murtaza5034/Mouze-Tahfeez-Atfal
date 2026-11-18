@@ -1,271 +1,824 @@
 /* ==========================================================================
-   Teacher Profile View (Teacher Portal) - Premium Styling
+   Teacher Profile View - 3D Lanyard & ID Badge Tag (White & Golden Theme)
    ========================================================================== */
 
 .teacher-pv-wrapper {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 20px 60px;
-  animation: teacherPvFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes teacherPvFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Hero Profile Header Card */
-.teacher-pv-hero-card {
-  background: var(--card-bg, #ffffff);
-  border-radius: 24px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.25));
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.06);
+  padding: 10px 16px 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   position: relative;
-  overflow: hidden;
+}
+
+/* ─── Lanyard Ribbon & Hanging Rig ─── */
+.teacher-lanyard-stage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  padding-top: 0;
   margin-bottom: 24px;
 }
 
-.teacher-pv-hero-banner {
-  height: 120px;
-  background: linear-gradient(135deg, #2c1810 0%, #4a2c1d 50%, #c9a24d 100%);
+/* Woven Neck Ribbon draped from top */
+.lanyard-ribbon {
+  width: 58px;
+  height: 90px;
+  background: linear-gradient(90deg, #183324 0%, #1c452e 15%, #2a5f3f 50%, #1c452e 85%, #183324 100%);
   position: relative;
+  border-left: 3px solid #dfba73;
+  border-right: 3px solid #dfba73;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25), inset 0 0 10px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
+  z-index: 10;
+  border-radius: 4px 4px 0 0;
 }
 
-.teacher-pv-hero-banner::after {
+/* Golden fabric stitching & micro-text on ribbon */
+.lanyard-ribbon::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 80% 20%, rgba(255, 215, 0, 0.25) 0%, transparent 60%);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(223, 186, 115, 0.18) 0,
+    rgba(223, 186, 115, 0.18) 2px,
+    transparent 2px,
+    transparent 8px
+  );
+  opacity: 0.8;
+}
+
+.lanyard-ribbon-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  color: #f7e7c4;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+/* Metallic Hardware: Clamp & Swivel Lobster Clasp */
+.lanyard-hardware {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 12;
+  margin-top: -2px;
+}
+
+/* Golden metal crimp buckle */
+.lanyard-crimp {
+  width: 44px;
+  height: 16px;
+  background: linear-gradient(135deg, #fcedc5 0%, #d4af37 40%, #aa8022 70%, #fcedc5 100%);
+  border-radius: 4px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  border: 1px solid #94711c;
+  position: relative;
+}
+
+.lanyard-crimp::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 1px;
+}
+
+/* Metallic swivel loop / lobster claw */
+.lanyard-ring {
+  width: 22px;
+  height: 28px;
+  border: 4px solid #d4af37;
+  border-radius: 50% 50% 40% 40%;
+  background: transparent;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.8);
+  margin-top: -4px;
+  position: relative;
+  z-index: 15;
+}
+
+.lanyard-ring::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -2px;
+  right: -2px;
+  height: 5px;
+  background: linear-gradient(90deg, #aa8022, #fcedc5, #aa8022);
+  border-radius: 3px;
+  transform: translateY(-50%);
+}
+
+/* ─── Hanging Badge Animation Rig ─── */
+.teacher-badge-rig {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 14;
+  margin-top: -16px; /* hooks through the badge slot */
+  animation: badgeHangDrop 1.25s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  transform-origin: top center;
+}
+
+@keyframes badgeHangDrop {
+  0% {
+    transform: translateY(-160px) rotate(-6deg);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(18px) rotate(3deg);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(-8px) rotate(-1.5deg);
+  }
+  85% {
+    transform: translateY(3px) rotate(0.8deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.teacher-badge-rig:hover {
+  animation: badgeGentleSway 3s ease-in-out infinite alternate;
+}
+
+@keyframes badgeGentleSway {
+  0% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(1deg);
+  }
+  100% {
+    transform: rotate(-1deg);
+  }
+}
+
+/* ─── 3D Card Flipper Architecture ─── */
+.teacher-badge-flipper {
+  perspective: 1400px;
+  width: 360px;
+  max-width: 92vw;
+  height: 580px;
+  position: relative;
+}
+
+.teacher-badge-inner {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.teacher-badge-inner.flipped {
+  transform: rotateY(180deg);
+}
+
+/* ─── Badge Card Chassis (Front & Back) ─── */
+.badge-side {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 28px;
+  background: linear-gradient(155deg, #ffffff 0%, #fdfcf9 45%, #f9f4ea 100%);
+  border: 2px solid rgba(197, 160, 89, 0.5);
+  box-shadow:
+    0 35px 70px -15px rgba(140, 107, 45, 0.36),
+    0 15px 30px rgba(0, 0, 0, 0.12),
+    inset 0 2px 4px rgba(255, 255, 255, 0.98),
+    inset 0 -3px 6px rgba(180, 140, 60, 0.22);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 22px 18px;
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+}
+
+.badge-side.back-side {
+  transform: rotateY(180deg);
+}
+
+/* Organic background curves and watermark matching reference */
+.badge-bg-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.badge-bg-pattern::before {
+  content: "";
+  position: absolute;
+  top: -40px;
+  right: -50px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.14) 0%, transparent 70%);
+}
+
+.badge-bg-pattern::after {
+  content: "";
+  position: absolute;
+  bottom: -60px;
+  left: -40px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.12) 0%, transparent 70%);
+}
+
+.badge-bg-swirls {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    radial-gradient(circle at 15% 30%, rgba(197, 160, 89, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 70%, rgba(197, 160, 89, 0.08) 0%, transparent 40%);
   pointer-events: none;
 }
 
-.teacher-pv-hero-body {
-  padding: 0 28px 24px;
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
-  flex-wrap: wrap;
+/* Specular diagonal shine overlay */
+.badge-specular-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.55) 45%,
+    rgba(255, 255, 255, 0.1) 52%,
+    transparent 65%
+  );
+  pointer-events: none;
+  z-index: 8;
+  border-radius: 28px;
 }
 
-.teacher-pv-avatar-wrap {
+/* ─── Lanyard Punch Cutout Hole ─── */
+.badge-slot-punch {
+  width: 48px;
+  height: 13px;
+  border-radius: 8px;
+  background: #f0e6d5;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(197, 160, 89, 0.65);
+  margin: 0 auto 10px;
   position: relative;
-  margin-top: -60px;
-  display: inline-block;
+  z-index: 10;
   flex-shrink: 0;
 }
 
-.teacher-pv-avatar {
-  width: 124px;
-  height: 124px;
-  border-radius: 28px;
-  object-fit: cover;
-  border: 4px solid var(--card-bg, #ffffff);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  background: var(--light-gold, #fdfbf7);
-  display: block;
-}
-
-.teacher-pv-avatar-placeholder {
-  width: 124px;
-  height: 124px;
-  border-radius: 28px;
-  border: 4px solid var(--card-bg, #ffffff);
-  background: linear-gradient(135deg, #c9a24d 0%, #9a7629 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2.5rem;
-  font-weight: 800;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-}
-
-.teacher-pv-avatar-upload-btn {
+/* Floating Flip Icon on Top-Right of Card */
+.badge-float-flip-btn {
   position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: #c9a24d;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffffff 0%, #f7ecd7 100%);
+  border: 1.5px solid #d4af37;
+  color: #8c6b2d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(180, 140, 60, 0.25), inset 0 1px 2px #fff;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 25;
+}
+
+.badge-float-flip-btn:hover {
+  transform: rotate(45deg) scale(1.08);
+  background: linear-gradient(135deg, #d4af37 0%, #aa8022 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(180, 140, 60, 0.4);
+}
+
+/* ─── Front Side Content ─── */
+.badge-front-content {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: calc(100% - 24px);
+  justify-content: space-between;
+}
+
+/* Top Branding / Logo */
+.badge-brand-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.badge-school-emblem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8c6b2d;
+}
+
+.badge-school-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #7b591d;
+  margin: 0;
+}
+
+.badge-school-sub {
+  font-size: 9px;
+  font-weight: 600;
+  color: #a4823e;
+  letter-spacing: 0.5px;
+  margin: 0;
+}
+
+/* Teacher Avatar with Gold Concentric Ring */
+.badge-avatar-frame {
+  position: relative;
+  margin: 6px auto 10px;
+  width: 126px;
+  height: 126px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badge-avatar-ring {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 3.5px solid #ffffff;
+  box-shadow:
+    0 0 0 2.5px #d4af37,
+    0 10px 24px rgba(180, 140, 60, 0.32);
+  object-fit: cover;
+  background: #fcf9f2;
+}
+
+.badge-avatar-placeholder {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 3.5px solid #ffffff;
+  box-shadow:
+    0 0 0 2.5px #d4af37,
+    0 10px 24px rgba(180, 140, 60, 0.32);
+  background: linear-gradient(135deg, #d4af37 0%, #997321 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 3px solid var(--card-bg, #ffffff);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+  font-size: 2.4rem;
+  font-weight: 800;
+}
+
+.badge-avatar-upload-btn {
+  position: absolute;
+  bottom: 0px;
+  right: 0px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d4af37 0%, #997321 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  border: 2px solid #ffffff;
+  transition: transform 0.2s ease;
+  z-index: 10;
 }
 
-.teacher-pv-avatar-upload-btn:hover {
-  background: #9a7629;
-  transform: scale(1.08);
+.badge-avatar-upload-btn:hover {
+  transform: scale(1.1);
 }
 
-.teacher-pv-avatar-upload-btn input {
+.badge-avatar-upload-btn input {
   display: none;
 }
 
-.teacher-pv-avatar-locked-badge {
-  position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #dc2626;
-  color: #ffffff;
+/* Teacher Identity Headings */
+.badge-identity-block {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  border: 3px solid var(--card-bg, #ffffff);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  text-align: center;
+  margin-bottom: 8px;
+  width: 100%;
 }
 
-.teacher-pv-hero-details {
-  flex: 1;
-  min-width: 260px;
-  padding-top: 12px;
-}
-
-.teacher-pv-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.teacher-pv-name-row h2 {
-  margin: 0;
-  font-size: 1.8rem;
-  font-weight: 900;
-  color: var(--deep-brown, #2c1810);
+.badge-teacher-name {
+  font-size: 19px;
+  font-weight: 800;
+  color: #27190d;
+  margin: 0 0 2px;
+  letter-spacing: -0.2px;
   line-height: 1.2;
 }
 
-.teacher-pv-arabic-name {
-  font-family: "Al-Kanz", "Amiri", serif;
-  font-size: 1.3rem;
-  color: #c9a24d;
+.badge-teacher-arabic {
+  font-size: 15px;
+  font-weight: 600;
+  color: #8c6b2d;
+  font-family: "Amiri", "Traditional Arabic", serif;
+  margin: 0 0 6px;
+  line-height: 1.2;
+}
+
+.badge-pills-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.badge-pill.role {
+  background: linear-gradient(135deg, #d4af37 0%, #aa8022 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(180, 140, 60, 0.3);
+  text-transform: uppercase;
+}
+
+.badge-pill.its {
+  background: #f4ecdc;
+  color: #7b591d;
+  border: 1px solid rgba(197, 160, 89, 0.4);
+}
+
+.badge-pill.halqa {
+  background: #eef6f0;
+  color: #1c5e31;
+  border: 1px solid rgba(34, 139, 34, 0.25);
+}
+
+/* Barcode Section matching Reference */
+.badge-barcode-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(197, 160, 89, 0.35);
+}
+
+.barcode-svg-wrap {
+  width: 100%;
+  max-width: 250px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.barcode-id-text {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  color: #4a341a;
+  margin: 3px 0 0;
+}
+
+.badge-footer-sub {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #b08d4a;
+  margin: 2px 0 0;
+}
+
+/* ─── Back Side Content (Academic & Sanad Dossier) ─── */
+.badge-back-content {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 24px);
+  justify-content: space-between;
+}
+
+.badge-back-header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.badge-back-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #7b591d;
   margin: 0;
+}
+
+.badge-back-ayah {
+  font-size: 11px;
+  font-family: "Amiri", "Traditional Arabic", serif;
+  color: #94711c;
+  margin: 2px 0 0;
   direction: rtl;
 }
 
-.teacher-pv-badges {
+.badge-dossier-list {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 7px;
+  margin: 4px 0 8px;
+}
+
+.badge-dossier-row {
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  margin-top: 8px;
-  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(197, 160, 89, 0.25);
 }
 
-.teacher-pv-badge {
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.teacher-pv-badge.role {
-  background: rgba(201, 162, 77, 0.15);
-  color: #9a7629;
-  border: 1px solid rgba(201, 162, 77, 0.3);
-}
-
-.teacher-pv-badge.section {
-  background: rgba(46, 125, 50, 0.12);
-  color: #2e7d32;
-  border: 1px solid rgba(46, 125, 50, 0.25);
-}
-
-.teacher-pv-badge.its {
-  background: rgba(30, 41, 59, 0.08);
-  color: #334155;
-  border: 1px solid rgba(30, 41, 59, 0.15);
-}
-
-.teacher-pv-hero-actions {
+.badge-dossier-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #f7ecd7;
+  color: #8c6b2d;
   display: flex;
-  gap: 10px;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  padding-bottom: 4px;
+  margin-top: 1px;
 }
 
-.teacher-pv-action-btn {
-  padding: 10px 18px;
-  border-radius: 12px;
-  font-size: 0.88rem;
+.badge-dossier-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.badge-dossier-label {
+  font-size: 9px;
   font-weight: 700;
-  border: none;
-  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #8c6b2d;
+  margin: 0;
+}
+
+.badge-dossier-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: #27190d;
+  margin: 1px 0 0;
+  word-break: break-word;
+  line-height: 1.25;
+}
+
+/* Back Footer: QR Code & Security Stamp */
+.badge-back-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(197, 160, 89, 0.35);
+  margin-top: auto;
+}
+
+.badge-qr-box {
+  width: 62px;
+  height: 62px;
+  background: #ffffff;
+  border: 1.5px solid rgba(197, 160, 89, 0.4);
+  border-radius: 8px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.badge-qr-box svg {
+  width: 100%;
+  height: 100%;
+}
+
+.badge-security-seal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 2px;
+}
+
+.badge-seal-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #183324 0%, #2a5f3f 100%);
+  color: #d4af37;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
 }
 
-.teacher-pv-action-btn.primary {
-  background: linear-gradient(135deg, #c9a24d 0%, #9a7629 100%);
+.badge-seal-text {
+  font-size: 7.5px;
+  font-weight: 600;
+  color: #8c6b2d;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 0;
+}
+
+/* ─── Inline Badge Edit Fields ─── */
+.badge-inline-input {
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #d4af37;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #27190d;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(180, 140, 60, 0.15);
+}
+
+.badge-inline-input:focus {
+  border-color: #8c6b2d;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.25);
+}
+
+.badge-inline-textarea {
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #d4af37;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  color: #27190d;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  resize: none;
+  line-height: 1.3;
+}
+
+.badge-inline-textarea:focus {
+  border-color: #8c6b2d;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.25);
+}
+
+/* ─── Control Dock Below Badge ─── */
+.badge-control-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px auto 28px;
+  z-index: 10;
+}
+
+.badge-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: 30px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  border: none;
+}
+
+.badge-dock-btn.flip {
+  background: linear-gradient(135deg, #ffffff 0%, #fbf6ec 100%);
+  color: #7b591d;
+  border: 1.5px solid #d4af37;
+  box-shadow: 0 4px 12px rgba(180, 140, 60, 0.18);
+}
+
+.badge-dock-btn.flip:hover {
+  background: #d4af37;
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(201, 162, 77, 0.3);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(180, 140, 60, 0.35);
 }
 
-.teacher-pv-action-btn.primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(201, 162, 77, 0.4);
+.badge-dock-btn.edit {
+  background: linear-gradient(135deg, #d4af37 0%, #aa8022 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(180, 140, 60, 0.35);
 }
 
-.teacher-pv-action-btn.secondary {
-  background: var(--light-gold, rgba(201, 162, 77, 0.1));
-  color: var(--deep-brown, #2c1810);
-  border: 1px solid rgba(201, 162, 77, 0.25);
+.badge-dock-btn.edit:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(180, 140, 60, 0.5);
 }
 
-.teacher-pv-action-btn.secondary:hover {
-  background: rgba(201, 162, 77, 0.18);
+.badge-dock-btn.cancel {
+  background: #f1ede6;
+  color: #635343;
 }
 
-/* Stats Ribbon */
+.badge-dock-btn.cancel:hover {
+  background: #e4ddd3;
+}
+
+.badge-dock-btn.save {
+  background: linear-gradient(135deg, #1c5e31 0%, #134222 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(28, 94, 49, 0.35);
+}
+
+.badge-dock-btn.save:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(28, 94, 49, 0.45);
+}
+
+/* ─── Stats Ribbon Below Badge ─── */
 .teacher-pv-stats-ribbon {
+  width: 100%;
+  max-width: 900px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
   margin-bottom: 24px;
 }
 
 .teacher-pv-stat-card {
-  background: var(--card-bg, #ffffff);
+  background: #ffffff;
   border-radius: 18px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.2));
-  padding: 18px 20px;
+  padding: 16px 18px;
+  border: 1px solid rgba(197, 160, 89, 0.25);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.04);
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
-  transition: transform 0.2s;
+  gap: 14px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .teacher-pv-stat-card:hover {
   transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(180, 140, 60, 0.12);
 }
 
 .teacher-pv-stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -273,460 +826,189 @@
 }
 
 .teacher-pv-stat-icon.gold {
-  background: rgba(201, 162, 77, 0.15);
-  color: #c9a24d;
+  background: rgba(212, 175, 55, 0.15);
+  color: #b08d4a;
 }
 
 .teacher-pv-stat-icon.emerald {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
+  background: rgba(46, 125, 50, 0.15);
+  color: #2e7d32;
 }
 
 .teacher-pv-stat-icon.blue {
-  background: rgba(59, 130, 246, 0.15);
-  color: #3b82f6;
+  background: rgba(25, 118, 210, 0.15);
+  color: #1976d2;
 }
 
 .teacher-pv-stat-icon.purple {
-  background: rgba(168, 85, 247, 0.15);
-  color: #a855f7;
+  background: rgba(123, 31, 162, 0.15);
+  color: #7b1fa2;
 }
 
 .teacher-pv-stat-value {
+  font-size: 20px;
+  font-weight: 800;
+  color: #27190d;
   margin: 0;
-  font-size: 1.4rem;
-  font-weight: 900;
-  color: var(--deep-brown, #2c1810);
   line-height: 1.1;
 }
 
 .teacher-pv-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #806e5e;
   margin: 3px 0 0;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--soft-brown, #786960);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
-/* Tabs Navigation */
-.teacher-pv-tabs-bar {
-  display: flex;
-  gap: 8px;
-  background: var(--light-gold, rgba(201, 162, 77, 0.08));
-  padding: 6px;
-  border-radius: 16px;
-  border: 1px solid rgba(201, 162, 77, 0.18);
-  margin-bottom: 24px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.teacher-pv-tabs-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.teacher-pv-tab-btn {
-  padding: 10px 20px;
-  border-radius: 12px;
-  border: none;
-  background: transparent;
-  color: var(--soft-brown, #6b5b52);
-  font-size: 0.88rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.teacher-pv-tab-btn.active {
+/* ─── Assigned Halqa Students Preview ─── */
+.teacher-pv-halqa-card {
+  width: 100%;
+  max-width: 900px;
   background: #ffffff;
-  color: var(--deep-brown, #2c1810);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
-}
-
-/* Tab Content Panels */
-.teacher-pv-tab-panel {
-  background: var(--card-bg, #ffffff);
-  border-radius: 20px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.22));
-  padding: 28px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.04);
-}
-
-.teacher-pv-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  border-radius: 22px;
+  border: 1px solid rgba(197, 160, 89, 0.25);
+  padding: 20px 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
   margin-bottom: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(201, 162, 77, 0.15);
-  flex-wrap: wrap;
-  gap: 12px;
 }
 
-.teacher-pv-panel-header h3 {
-  margin: 0;
-  font-size: 1.25rem;
+.teacher-pv-halqa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(197, 160, 89, 0.2);
+}
+
+.teacher-pv-halqa-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
   font-weight: 800;
-  color: var(--deep-brown, #2c1810);
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  color: #27190d;
+  margin: 0;
 }
 
-.teacher-pv-panel-header p {
-  margin: 4px 0 0;
-  font-size: 0.82rem;
-  color: var(--soft-brown, #786960);
-}
-
-/* Fields Grid & Cards */
-.teacher-pv-fields-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 20px;
-}
-
-.teacher-pv-field-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.teacher-pv-field-block.full-width {
-  grid-column: 1 / -1;
-}
-
-.teacher-pv-field-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.teacher-pv-field-label {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--deep-brown, #2c1810);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.teacher-pv-perm-chip {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.teacher-pv-perm-chip.editable {
-  background: rgba(16, 185, 129, 0.12);
-  color: #059669;
-  border: 1px solid rgba(16, 185, 129, 0.25);
-}
-
-.teacher-pv-perm-chip.locked {
-  background: rgba(239, 68, 68, 0.08);
-  color: #dc2626;
-  border: 1px solid rgba(239, 68, 68, 0.2);
-}
-
-.teacher-pv-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.teacher-pv-input {
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.25));
-  background: #ffffff;
-  font-size: 0.92rem;
-  color: var(--deep-brown, #2c1810);
-  transition: all 0.2s;
-  outline: none;
-  box-sizing: border-box;
-}
-
-.teacher-pv-input:focus {
-  border-color: #c9a24d;
-  box-shadow: 0 0 0 3px rgba(201, 162, 77, 0.15);
-}
-
-.teacher-pv-input.disabled {
-  background: rgba(248, 249, 250, 0.85);
-  color: #6b7280;
-  cursor: not-allowed;
-  border-style: dashed;
-}
-
-.teacher-pv-textarea {
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.25));
-  background: #ffffff;
-  font-size: 0.92rem;
-  color: var(--deep-brown, #2c1810);
-  min-height: 80px;
-  resize: vertical;
-  transition: all 0.2s;
-  outline: none;
-  box-sizing: border-box;
-}
-
-.teacher-pv-textarea:focus {
-  border-color: #c9a24d;
-  box-shadow: 0 0 0 3px rgba(201, 162, 77, 0.15);
-}
-
-.teacher-pv-textarea.disabled {
-  background: rgba(248, 249, 250, 0.85);
-  color: #6b7280;
-  cursor: not-allowed;
-  border-style: dashed;
-}
-
-.teacher-pv-field-action-btn {
-  position: absolute;
-  right: 10px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: none;
-  background: var(--light-gold, rgba(201, 162, 77, 0.15));
-  color: var(--deep-brown, #2c1810);
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* Halqa Students Roster */
 .teacher-pv-students-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
 }
 
 .teacher-pv-student-card {
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--border-color, rgba(201, 162, 77, 0.2));
-  background: #ffffff;
   display: flex;
   align-items: center;
-  gap: 12px;
-  transition: transform 0.2s;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fdfbf7;
+  border: 1px solid rgba(197, 160, 89, 0.2);
+  transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
 .teacher-pv-student-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+  border-color: #d4af37;
+  background: #ffffff;
 }
 
 .teacher-pv-student-avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   object-fit: cover;
-  background: var(--light-gold, #fdfbf7);
+  border: 2px solid #d4af37;
   flex-shrink: 0;
 }
 
+.teacher-pv-student-fallback {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f4ecdc;
+  color: #8c6b2d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 2px solid #d4af37;
+}
+
 .teacher-pv-student-info {
-  flex: 1;
   min-width: 0;
+  flex: 1;
 }
 
 .teacher-pv-student-name {
-  margin: 0;
-  font-size: 0.92rem;
-  font-weight: 800;
-  color: var(--deep-brown, #2c1810);
+  font-size: 12px;
+  font-weight: 700;
+  color: #27190d;
+  margin: 0 0 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .teacher-pv-student-meta {
-  margin: 2px 0 0;
-  font-size: 0.75rem;
-  color: var(--soft-brown, #786960);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #806e5e;
   display: flex;
-  gap: 8px;
-}
-
-/* Submit bar */
-.teacher-pv-footer-bar {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid rgba(201, 162, 77, 0.18);
-  display: flex;
-  justify-content: flex-end;
+  gap: 4px;
   align-items: center;
-  gap: 12px;
 }
 
-.teacher-pv-save-btn {
-  padding: 12px 28px;
-  border-radius: 14px;
-  border: none;
-  background: linear-gradient(135deg, #c9a24d 0%, #9a7629 100%);
-  color: #ffffff;
-  font-size: 0.95rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  box-shadow: 0 6px 18px rgba(201, 162, 77, 0.35);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+/* Loading spinner */
+.upload-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spinnerRotate 0.8s linear infinite;
 }
 
-.teacher-pv-save-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(201, 162, 77, 0.45);
-}
-
-.teacher-pv-save-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.teacher-pv-save-btn.success {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
-}
-
-/* Tablet Adjustments (641px - 1024px) */
-@media (min-width: 641px) and (max-width: 1024px) {
-  .teacher-pv-wrapper {
-    padding: 16px 18px 60px;
-  }
-  .teacher-pv-hero-body {
-    padding: 0 22px 20px;
-    gap: 18px;
-  }
-  .teacher-pv-stats-ribbon {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .teacher-pv-fields-grid {
-    grid-template-columns: repeat(2, 1fr);
+@keyframes spinnerRotate {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-/* Responsive Mobile Adjustments (<= 640px) */
-@media (max-width: 640px) {
-  .teacher-pv-wrapper {
-    padding: 10px 12px 60px;
+/* ─── Mobile Responsiveness ─── */
+@media (max-width: 480px) {
+  .teacher-badge-flipper {
+    width: 324px;
+    height: 560px;
   }
-  .teacher-pv-hero-card {
-    border-radius: 18px;
-  }
-  .teacher-pv-hero-banner {
-    height: 100px;
-  }
-  .teacher-pv-hero-body {
-    padding: 0 16px 20px;
-    align-items: center;
-    text-align: center;
-  }
-  .teacher-pv-avatar-wrap {
-    margin-top: -50px;
-    margin-left: auto;
-    margin-right: auto;
-  }
-  .teacher-pv-avatar,
-  .teacher-pv-avatar-placeholder {
-    width: 96px;
-    height: 96px;
-    border-radius: 20px;
-  }
-  .teacher-pv-hero-details {
-    padding-top: 6px;
-    text-align: center;
-    min-width: 0;
-    width: 100%;
-  }
-  .teacher-pv-name-row {
-    justify-content: center;
-  }
-  .teacher-pv-name-row h2 {
-    font-size: 1.4rem;
-  }
-  .teacher-pv-badges {
-    justify-content: center;
-  }
-  .teacher-pv-hero-actions {
-    width: 100%;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  .teacher-pv-stats-ribbon {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }
-  .teacher-pv-stat-card {
-    padding: 12px 14px;
-    gap: 10px;
-  }
-  .teacher-pv-stat-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-  }
-  .teacher-pv-stat-value {
-    font-size: 1.15rem;
-  }
-  .teacher-pv-tabs-bar {
-    padding: 4px;
-    border-radius: 14px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .teacher-pv-tab-btn {
-    padding: 8px 14px;
-    font-size: 0.82rem;
-  }
-  .teacher-pv-tab-panel {
-    padding: 16px 12px;
-    border-radius: 16px;
-  }
-  .teacher-pv-fields-grid {
-    grid-template-columns: 1fr;
-  }
-  .teacher-pv-footer-bar {
-    flex-direction: column;
-  }
-  .teacher-pv-save-btn {
-    width: 100%;
-    justify-content: center;
-  }
-}
 
-@media (max-width: 360px) {
-  .teacher-pv-stats-ribbon {
-    grid-template-columns: 1fr;
+  .badge-side {
+    padding: 14px 16px 16px;
+  }
+
+  .badge-avatar-ring,
+  .badge-avatar-placeholder {
+    width: 110px;
+    height: 110px;
+  }
+
+  .badge-avatar-frame {
+    width: 112px;
+    height: 112px;
+  }
+
+  .badge-teacher-name {
+    font-size: 17px;
+  }
+
+  .badge-control-dock {
     gap: 8px;
   }
-  .teacher-pv-stat-card {
-    padding: 10px 12px;
-  }
-  .teacher-pv-hero-body {
-    padding: 0 10px 16px;
-  }
-  .teacher-pv-tab-panel {
-    padding: 14px 10px;
+
+  .badge-dock-btn {
+    padding: 8px 14px;
+    font-size: 12px;
   }
 }

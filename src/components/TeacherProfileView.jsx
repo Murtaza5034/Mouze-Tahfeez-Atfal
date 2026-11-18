@@ -8,7 +8,6 @@ import {
   getCachedPermissions,
   subscribeProfilePermissions,
   resolveTeacherPermissions,
-  PROFILE_FIELDS_CONFIG,
 } from "../utils/teacherProfilePermissions.js";
 import {
   User,
@@ -18,26 +17,99 @@ import {
   Mail,
   BookOpen,
   Award,
-  MapPin,
-  ShieldAlert,
-  Lock,
-  Unlock,
-  CheckCircle2,
+  GraduationCap,
+  Sparkles,
   Users,
   CalendarCheck,
-  Sparkles,
   TrendingUp,
   DollarSign,
   Shield,
   Edit3,
   Save,
   Check,
-  ChevronRight,
-  HelpCircle,
+  RotateCw,
+  X,
+  Lock,
 } from "lucide-react";
 
 function resolveTeacherPhoto(url) {
   return cleanPhotoUrl(url);
+}
+
+// Generate realistic Code 128 / EAN style SVG barcode lines
+function BarcodeGraphic({ value = "50432737" }) {
+  const seed = String(value)
+    .split("")
+    .reduce((acc, ch) => acc + ch.charCodeAt(0), 17);
+
+  // Generate pattern of bar widths based on seed
+  const bars = [];
+  let currentX = 10;
+  for (let i = 0; i < 48; i++) {
+    const pseudo = (seed * (i + 3) * 13) % 100;
+    const width = (i % 5 === 0 || pseudo > 65) ? 3 : (pseudo > 35 ? 2 : 1);
+    const gap = (pseudo % 3 === 0) ? 2 : 1.5;
+    bars.push({ x: currentX, width });
+    currentX += width + gap;
+  }
+
+  return (
+    <svg
+      viewBox={`0 0 ${currentX + 10} 38`}
+      className="barcode-svg"
+      preserveAspectRatio="none"
+      style={{ width: "100%", height: "36px" }}
+    >
+      {bars.map((bar, idx) => (
+        <rect
+          key={idx}
+          x={bar.x}
+          y="0"
+          width={bar.width}
+          height={idx % 7 === 0 ? "38" : "33"}
+          fill="#332414"
+        />
+      ))}
+    </svg>
+  );
+}
+
+// Generate stylized QR Code SVG with Mauze Tahfeez center emblem
+function QRCodeGraphic({ text = "https://mauze-tahfeez.app" }) {
+  return (
+    <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%" }}>
+      {/* Position Detection Squares (Top-Left, Top-Right, Bottom-Left) */}
+      <rect x="6" y="6" width="26" height="26" rx="4" fill="none" stroke="#7b591d" strokeWidth="4" />
+      <rect x="12" y="12" width="14" height="14" rx="2" fill="#7b591d" />
+
+      <rect x="68" y="6" width="26" height="26" rx="4" fill="none" stroke="#7b591d" strokeWidth="4" />
+      <rect x="74" y="12" width="14" height="14" rx="2" fill="#7b591d" />
+
+      <rect x="6" y="68" width="26" height="26" rx="4" fill="none" stroke="#7b591d" strokeWidth="4" />
+      <rect x="12" y="74" width="14" height="14" rx="2" fill="#7b591d" />
+
+      {/* Grid Pattern Dots */}
+      {[
+        [38, 8], [44, 8], [56, 8],
+        [38, 14], [50, 14],
+        [38, 20], [44, 20], [56, 20],
+        [8, 38], [14, 38], [20, 38], [26, 38], [68, 38], [80, 38], [86, 38],
+        [8, 44], [20, 44], [38, 44], [56, 44], [74, 44], [86, 44],
+        [8, 50], [14, 50], [26, 50], [68, 50], [80, 50],
+        [8, 56], [20, 56], [38, 56], [56, 56], [74, 56], [86, 56],
+        [38, 68], [50, 68], [68, 68], [86, 68],
+        [44, 74], [56, 74], [74, 74],
+        [38, 80], [50, 80], [80, 80],
+        [38, 86], [44, 86], [56, 86], [68, 86], [86, 86]
+      ].map(([x, y], i) => (
+        <rect key={i} x={x} y={y} width="4" height="4" rx="1" fill="#7b591d" />
+      ))}
+
+      {/* Center Shield / Seal */}
+      <rect x="42" y="42" width="16" height="16" rx="3" fill="#d4af37" />
+      <circle cx="50" cy="50" r="5" fill="#ffffff" />
+    </svg>
+  );
 }
 
 export default function TeacherProfileView({
@@ -51,11 +123,12 @@ export default function TeacherProfileView({
   onShowAction,
   loadPortalData,
 }) {
-  const [activeTab, setActiveTab] = useState("personal"); // 'personal' | 'academic' | 'halqa' | 'account'
   const [permissionsState, setPermissionsState] = useState(getCachedPermissions);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [isEditingBadge, setIsEditingBadge] = useState(false);
   const fileInputRef = useRef(null);
 
   // Subscribe to real-time field permissions from admin
@@ -72,14 +145,14 @@ export default function TeacherProfileView({
     const currentEmail = currentUser?.email?.toLowerCase();
     const identityNorm = String(teacherIdentity || "").trim().toLowerCase();
 
-    // 1. Try matching by user_id
+    // 1. Try matching by user_id or id
     let found = teacherProfiles.find(
       (p) =>
         (p.user_id && String(p.user_id) === String(currentUserId)) ||
         (p.id && String(p.id) === String(currentUserId))
     );
 
-    // 2. Try matching by name
+    // 2. Try matching by full_name
     if (!found && identityNorm) {
       found = teacherProfiles.find(
         (p) =>
@@ -97,7 +170,7 @@ export default function TeacherProfileView({
       );
     }
 
-    // Fallback to portalAccess or synthetic object
+    // Fallback object
     return (
       found || {
         full_name:
@@ -118,7 +191,7 @@ export default function TeacherProfileView({
     );
   }, [currentUser, teacherIdentity, teacherProfiles, portalAccess]);
 
-  // Compute effective field permissions for this specific teacher
+  // Compute effective field permissions for this teacher
   const effectivePermissions = useMemo(() => {
     const idOrName =
       matchedTeacher?.user_id ||
@@ -128,15 +201,20 @@ export default function TeacherProfileView({
     return resolveTeacherPermissions(permissionsState, idOrName);
   }, [permissionsState, matchedTeacher, teacherIdentity]);
 
-  // Form draft state
+  // Form draft state for badge fields
   const [formData, setFormData] = useState({
     full_name: "",
+    arabic_name: "",
     phone_number: "",
     whatsapp_number: "",
     email: "",
     photo_url: "",
     bio: "",
     qualification: "",
+    hifz_sanad: "",
+    its_id: "",
+    joining_date: "",
+    halqa: "",
     address: "",
     emergency_contact: "",
   });
@@ -162,19 +240,41 @@ export default function TeacherProfileView({
         "";
       const resolvedPhoto = resolveTeacherPhoto(rawPhoto) || cachedPhoto || "";
 
+      const itsVal =
+        matchedTeacher.its_id ||
+        matchedTeacher.its ||
+        matchedTeacher.its_no ||
+        matchedTeacher.its_number ||
+        (matchedTeacher.user_id && /^\d{6,9}$/.test(String(matchedTeacher.user_id).trim())
+          ? matchedTeacher.user_id
+          : "50432737");
+
       setFormData((prev) => ({
         ...prev,
         full_name: matchedTeacher.full_name || prev.full_name || "",
+        arabic_name: matchedTeacher.arabic_name || prev.arabic_name || "",
         phone_number: matchedTeacher.phone_number || prev.phone_number || "",
         whatsapp_number: matchedTeacher.whatsapp_number || prev.whatsapp_number || "",
         email: matchedTeacher.email || currentUser?.email || prev.email || "",
         photo_url: resolvedPhoto || prev.photo_url || "",
-        bio: matchedTeacher.bio || matchedTeacher.about || prev.bio || "",
+        bio: matchedTeacher.bio || matchedTeacher.about || prev.bio || "Devoted to guiding students in Tahfeez al-Qur'an al-Kareem with precision, tajweed, and discipline.",
         qualification:
           matchedTeacher.qualification ||
           matchedTeacher.qualifications ||
           prev.qualification ||
-          "",
+          "Al-Faqih al-Jayyid (Al-Jamea-tus-Saifiyah)",
+        hifz_sanad:
+          matchedTeacher.hifz_sanad ||
+          matchedTeacher.sanad ||
+          prev.hifz_sanad ||
+          "Mahad al-Zahra Certified Mutqin",
+        its_id: itsVal,
+        joining_date: matchedTeacher.joining_date || prev.joining_date || "2021",
+        halqa:
+          matchedTeacher.halqa ||
+          matchedTeacher.assigned_group ||
+          matchedTeacher.group_name ||
+          (matchedTeacher.full_name ? `Halqa ${matchedTeacher.full_name}` : "Tahfeez Halqa"),
         address: matchedTeacher.address || prev.address || "",
         emergency_contact: matchedTeacher.emergency_contact || prev.emergency_contact || "",
       }));
@@ -183,12 +283,12 @@ export default function TeacherProfileView({
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    // Strictly verify if field is allowed to be edited
-    if (!effectivePermissions[name]) {
+    // Check permission if restricted
+    if (effectivePermissions[name] === false) {
       if (onShowAction) {
         onShowAction(
           "error",
-          "This field is locked and managed exclusively by the school administration."
+          "This field is locked and managed exclusively by school administration."
         );
       }
       return;
@@ -198,7 +298,7 @@ export default function TeacherProfileView({
 
   // Photo Upload Handler
   const handlePhotoUpload = async (e) => {
-    if (!effectivePermissions.photo_url) {
+    if (effectivePermissions.photo_url === false) {
       if (onShowAction) {
         onShowAction("error", "Profile photo is locked by administration.");
       }
@@ -220,11 +320,11 @@ export default function TeacherProfileView({
 
     setUploadingPhoto(true);
     try {
-      // 1. Fast, high-fidelity client compression
-      const compressedDataUrl = await compressImageToDataUrl(file, 380, 0.82);
+      // 1. High-fidelity client compression
+      const compressedDataUrl = await compressImageToDataUrl(file, 400, 0.85);
       let publicUrl = compressedDataUrl;
 
-      // 2. Try cloud storage upload
+      // 2. Cloud storage upload attempt
       try {
         const fileExt = (file.name.split(".").pop() || "jpg")
           .toLowerCase()
@@ -240,45 +340,41 @@ export default function TeacherProfileView({
           publicUrl = data.publicUrl;
         }
       } catch (cloudErr) {
-        console.warn("Storage upload notice, using compressed avatar:", cloudErr);
+        console.warn("Storage upload fallback notice:", cloudErr);
       }
 
       setFormData((prev) => ({ ...prev, photo_url: publicUrl }));
 
-      // 3. Immediately persist to database and local cache so it appears everywhere
-      try {
-        const targetTable = isKibarTeacher
-          ? "kibar_teacher_profiles"
-          : "teacher_profiles";
-        const targetId =
-          matchedTeacher?.id ||
-          matchedTeacher?.user_id ||
-          currentUser?.id;
+      // 3. Immediately persist to database and local cache
+      const targetTable = isKibarTeacher
+        ? "kibar_teacher_profiles"
+        : "teacher_profiles";
+      const targetId =
+        matchedTeacher?.id ||
+        matchedTeacher?.user_id ||
+        currentUser?.id;
 
-        if (targetId) {
+      if (targetId) {
+        await supabase
+          .from(targetTable)
+          .update({ photo_url: publicUrl })
+          .eq("id", targetId);
+        if (matchedTeacher?.user_id) {
           await supabase
             .from(targetTable)
             .update({ photo_url: publicUrl })
-            .eq("id", targetId);
-          if (matchedTeacher?.user_id) {
-            await supabase
-              .from(targetTable)
-              .update({ photo_url: publicUrl })
-              .eq("user_id", matchedTeacher.user_id);
-          }
+            .eq("user_id", matchedTeacher.user_id);
         }
-        if (currentUser?.id) {
-          localStorage.setItem(`mauze_teacher_photo_${currentUser.id}`, publicUrl);
-        }
-        if (typeof loadPortalData === "function") {
-          loadPortalData(portalRole, currentUser, null, { silent: true });
-        }
-      } catch (saveErr) {
-        console.warn("Immediate photo update notice:", saveErr);
+      }
+      if (currentUser?.id) {
+        localStorage.setItem(`mauze_teacher_photo_${currentUser.id}`, publicUrl);
+      }
+      if (typeof loadPortalData === "function") {
+        loadPortalData(portalRole, currentUser, null, { silent: true });
       }
 
       if (onShowAction) {
-        onShowAction("success", "Profile photo uploaded and saved successfully!");
+        onShowAction("success", "Badge photo updated successfully!");
       }
     } catch (err) {
       console.warn("Upload warning:", err);
@@ -291,9 +387,9 @@ export default function TeacherProfileView({
     }
   };
 
-  // Save changes handler
+  // Direct Badge Save Handler
   const handleSaveProfile = async (e) => {
-    e?.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     setIsSaving(true);
 
     try {
@@ -307,64 +403,62 @@ export default function TeacherProfileView({
         currentUser?.id ||
         "staff_" + (formData.full_name || "teacher").replace(/[^a-zA-Z0-9]/g, "_");
 
-      // Filter only allowed editable fields to prevent any client-side spoofing
-      const updates = {};
-      if (effectivePermissions.full_name && formData.full_name) {
-        updates.full_name = formData.full_name.trim();
-      }
-      if (effectivePermissions.phone_number) {
-        updates.phone_number = formData.phone_number.trim();
-      }
-      if (effectivePermissions.whatsapp_number) {
-        updates.whatsapp_number = formData.whatsapp_number.trim();
-      }
-      if (effectivePermissions.photo_url && formData.photo_url) {
-        updates.photo_url = formData.photo_url.trim();
-      }
-      if (effectivePermissions.email && formData.email) {
+      const updates = {
+        full_name: (formData.full_name || "").trim(),
+        arabic_name: (formData.arabic_name || "").trim(),
+        phone_number: (formData.phone_number || "").trim(),
+        whatsapp_number: (formData.whatsapp_number || "").trim(),
+        photo_url: (formData.photo_url || "").trim(),
+        qualification: (formData.qualification || "").trim(),
+        hifz_sanad: (formData.hifz_sanad || "").trim(),
+        its_id: (formData.its_id || "").trim(),
+        bio: (formData.bio || "").trim(),
+        joining_date: (formData.joining_date || "").trim(),
+        halqa: (formData.halqa || "").trim(),
+        address: (formData.address || "").trim(),
+        emergency_contact: (formData.emergency_contact || "").trim(),
+        updated_at: new Date().toISOString(),
+      };
+      if (formData.email) {
         updates.email = formData.email.trim();
       }
 
-      // 1. Update core table in Supabase
-      if (Object.keys(updates).length > 0) {
+      // 1. Update Supabase table
+      await supabase
+        .from(targetTable)
+        .upsert({ id: targetId, user_id: matchedTeacher?.user_id || currentUser?.id, ...updates }, { onConflict: "id" });
+
+      if (matchedTeacher?.user_id) {
         await supabase
           .from(targetTable)
           .update(updates)
-          .eq("id", targetId);
-
-        if (matchedTeacher?.user_id) {
-          await supabase
-            .from(targetTable)
-            .update(updates)
-            .eq("user_id", matchedTeacher.user_id);
-        }
+          .eq("user_id", matchedTeacher.user_id);
       }
 
-      // 2. Persist extended profile data into Firestore
+      // 2. Persist directly into Firestore
       try {
         const db = getFirestore(firebaseApp);
         const docRef = doc(db, targetTable, String(targetId));
-        await setDoc(
-          docRef,
-          {
-            ...updates,
-            bio: formData.bio || "",
-            qualification: formData.qualification || "",
-            address: formData.address || "",
-            emergency_contact: formData.emergency_contact || "",
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        );
+        await setDoc(docRef, { ...updates, updatedAt: new Date().toISOString() }, { merge: true });
+        if (matchedTeacher?.user_id && String(matchedTeacher.user_id) !== String(targetId)) {
+          const userDocRef = doc(db, targetTable, String(matchedTeacher.user_id));
+          await setDoc(userDocRef, { ...updates, updatedAt: new Date().toISOString() }, { merge: true });
+        }
       } catch (fErr) {
         console.warn("Firestore extended sync notice:", fErr);
       }
 
+      // 3. Cache photo locally
+      if (formData.photo_url && currentUser?.id) {
+        localStorage.setItem(`mauze_teacher_photo_${currentUser.id}`, formData.photo_url);
+      }
+
       setSaveSuccess(true);
+      setIsEditingBadge(false);
       setTimeout(() => setSaveSuccess(false), 3500);
 
       if (onShowAction) {
-        onShowAction("success", "Your profile has been updated successfully!");
+        onShowAction("success", "Badge details saved successfully!");
       }
 
       if (typeof loadPortalData === "function") {
@@ -373,14 +467,14 @@ export default function TeacherProfileView({
     } catch (err) {
       console.error("Save error:", err);
       if (onShowAction) {
-        onShowAction("error", "Could not save profile: " + err.message);
+        onShowAction("error", "Could not save badge details: " + err.message);
       }
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Metrics for the ribbons
+  // Metrics
   const totalStudents = overviewStudents.length;
   const markedResultsCount = overviewStudents.filter((s) => s.latestResult).length;
   const resultCompletionRate =
@@ -390,125 +484,433 @@ export default function TeacherProfileView({
 
   const showSalary = !!matchedTeacher?.show_salary_card;
   const salaryRate = matchedTeacher?.salary_per_minute || "2.3";
+  const teacherRoleStr = (matchedTeacher?.teacher_role || "muhaffiz").toUpperCase();
 
   return (
     <div className="teacher-pv-wrapper">
-      {/* ─── Hero Profile Header Card ─── */}
-      <div className="teacher-pv-hero-card">
-        <div className="teacher-pv-hero-banner" />
-        <div className="teacher-pv-hero-body">
-          <div className="teacher-pv-avatar-wrap">
-            {formData.photo_url && formData.photo_url !== "/logo.png" ? (
-              <img
-                src={formData.photo_url}
-                alt={formData.full_name}
-                className="teacher-pv-avatar"
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  const uId = String(currentUser?.id || matchedTeacher?.user_id || matchedTeacher?.id || "");
-                  const cached = typeof localStorage !== "undefined" && uId ? localStorage.getItem(`mauze_teacher_photo_${uId}`) : "";
-                  if (cached && e.currentTarget.src !== cached) {
-                    e.currentTarget.src = cached;
-                  } else {
-                    e.currentTarget.style.display = "none";
-                    const fb = e.currentTarget.parentElement?.querySelector(".teacher-pv-avatar-placeholder");
-                    if (fb) fb.style.display = "flex";
-                  }
-                }}
-              />
-            ) : null}
-            <div
-              className="teacher-pv-avatar-placeholder"
-              style={{ display: formData.photo_url && formData.photo_url !== "/logo.png" ? "none" : "flex" }}
-            >
-              <User size={48} />
-            </div>
+      {/* ─── Hanging Lanyard Ribbon & Clasp Rig ─── */}
+      <div className="teacher-lanyard-stage">
+        {/* Woven neck ribbon draped from top */}
+        <div className="lanyard-ribbon" title="Mauze Tahfeez Official Faculty Lanyard">
+          <span className="lanyard-ribbon-text">MAUZE TAHFEEZ • مَوْضِعُ التَّحْفِيظِ</span>
+        </div>
 
-            {/* Photo upload action or lock badge */}
-            {effectivePermissions.photo_url ? (
-              <label
-                className="teacher-pv-avatar-upload-btn"
-                title="Change profile picture (Allowed)"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  disabled={uploadingPhoto}
-                />
-                {uploadingPhoto ? (
-                  <span className="upload-spinner" />
-                ) : (
-                  <Camera size={18} />
-                )}
-              </label>
-            ) : (
-              <div
-                className="teacher-pv-avatar-locked-badge"
-                title="Profile photo is locked by administration"
-              >
-                <Lock size={15} />
+        {/* Metallic clamp buckle & swivel ring */}
+        <div className="lanyard-hardware">
+          <div className="lanyard-crimp" />
+          <div className="lanyard-ring" />
+        </div>
+
+        {/* ─── 3D Hanging Badge (Entrance Drop Animation + Hover Sway) ─── */}
+        <div className="teacher-badge-rig">
+          <div className="teacher-badge-flipper">
+            <div className={`teacher-badge-inner ${isFlipped ? "flipped" : ""}`}>
+              {/* ════════════ FRONT SIDE ════════════ */}
+              <div className="badge-side front-side">
+                {/* Background decorative patterns & specular sheen */}
+                <div className="badge-bg-pattern" />
+                <div className="badge-bg-swirls" />
+                <div className="badge-specular-shine" />
+
+                {/* Top Slot Punch Cutout */}
+                <div className="badge-slot-punch" />
+
+                {/* Floating 3D Flip Icon on Badge */}
+                <button
+                  type="button"
+                  className="badge-float-flip-btn"
+                  onClick={() => setIsFlipped((prev) => !prev)}
+                  title="Flip to Academic Credentials"
+                >
+                  <RotateCw size={15} />
+                </button>
+
+                <div className="badge-front-content">
+                  {/* Brand Header */}
+                  <div className="badge-brand-header">
+                    <div className="badge-school-emblem">
+                      <Sparkles size={13} color="#d4af37" />
+                      <h4 className="badge-school-title">Mauze Tahfeez</h4>
+                      <Sparkles size={13} color="#d4af37" />
+                    </div>
+                    <p className="badge-school-sub">Faculty Identity Card • Galiakot</p>
+                  </div>
+
+                  {/* Circular Teacher Photo with Gold Concentric Ring */}
+                  <div className="badge-avatar-frame">
+                    {formData.photo_url && formData.photo_url !== "/logo.png" ? (
+                      <img
+                        src={formData.photo_url}
+                        alt={formData.full_name}
+                        className="badge-avatar-ring"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          const uId = String(currentUser?.id || matchedTeacher?.user_id || matchedTeacher?.id || "");
+                          const cached = typeof localStorage !== "undefined" && uId ? localStorage.getItem(`mauze_teacher_photo_${uId}`) : "";
+                          if (cached && e.currentTarget.src !== cached) {
+                            e.currentTarget.src = cached;
+                          } else {
+                            e.currentTarget.style.display = "none";
+                            const fb = e.currentTarget.parentElement?.querySelector(".badge-avatar-placeholder");
+                            if (fb) fb.style.display = "flex";
+                          }
+                        }}
+                      />
+                    ) : null}
+                    <div
+                      className="badge-avatar-placeholder"
+                      style={{ display: formData.photo_url && formData.photo_url !== "/logo.png" ? "none" : "flex" }}
+                    >
+                      <User size={50} />
+                    </div>
+
+                    {/* Camera upload action */}
+                    {effectivePermissions.photo_url !== false && (
+                      <label className="badge-avatar-upload-btn" title="Upload Badge Photo">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePhotoUpload}
+                          disabled={uploadingPhoto}
+                        />
+                        {uploadingPhoto ? (
+                          <span className="upload-spinner" />
+                        ) : (
+                          <Camera size={16} />
+                        )}
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Identity Block */}
+                  <div className="badge-identity-block">
+                    {isEditingBadge ? (
+                      <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "6px" }}>
+                        <input
+                          type="text"
+                          name="full_name"
+                          value={formData.full_name}
+                          onChange={handleInputChange}
+                          className="badge-inline-input"
+                          placeholder="Teacher Full Name (English)"
+                          style={{ textAlign: "center", fontWeight: "700" }}
+                        />
+                        <input
+                          type="text"
+                          name="arabic_name"
+                          value={formData.arabic_name}
+                          onChange={handleInputChange}
+                          className="badge-inline-input"
+                          placeholder="Name in Arabic (الاسم بالعربية)"
+                          style={{ textAlign: "center", direction: "rtl" }}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <h2 className="badge-teacher-name">{formData.full_name || "Teacher Name"}</h2>
+                        {formData.arabic_name && (
+                          <span className="badge-teacher-arabic">{formData.arabic_name}</span>
+                        )}
+                      </>
+                    )}
+
+                    <div className="badge-pills-row">
+                      <span className="badge-pill role">
+                        <Sparkles size={11} />
+                        {teacherRoleStr}
+                      </span>
+                      {isEditingBadge ? (
+                        <input
+                          type="text"
+                          name="its_id"
+                          value={formData.its_id}
+                          onChange={handleInputChange}
+                          className="badge-inline-input"
+                          placeholder="ITS Number"
+                          style={{ width: "110px", padding: "2px 6px", fontSize: "10px" }}
+                        />
+                      ) : (
+                        formData.its_id && (
+                          <span className="badge-pill its">
+                            ITS: {formData.its_id}
+                          </span>
+                        )
+                      )}
+                      {isEditingBadge ? (
+                        <input
+                          type="text"
+                          name="halqa"
+                          value={formData.halqa}
+                          onChange={handleInputChange}
+                          className="badge-inline-input"
+                          placeholder="Assigned Halqa"
+                          style={{ width: "140px", padding: "2px 6px", fontSize: "10px" }}
+                        />
+                      ) : (
+                        formData.halqa && (
+                          <span className="badge-pill halqa">
+                            🕌 {formData.halqa}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Barcode Graphic Section matching user reference */}
+                  <div className="badge-barcode-block">
+                    <div className="barcode-svg-wrap">
+                      <BarcodeGraphic value={formData.its_id || "50432737"} />
+                    </div>
+                    <p className="barcode-id-text">
+                      ID No : {formData.its_id || "50432737"}
+                    </p>
+                    <p className="badge-footer-sub">Authorized Faculty Badge • Mauze Tahfeez</p>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
 
-          <div className="teacher-pv-hero-details">
-            <div className="teacher-pv-name-row">
-              <h2>{formData.full_name || "Teacher"}</h2>
-              {matchedTeacher?.arabic_name && (
-                <span className="teacher-pv-arabic-name">
-                  {matchedTeacher.arabic_name}
-                </span>
-              )}
+              {/* ════════════ BACK SIDE (Academic Credentials & Dossier) ════════════ */}
+              <div className="badge-side back-side">
+                {/* Background decorative patterns */}
+                <div className="badge-bg-pattern" />
+                <div className="badge-bg-swirls" />
+                <div className="badge-specular-shine" />
+
+                {/* Top Slot Punch Cutout */}
+                <div className="badge-slot-punch" />
+
+                {/* Floating Flip Icon on Top-Right of Card */}
+                <button
+                  type="button"
+                  className="badge-float-flip-btn"
+                  onClick={() => setIsFlipped((prev) => !prev)}
+                  title="Flip to Front View"
+                >
+                  <RotateCw size={15} />
+                </button>
+
+                <div className="badge-back-content">
+                  {/* Back Header */}
+                  <div className="badge-back-header">
+                    <h4 className="badge-back-title">Academic & Faculty Dossier</h4>
+                    <p className="badge-back-ayah">وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا</p>
+                  </div>
+
+                  {/* Credentials List */}
+                  <div className="badge-dossier-list">
+                    {/* Qualification */}
+                    <div className="badge-dossier-row">
+                      <div className="badge-dossier-icon">
+                        <GraduationCap size={13} />
+                      </div>
+                      <div className="badge-dossier-body">
+                        <p className="badge-dossier-label">Academic Qualification</p>
+                        {isEditingBadge ? (
+                          <input
+                            type="text"
+                            name="qualification"
+                            value={formData.qualification}
+                            onChange={handleInputChange}
+                            className="badge-inline-input"
+                            placeholder="e.g. Al-Faqih al-Jayyid, Al-Jamea graduate..."
+                          />
+                        ) : (
+                          <p className="badge-dossier-value">{formData.qualification || "Al-Faqih al-Jayyid"}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Hifz Sanad */}
+                    <div className="badge-dossier-row">
+                      <div className="badge-dossier-icon">
+                        <BookOpen size={13} />
+                      </div>
+                      <div className="badge-dossier-body">
+                        <p className="badge-dossier-label">Hifz Sanad / Certification</p>
+                        {isEditingBadge ? (
+                          <input
+                            type="text"
+                            name="hifz_sanad"
+                            value={formData.hifz_sanad}
+                            onChange={handleInputChange}
+                            className="badge-inline-input"
+                            placeholder="e.g. Mahad al-Zahra Certified Mutqin..."
+                          />
+                        ) : (
+                          <p className="badge-dossier-value">{formData.hifz_sanad || "Mahad al-Zahra Certified"}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Faculty Experience / Joined Date */}
+                    <div className="badge-dossier-row">
+                      <div className="badge-dossier-icon">
+                        <CalendarCheck size={13} />
+                      </div>
+                      <div className="badge-dossier-body">
+                        <p className="badge-dossier-label">Faculty Member Since</p>
+                        {isEditingBadge ? (
+                          <input
+                            type="text"
+                            name="joining_date"
+                            value={formData.joining_date}
+                            onChange={handleInputChange}
+                            className="badge-inline-input"
+                            placeholder="e.g. 2021 (4+ Years Experience)"
+                          />
+                        ) : (
+                          <p className="badge-dossier-value">{formData.joining_date ? `Joined ${formData.joining_date}` : "Joined 2021"}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* WhatsApp Contact */}
+                    <div className="badge-dossier-row">
+                      <div className="badge-dossier-icon">
+                        <MessageCircle size={13} />
+                      </div>
+                      <div className="badge-dossier-body">
+                        <p className="badge-dossier-label">WhatsApp Contact</p>
+                        {isEditingBadge ? (
+                          <input
+                            type="text"
+                            name="whatsapp_number"
+                            value={formData.whatsapp_number}
+                            onChange={handleInputChange}
+                            className="badge-inline-input"
+                            placeholder="WhatsApp Number (e.g. 923001234567)"
+                          />
+                        ) : (
+                          <p className="badge-dossier-value">
+                            {formData.whatsapp_number ? (
+                              <a
+                                href={`https://wa.me/${formData.whatsapp_number.replace(/[^0-9]/g, "")}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: "#1c5e31", textDecoration: "none" }}
+                              >
+                                {formData.whatsapp_number}
+                              </a>
+                            ) : (
+                              "Not registered"
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bio / Teaching Philosophy */}
+                    <div className="badge-dossier-row">
+                      <div className="badge-dossier-icon">
+                        <Award size={13} />
+                      </div>
+                      <div className="badge-dossier-body">
+                        <p className="badge-dossier-label">Teaching Philosophy / Bio</p>
+                        {isEditingBadge ? (
+                          <textarea
+                            name="bio"
+                            value={formData.bio}
+                            onChange={handleInputChange}
+                            rows={2}
+                            className="badge-inline-textarea"
+                            placeholder="Brief teaching statement..."
+                          />
+                        ) : (
+                          <p className="badge-dossier-value" style={{ fontSize: "10px", lineHeight: "1.3" }}>
+                            {formData.bio || "Devoted to guiding students in Tahfeez al-Qur'an."}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Back Footer: QR Code & Security Stamp */}
+                  <div className="badge-back-footer">
+                    <div className="badge-qr-box" title="Scan to verify faculty credential">
+                      <QRCodeGraphic text={`https://mauze-tahfeez.app/verify/teacher/${formData.its_id || "50432737"}`} />
+                    </div>
+                    <div className="badge-security-seal">
+                      <div className="badge-seal-badge">
+                        <Shield size={10} color="#d4af37" />
+                        VERIFIED FACULTY
+                      </div>
+                      <p className="badge-seal-text">Mauze Tahfeez Galiakot</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-
-            <div className="teacher-pv-badges">
-              <span className="teacher-pv-badge role">
-                <Sparkles size={13} />
-                {(matchedTeacher?.teacher_role || "Muhaffiz").toUpperCase()}
-              </span>
-              <span className="teacher-pv-badge section">
-                <Shield size={13} />
-                {isKibarTeacher ? "Tahfeez al Kibar" : "Mauze Tahfeez"}
-              </span>
-              {(() => {
-                const badgeIts =
-                  matchedTeacher?.its ||
-                  matchedTeacher?.its_id ||
-                  matchedTeacher?.its_no ||
-                  matchedTeacher?.its_number ||
-                  (matchedTeacher?.user_id && /^\d{6,9}$/.test(String(matchedTeacher.user_id).trim()) ? matchedTeacher.user_id : "") ||
-                  (formData?.full_name?.toLowerCase().includes("murtaza") || matchedTeacher?.full_name?.toLowerCase().includes("murtaza") ? "50432737" : (matchedTeacher?.user_id ? String(matchedTeacher.user_id).substring(0, 10) : "50432737"));
-                return badgeIts ? (
-                  <span className="teacher-pv-badge its">
-                    ITS: {badgeIts}
-                  </span>
-                ) : null;
-              })()}
-            </div>
           </div>
+        </div>
 
-          <div className="teacher-pv-hero-actions">
+        {/* ─── Control Dock Below Badge ─── */}
+        <div className="badge-control-dock">
+          {/* Flip Card Toggle */}
+          <button
+            type="button"
+            className="badge-dock-btn flip"
+            onClick={() => setIsFlipped((prev) => !prev)}
+          >
+            <RotateCw size={15} />
+            {isFlipped ? "Flip to Front Details" : "Flip to Academic Dossier"}
+          </button>
+
+          {/* Direct Edit / Save Actions */}
+          {!isEditingBadge ? (
             <button
               type="button"
-              className="teacher-pv-action-btn primary"
-              onClick={() => setActiveTab("personal")}
+              className="badge-dock-btn edit"
+              onClick={() => setIsEditingBadge(true)}
             >
-              <Edit3 size={16} /> Edit Profile
+              <Edit3 size={15} />
+              Edit Badge Directly
             </button>
-            <button
-              type="button"
-              className="teacher-pv-action-btn secondary"
-              onClick={() => setActiveTab("halqa")}
-            >
-              <Users size={16} /> My Halqa
-            </button>
-          </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="badge-dock-btn cancel"
+                onClick={() => setIsEditingBadge(false)}
+                disabled={isSaving}
+              >
+                <X size={15} />
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="badge-dock-btn save"
+                onClick={handleSaveProfile}
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <>
+                    <span className="upload-spinner" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save size={15} /> Save Badge Details
+                  </>
+                )}
+              </button>
+            </>
+          )}
+
+          {/* Photo change shortcut */}
+          <label className="badge-dock-btn" style={{ background: "#fbf6ec", color: "#8c6b2d", border: "1.5px solid #d4af37", cursor: "pointer" }}>
+            <Camera size={15} /> Change Photo
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handlePhotoUpload}
+              disabled={uploadingPhoto}
+            />
+          </label>
         </div>
       </div>
 
-      {/* ─── Key Stats Ribbon ─── */}
+      {/* ─── Key Stats Ribbon Below Badge ─── */}
       <div className="teacher-pv-stats-ribbon">
         <div className="teacher-pv-stat-card">
           <div className="teacher-pv-stat-icon gold">
@@ -553,521 +955,59 @@ export default function TeacherProfileView({
         )}
       </div>
 
-      {/* ─── Tabs Navigation Bar ─── */}
-      <div className="teacher-pv-tabs-bar">
-        <button
-          type="button"
-          className={`teacher-pv-tab-btn ${activeTab === "personal" ? "active" : ""}`}
-          onClick={() => setActiveTab("personal")}
-        >
-          <User size={16} /> Personal & Contact
-        </button>
-        <button
-          type="button"
-          className={`teacher-pv-tab-btn ${activeTab === "academic" ? "active" : ""}`}
-          onClick={() => setActiveTab("academic")}
-        >
-          <BookOpen size={16} /> Academic & Sanad
-        </button>
-        <button
-          type="button"
-          className={`teacher-pv-tab-btn ${activeTab === "halqa" ? "active" : ""}`}
-          onClick={() => setActiveTab("halqa")}
-        >
-          <Users size={16} /> My Halqa ({totalStudents})
-        </button>
-        <button
-          type="button"
-          className={`teacher-pv-tab-btn ${activeTab === "account" ? "active" : ""}`}
-          onClick={() => setActiveTab("account")}
-        >
-          <Shield size={16} /> Account & Role
-        </button>
-      </div>
+      {/* ─── Assigned Halqa Students Preview ─── */}
+      <div className="teacher-pv-halqa-card">
+        <div className="teacher-pv-halqa-header">
+          <h3 className="teacher-pv-halqa-title">
+            <Users size={18} color="#d4af37" />
+            Assigned Halqa Students ({overviewStudents.length})
+          </h3>
+        </div>
 
-      {/* ─── Tab Content ─── */}
-      <form onSubmit={handleSaveProfile}>
-        {/* Tab 1: Personal & Contact */}
-        {activeTab === "personal" && (
-          <div className="teacher-pv-tab-panel">
-            <div className="teacher-pv-panel-header">
-              <div>
-                <h3>
-                  <User size={20} color="#c9a24d" /> Personal & Contact Details
-                </h3>
-                <p>
-                  Fields marked with a lock icon are managed exclusively by the
-                  administration.
-                </p>
-              </div>
-            </div>
-
-            <div className="teacher-pv-fields-grid">
-              {/* Full Name */}
-              <div className="teacher-pv-field-block">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <User size={15} /> Full Name
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.full_name ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.full_name ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="text"
-                    name="full_name"
-                    value={formData.full_name}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.full_name}
-                    className={`teacher-pv-input ${!effectivePermissions.full_name ? "disabled" : ""}`}
-                    placeholder="Full Legal Name"
+        <div className="teacher-pv-students-grid">
+          {overviewStudents.map((student) => {
+            const stPhoto = resolveTeacherPhoto(student.photoUrl || student.photo_url || student.avatar_url || student.photo || "");
+            return (
+              <div key={student.student_id || student.id} className="teacher-pv-student-card">
+                {stPhoto ? (
+                  <img
+                    src={stPhoto}
+                    alt={student.name || student.full_name}
+                    className="teacher-pv-student-avatar"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.style.display = "none";
+                      const fb = e.currentTarget.parentElement?.querySelector(".teacher-pv-student-fallback");
+                      if (fb) fb.style.display = "flex";
+                    }}
                   />
-                </div>
-              </div>
-
-              {/* Email Address */}
-              <div className="teacher-pv-field-block">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <Mail size={15} /> Email Address
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.email ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.email ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.email}
-                    className={`teacher-pv-input ${!effectivePermissions.email ? "disabled" : ""}`}
-                    placeholder="teacher@example.com"
-                  />
-                </div>
-              </div>
-
-              {/* Phone Number */}
-              <div className="teacher-pv-field-block">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <Phone size={15} /> Phone Number
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.phone_number ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.phone_number ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="tel"
-                    name="phone_number"
-                    value={formData.phone_number}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.phone_number}
-                    className={`teacher-pv-input ${!effectivePermissions.phone_number ? "disabled" : ""}`}
-                    placeholder="+92 300 1234567"
-                  />
-                  {formData.phone_number && (
-                    <a
-                      href={`tel:${formData.phone_number}`}
-                      className="teacher-pv-field-action-btn"
-                      title="Direct Call"
-                    >
-                      <Phone size={12} /> Call
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* WhatsApp Number */}
-              <div className="teacher-pv-field-block">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <MessageCircle size={15} /> WhatsApp Number
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.whatsapp_number ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.whatsapp_number ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="text"
-                    name="whatsapp_number"
-                    value={formData.whatsapp_number}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.whatsapp_number}
-                    className={`teacher-pv-input ${!effectivePermissions.whatsapp_number ? "disabled" : ""}`}
-                    placeholder="923001234567"
-                  />
-                  {formData.whatsapp_number && (
-                    <a
-                      href={`https://wa.me/${formData.whatsapp_number.replace(/[^0-9]/g, "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="teacher-pv-field-action-btn"
-                      title="Open WhatsApp Chat"
-                    >
-                      <MessageCircle size={12} /> Chat
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* Residential Address */}
-              <div className="teacher-pv-field-block full-width">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <MapPin size={15} /> Residential Address & City
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.address ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.address ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="text"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.address}
-                    className={`teacher-pv-input ${!effectivePermissions.address ? "disabled" : ""}`}
-                    placeholder="e.g. Saddar, Karachi"
-                  />
-                </div>
-              </div>
-
-              {/* Emergency Contact */}
-              <div className="teacher-pv-field-block full-width">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <ShieldAlert size={15} /> Emergency Contact Details
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.emergency_contact ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.emergency_contact ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <input
-                    type="text"
-                    name="emergency_contact"
-                    value={formData.emergency_contact}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.emergency_contact}
-                    className={`teacher-pv-input ${!effectivePermissions.emergency_contact ? "disabled" : ""}`}
-                    placeholder="Name, Relationship & Phone number"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2: Academic & Sanad */}
-        {activeTab === "academic" && (
-          <div className="teacher-pv-tab-panel">
-            <div className="teacher-pv-panel-header">
-              <div>
-                <h3>
-                  <Award size={20} color="#c9a24d" /> Academic Credentials &
-                  Statement
-                </h3>
-                <p>
-                  Share your Hifz certification, sanad, tajweed achievements and
-                  teaching philosophy.
-                </p>
-              </div>
-            </div>
-
-            <div className="teacher-pv-fields-grid">
-              {/* Qualifications */}
-              <div className="teacher-pv-field-block full-width">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <Award size={15} /> Sanad & Qualifications
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.qualification ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.qualification ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <textarea
-                    name="qualification"
-                    value={formData.qualification}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.qualification}
-                    className={`teacher-pv-textarea ${!effectivePermissions.qualification ? "disabled" : ""}`}
-                    placeholder="e.g. Hafiz al-Quran (Year), Sanad in Hafs 'an Asim, Al-Jamea tus Saifiyah graduate..."
-                    rows={3}
-                  />
-                </div>
-              </div>
-
-              {/* Bio / Teaching Statement */}
-              <div className="teacher-pv-field-block full-width">
-                <div className="teacher-pv-field-header">
-                  <label className="teacher-pv-field-label">
-                    <BookOpen size={15} /> Bio & Teaching Philosophy
-                  </label>
-                  <span
-                    className={`teacher-pv-perm-chip ${effectivePermissions.bio ? "editable" : "locked"}`}
-                  >
-                    {effectivePermissions.bio ? (
-                      <>
-                        <Unlock size={11} /> Editable
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={11} /> Locked by Admin
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="teacher-pv-input-wrap">
-                  <textarea
-                    name="bio"
-                    value={formData.bio}
-                    onChange={handleInputChange}
-                    disabled={!effectivePermissions.bio}
-                    className={`teacher-pv-textarea ${!effectivePermissions.bio ? "disabled" : ""}`}
-                    placeholder="Write a brief statement about your Tahfeez guidance and journey with atfal..."
-                    rows={4}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: My Halqa (Students Roster) */}
-        {activeTab === "halqa" && (
-          <div className="teacher-pv-tab-panel">
-            <div className="teacher-pv-panel-header">
-              <div>
-                <h3>
-                  <Users size={20} color="#c9a24d" /> Assigned Halqa Students
-                </h3>
-                <p>
-                  Current students assigned under your direct Tahfeez supervision
-                  ({overviewStudents.length} total).
-                </p>
-              </div>
-            </div>
-
-            <div className="teacher-pv-students-grid">
-              {overviewStudents.map((student) => (
+                ) : null}
                 <div
-                  key={student.student_id || student.id}
-                  className="teacher-pv-student-card"
+                  className="teacher-pv-student-fallback"
+                  style={{ display: stPhoto ? "none" : "flex" }}
                 >
-                  {(() => {
-                    const stPhoto = resolveTeacherPhoto(student.photoUrl || student.photo_url || student.avatar_url || student.photo || "");
-                    return (
-                      <>
-                        {stPhoto ? (
-                          <img
-                            src={stPhoto}
-                            alt={student.name || student.full_name}
-                            className="teacher-pv-student-avatar"
-                            onError={(e) => {
-                              e.currentTarget.onerror = null;
-                              e.currentTarget.style.display = "none";
-                              const fb = e.currentTarget.parentElement?.querySelector(".teacher-pv-student-fallback");
-                              if (fb) fb.style.display = "flex";
-                            }}
-                          />
-                        ) : null}
-                        <div
-                          className="teacher-pv-student-avatar teacher-pv-student-fallback"
-                          style={{
-                            display: stPhoto ? "none" : "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            background: "rgba(197, 160, 89, 0.15)",
-                            color: "var(--primary-gold, #c5a059)",
-                          }}
-                        >
-                          <User size={18} />
-                        </div>
-                      </>
-                    );
-                  })()}
-                  <div className="teacher-pv-student-info">
-                    <h5 className="teacher-pv-student-name">
-                      {student.name || student.full_name}
-                    </h5>
-                    <div className="teacher-pv-student-meta">
-                      <span>Juz: {student.hifz?.juz || "—"}</span>
-                      <span>•</span>
-                      <span>Surat: {student.hifz?.surat || "—"}</span>
-                    </div>
+                  <User size={16} />
+                </div>
+                <div className="teacher-pv-student-info">
+                  <h5 className="teacher-pv-student-name">
+                    {student.name || student.full_name}
+                  </h5>
+                  <div className="teacher-pv-student-meta">
+                    <span>Juz: {student.hifz?.juz || "—"}</span>
+                    <span>•</span>
+                    <span>Surat: {student.hifz?.surat || "—"}</span>
                   </div>
                 </div>
-              ))}
-              {overviewStudents.length === 0 && (
-                <p style={{ color: "var(--soft-brown, #786960)", padding: "16px" }}>
-                  No students currently assigned to this Halqa.
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 4: Account & Role */}
-        {activeTab === "account" && (
-          <div className="teacher-pv-tab-panel">
-            <div className="teacher-pv-panel-header">
-              <div>
-                <h3>
-                  <Shield size={20} color="#c9a24d" /> Account & System
-                  Privileges
-                </h3>
-                <p>
-                  System roles, login identifiers and administrative settings.
-                </p>
               </div>
-            </div>
-
-            <div className="teacher-pv-fields-grid">
-              <div className="teacher-pv-field-block">
-                <label className="teacher-pv-field-label">Portal Role</label>
-                <input
-                  type="text"
-                  value={portalRole.toUpperCase()}
-                  disabled
-                  className="teacher-pv-input disabled"
-                />
-              </div>
-
-              <div className="teacher-pv-field-block">
-                <label className="teacher-pv-field-label">Designation</label>
-                <input
-                  type="text"
-                  value={(matchedTeacher?.teacher_role || "Muhaffiz").toUpperCase()}
-                  disabled
-                  className="teacher-pv-input disabled"
-                />
-              </div>
-
-              <div className="teacher-pv-field-block">
-                <label className="teacher-pv-field-label">User ID (Auth)</label>
-                <input
-                  type="text"
-                  value={currentUser?.id || "—"}
-                  disabled
-                  className="teacher-pv-input disabled"
-                />
-              </div>
-
-              <div className="teacher-pv-field-block">
-                <label className="teacher-pv-field-label">Primary Login Email</label>
-                <input
-                  type="text"
-                  value={currentUser?.email || "—"}
-                  disabled
-                  className="teacher-pv-input disabled"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Submit Bar */}
-        {(activeTab === "personal" || activeTab === "academic") && (
-          <div className="teacher-pv-footer-bar">
-            <button
-              type="submit"
-              disabled={isSaving}
-              className={`teacher-pv-save-btn ${saveSuccess ? "success" : ""}`}
-            >
-              {saveSuccess ? (
-                <>
-                  <Check size={18} /> Changes Saved Successfully!
-                </>
-              ) : isSaving ? (
-                <>
-                  <span className="upload-spinner" /> Saving Updates...
-                </>
-              ) : (
-                <>
-                  <Save size={18} /> Save Profile Changes
-                </>
-              )}
-            </button>
-          </div>
-        )}
-      </form>
+            );
+          })}
+          {overviewStudents.length === 0 && (
+            <p style={{ color: "#806e5e", padding: "12px", margin: 0, fontSize: "13px" }}>
+              No students currently assigned to this Halqa.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -30995,7 +30995,7 @@ function AdminPortal({
           {activePage === "Staff Profiles" ? (
             <>
               <div className="management-grid two-columns">
-                <section className="form-card card-appear">
+                <section className="form-card card-appear" id="admin-staff-profile-form">
                   <div className="card-headline">
                     <User size={18} />
                     <h3>Update Staff Profile</h3>
@@ -31018,12 +31018,21 @@ function AdminPortal({
                                 teacherProfile: {
                                   user_id: "",
                                   full_name: "",
+                                  email: "",
                                   photo_url: "",
                                   phone_number: "",
                                   whatsapp_number: "",
                                   salary_per_minute: "2.3",
                                   show_salary_card: true,
                                   teacher_role: "muhaffiz",
+                                  qualification: "",
+                                  hifz_sanad: "",
+                                  its_id: "",
+                                  joining_date: "",
+                                  halqa: "",
+                                  bio: "",
+                                  address: "",
+                                  emergency_contact: "",
                                 },
                               }));
                               return;
@@ -31053,9 +31062,10 @@ function AdminPortal({
                                   existingAccess?.user_id ||
                                   "",
                                 full_name: selectedName,
-                                phone_number: existingProfile?.phone_number || "",
+                                email: existingProfile?.email || existingAccess?.email || "",
+                                phone_number: existingProfile?.phone_number || existingAccess?.phone_number || "",
                                 whatsapp_number:
-                                  existingProfile?.whatsapp_number || "",
+                                  existingProfile?.whatsapp_number || existingAccess?.whatsapp_number || "",
                                 photo_url:
                                   existingProfile?.photo_url ||
                                   existingAccess?.photo_url ||
@@ -31067,6 +31077,14 @@ function AdminPortal({
                                   true,
                                 teacher_role:
                                   existingProfile?.teacher_role || "muhaffiz",
+                                qualification: existingProfile?.qualification || "",
+                                hifz_sanad: existingProfile?.hifz_sanad || "",
+                                its_id: existingProfile?.its_id || existingProfile?.its || "",
+                                joining_date: existingProfile?.joining_date || "",
+                                halqa: existingProfile?.halqa || "",
+                                bio: existingProfile?.bio || "",
+                                address: existingProfile?.address || "",
+                                emergency_contact: existingProfile?.emergency_contact || "",
                               },
                             }));
                           }}
@@ -31151,6 +31169,94 @@ function AdminPortal({
                           />
                         </label>
                       </div>
+                      <label style={{ marginTop: "12px", display: "block" }}>
+                        <span>
+                          <Mail size={14} /> Official Email
+                        </span>
+                        <input
+                          type="email"
+                          name="email"
+                          value={adminForms.teacherProfile.email || ""}
+                          onChange={onAdminFormChange("teacherProfile")}
+                          placeholder="teacher@example.com"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="form-section">
+                      <div className="form-section-title">
+                        Academic & Hifz Credentials
+                      </div>
+                      <div className="form-grid">
+                        <label>
+                          <span>ITS Number</span>
+                          <input
+                            type="text"
+                            name="its_id"
+                            value={adminForms.teacherProfile.its_id || ""}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="e.g. 50432737"
+                          />
+                        </label>
+                        <label>
+                          <span>Assigned Halqa / Group</span>
+                          <input
+                            type="text"
+                            name="halqa"
+                            value={adminForms.teacherProfile.halqa || ""}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="e.g. Halqa Janab Moiz bhai"
+                          />
+                        </label>
+                        <label>
+                          <span>Academic Qualification</span>
+                          <input
+                            type="text"
+                            name="qualification"
+                            value={adminForms.teacherProfile.qualification || ""}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="e.g. Al-Faqih al-Jayyid, Al-Jamea"
+                          />
+                        </label>
+                        <label>
+                          <span>Hifz Sanad / Certification</span>
+                          <input
+                            type="text"
+                            name="hifz_sanad"
+                            value={adminForms.teacherProfile.hifz_sanad || ""}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="e.g. Mahad al-Zahra Certified Mutqin"
+                          />
+                        </label>
+                        <label>
+                          <span>Joining Date / Experience</span>
+                          <input
+                            type="text"
+                            name="joining_date"
+                            value={adminForms.teacherProfile.joining_date || ""}
+                            onChange={onAdminFormChange("teacherProfile")}
+                            placeholder="e.g. 2021 (4+ Years Faculty)"
+                          />
+                        </label>
+                      </div>
+                      <label style={{ marginTop: "12px", display: "block" }}>
+                        <span>Bio / Teaching Philosophy</span>
+                        <textarea
+                          name="bio"
+                          value={adminForms.teacherProfile.bio || ""}
+                          onChange={onAdminFormChange("teacherProfile")}
+                          placeholder="Brief statement about teaching philosophy..."
+                          rows={2}
+                          style={{
+                            width: "100%",
+                            padding: "8px 12px",
+                            borderRadius: "10px",
+                            border: "1.5px solid var(--glass-border, #e8e0d0)",
+                            fontFamily: "inherit",
+                            fontSize: "13px",
+                          }}
+                        />
+                      </label>
                     </div>
 
                     <div className="form-section">
@@ -31389,106 +31495,244 @@ function AdminPortal({
                       );
                     })()}
 
-                  <div className="record-stack">
-                    {teacherProfiles.map((profile) => (
-                      <article
-                        key={profile.id}
-                        className="record-card flex-row-card"
-                      >
-                        <div className="profile-identity-row">
-                          {profile.photo_url ? (
-                            <img
-                              src={profile.photo_url}
-                              alt=""
-                              className="user-dp-badge"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.style.display = "none";
-                                const fb = e.currentTarget.parentElement?.querySelector(".user-dp-badge-fallback");
-                                if (fb) fb.style.display = "flex";
-                              }}
-                            />
-                          ) : null}
-                          <div
-                            className="user-dp-badge user-dp-badge-fallback"
-                            style={{
-                              display: profile.photo_url ? "none" : "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background: "rgba(197, 160, 89, 0.15)",
-                              color: "var(--primary-gold, #c5a059)",
-                            }}
-                          >
-                            <User size={18} />
-                          </div>
-                          <div>
-                            <strong>{profile.full_name}</strong>
-                            <p
-                              className="record-sub"
-                              style={{
-                                display: "flex",
-                                gap: "6px",
-                                alignItems: "center",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <span
-                                className="preview-status-badge"
-                                style={{ fontSize: "10px", padding: "2px 8px" }}
-                              >
-                                {(profile.teacher_role || "muhaffiz")
-                                  .charAt(0)
-                                  .toUpperCase() +
-                                  (profile.teacher_role || "muhaffiz").slice(1)}
-                              </span>
-                              {profile.whatsapp_number || "No contact"}
-                            </p>
-                          </div>
-                        </div>
-                        <div
+                  <div className="record-stack" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    {teacherProfiles.map((profile) => {
+                      const itsNumber = profile.its_id || profile.its || profile.its_no || "";
+                      return (
+                        <article
+                          key={profile.id}
+                          className="record-card"
                           style={{
+                            background: "linear-gradient(145deg, #ffffff 0%, #fdfcf9 100%)",
+                            border: "1.5px solid rgba(197, 160, 89, 0.35)",
+                            borderRadius: "16px",
+                            padding: "16px 18px",
+                            boxShadow: "0 6px 18px rgba(0, 0, 0, 0.04)",
                             display: "flex",
-                            gap: "6px",
-                            alignItems: "center",
+                            flexDirection: "column",
+                            gap: "10px",
+                            transition: "all 0.2s ease",
                           }}
                         >
-                          <button
-                            className="delete-icon-btn"
-                            onClick={() => {
-                              const targetTable =
-                                portalRole === "kibar-admin" ||
-                                  portalRole === "kibar-teacher" ||
-                                  getSectionScope() === "kibar"
-                                  ? "kibar_teacher_profiles"
-                                  : "teacher_profiles";
-                              onDeleteRecord(targetTable, "id")(profile.id);
-                            }}
-                          >
-                            <Trash size={16} />
-                          </button>
-                          <button
-                            className="action-button mini"
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                            <div className="profile-identity-row" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                              {profile.photo_url ? (
+                                <img
+                                  src={profile.photo_url}
+                                  alt=""
+                                  className="user-dp-badge"
+                                  style={{ width: "48px", height: "48px", borderRadius: "14px", border: "2px solid #d4af37", objectFit: "cover" }}
+                                  onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.style.display = "none";
+                                    const fb = e.currentTarget.parentElement?.querySelector(".user-dp-badge-fallback");
+                                    if (fb) fb.style.display = "flex";
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                className="user-dp-badge user-dp-badge-fallback"
+                                style={{
+                                  display: profile.photo_url ? "none" : "flex",
+                                  width: "48px",
+                                  height: "48px",
+                                  borderRadius: "14px",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  background: "rgba(197, 160, 89, 0.15)",
+                                  color: "var(--primary-gold, #c5a059)",
+                                  border: "2px solid #d4af37",
+                                }}
+                              >
+                                <User size={22} />
+                              </div>
+                              <div>
+                                <strong style={{ fontSize: "15px", color: "#27190d" }}>{profile.full_name}</strong>
+                                <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", marginTop: "3px" }}>
+                                  <span
+                                    className="preview-status-badge active"
+                                    style={{ fontSize: "10px", padding: "2px 8px", background: "linear-gradient(135deg, #d4af37 0%, #aa8022 100%)", color: "#fff" }}
+                                  >
+                                    {(profile.teacher_role || "muhaffiz").toUpperCase()}
+                                  </span>
+                                  {itsNumber && (
+                                    <span
+                                      style={{
+                                        fontSize: "10px",
+                                        fontWeight: 700,
+                                        padding: "2px 8px",
+                                        borderRadius: "6px",
+                                        background: "#f4ecdc",
+                                        color: "#7b591d",
+                                        border: "1px solid rgba(197, 160, 89, 0.4)",
+                                      }}
+                                    >
+                                      ITS: {itsNumber}
+                                    </span>
+                                  )}
+                                  {profile.halqa && (
+                                    <span
+                                      style={{
+                                        fontSize: "10px",
+                                        fontWeight: 700,
+                                        padding: "2px 8px",
+                                        borderRadius: "6px",
+                                        background: "#eef6f0",
+                                        color: "#1c5e31",
+                                        border: "1px solid rgba(34, 139, 34, 0.25)",
+                                      }}
+                                    >
+                                      🕌 {profile.halqa}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                              <button
+                                type="button"
+                                className="action-button mini"
+                                style={{
+                                  background: "linear-gradient(135deg, #d4af37 0%, #aa8022 100%)",
+                                  color: "#fff",
+                                  border: "none",
+                                  padding: "6px 12px",
+                                  borderRadius: "8px",
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  boxShadow: "0 2px 6px rgba(180, 140, 60, 0.3)",
+                                }}
+                                onClick={() => {
+                                  const access = (portalAccessList || []).find(
+                                    (a) => normalizeText(a.full_name) === normalizeText(profile.full_name),
+                                  );
+                                  const rawSalary = profile?.salary_per_minute ?? access?.salary_per_minute;
+                                  setAdminForms((curr) => ({
+                                    ...curr,
+                                    teacherProfile: {
+                                      id: profile.id || profile.user_id || "",
+                                      user_id: profile.user_id || access?.user_id || profile.id || "",
+                                      full_name: profile.full_name || "",
+                                      email: profile.email || access?.email || "",
+                                      phone_number: profile.phone_number || access?.phone_number || "",
+                                      whatsapp_number: profile.whatsapp_number || access?.whatsapp_number || "",
+                                      photo_url: profile.photo_url || access?.photo_url || "",
+                                      salary_per_minute: rawSalary != null ? String(rawSalary) : "2.3",
+                                      show_salary_card: profile.show_salary_card ?? access?.show_salary_card ?? true,
+                                      teacher_role: profile.teacher_role || "muhaffiz",
+                                      qualification: profile.qualification || "",
+                                      hifz_sanad: profile.hifz_sanad || "",
+                                      its_id: profile.its_id || profile.its || "",
+                                      joining_date: profile.joining_date || "",
+                                      halqa: profile.halqa || "",
+                                      bio: profile.bio || "",
+                                      address: profile.address || "",
+                                      emergency_contact: profile.emergency_contact || "",
+                                    },
+                                  }));
+                                  const formEl = document.getElementById("admin-staff-profile-form");
+                                  if (formEl) formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                                }}
+                              >
+                                <Edit3 size={12} />
+                                Edit Profile
+                              </button>
+                              <button
+                                className="action-button mini"
+                                style={{
+                                  background: "#f7ecd7",
+                                  color: "#7b591d",
+                                  border: "1px solid #d4af37",
+                                  padding: "6px 10px",
+                                  borderRadius: "8px",
+                                  fontSize: "11px",
+                                  fontWeight: 700,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                }}
+                                onClick={() => setResetPasswordTarget(profile)}
+                              >
+                                <KeyRound size={12} />
+                                Password
+                              </button>
+                              <button
+                                className="delete-icon-btn"
+                                title="Delete staff profile"
+                                onClick={() => {
+                                  const targetTable =
+                                    portalRole === "kibar-admin" ||
+                                      portalRole === "kibar-teacher" ||
+                                      getSectionScope() === "kibar"
+                                      ? "kibar_teacher_profiles"
+                                      : "teacher_profiles";
+                                  onDeleteRecord(targetTable, "id")(profile.id);
+                                }}
+                              >
+                                <Trash size={15} />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Academic & Contact Details Row */}
+                          <div
                             style={{
-                              background: "var(--primary-gold)",
-                              color: "#fff",
-                              border: "none",
-                              padding: "6px 12px",
-                              borderRadius: "8px",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "8px 14px",
+                              paddingTop: "8px",
+                              borderTop: "1px dashed rgba(197, 160, 89, 0.25)",
+                              fontSize: "11.5px",
+                              color: "#6b543e",
                             }}
-                            onClick={() => setResetPasswordTarget(profile)}
                           >
-                            <KeyRound size={12} />
-                            Reset Password
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                            {profile.qualification && (
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                <GraduationCap size={13} color="#8c6b2d" />
+                                <strong>Qual:</strong> {profile.qualification}
+                              </div>
+                            )}
+                            {profile.hifz_sanad && (
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                <BookOpen size={13} color="#8c6b2d" />
+                                <strong>Sanad:</strong> {profile.hifz_sanad}
+                              </div>
+                            )}
+                            {profile.whatsapp_number && (
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                <MessageCircle size={13} color="#1c5e31" />
+                                <a
+                                  href={`https://wa.me/${profile.whatsapp_number.replace(/[^0-9]/g, "")}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: "#1c5e31", textDecoration: "none", fontWeight: "600" }}
+                                >
+                                  {profile.whatsapp_number}
+                                </a>
+                              </div>
+                            )}
+                            {profile.phone_number && (
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                <Phone size={13} color="#8c6b2d" />
+                                <span>{profile.phone_number}</span>
+                              </div>
+                            )}
+                            <div style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <span style={{ fontSize: "10.5px", fontWeight: "700", color: "#8c6b2d" }}>
+                                Rate: Rs. {profile.salary_per_minute || "2.3"}/min
+                              </span>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
                     {teacherProfiles.length === 0 && (
                       <p className="empty-state-text">
                         No staff profiles yet. Create one above.
@@ -47760,9 +48004,18 @@ export default function App() {
       photo_url: "",
       phone_number: "",
       whatsapp_number: "",
+      email: "",
       salary_per_minute: "2.3",
       show_salary_card: true,
       teacher_role: "muhaffiz",
+      qualification: "",
+      hifz_sanad: "",
+      its_id: "",
+      joining_date: "",
+      halqa: "",
+      bio: "",
+      address: "",
+      emergency_contact: "",
     },
   });
   const [showPortalPassword, setShowPortalPassword] = useState(false);
@@ -53192,6 +53445,14 @@ export default function App() {
       salary_per_minute: Number(payload.salary_per_minute || 2.3),
       show_salary_card: !!payload.show_salary_card,
       teacher_role: payload.teacher_role || "muhaffiz",
+      qualification: (payload.qualification || "").trim(),
+      hifz_sanad: (payload.hifz_sanad || "").trim(),
+      its_id: (payload.its_id || payload.its || "").trim(),
+      joining_date: (payload.joining_date || "").trim(),
+      halqa: (payload.halqa || "").trim(),
+      bio: (payload.bio || "").trim(),
+      address: (payload.address || "").trim(),
+      emergency_contact: (payload.emergency_contact || "").trim(),
       is_active: true,
     };
     if (resolvedEmail) profilePayload.email = resolvedEmail;
@@ -53204,6 +53465,19 @@ export default function App() {
       .from(targetTeacherTable)
       .update(profilePayload)
       .eq("id", profilePayload.id);
+
+    // Mirror extended academic and qualification data to Firestore
+    try {
+      const db = getFirestore(firebaseApp);
+      const docRef = doc(db, targetTeacherTable, String(profilePayload.id));
+      await setDoc(docRef, { ...profilePayload, updatedAt: new Date().toISOString() }, { merge: true });
+      if (profilePayload.user_id && String(profilePayload.user_id) !== String(profilePayload.id)) {
+        const userDocRef = doc(db, targetTeacherTable, String(profilePayload.user_id));
+        await setDoc(userDocRef, { ...profilePayload, updatedAt: new Date().toISOString() }, { merge: true });
+      }
+    } catch (_fErr) {
+      console.warn("Firestore teacher profile mirror notice:", _fErr);
+    }
 
     if (profileError) {
       console.warn("Teacher profile upsert warning:", profileError);
@@ -53254,6 +53528,14 @@ export default function App() {
         salary_per_minute: String(payload.salary_per_minute || "2.3"),
         show_salary_card: !!payload.show_salary_card,
         teacher_role: payload.teacher_role || "muhaffiz",
+        qualification: payload.qualification || "",
+        hifz_sanad: payload.hifz_sanad || "",
+        its_id: payload.its_id || payload.its || "",
+        joining_date: payload.joining_date || "",
+        halqa: payload.halqa || "",
+        bio: payload.bio || "",
+        address: payload.address || "",
+        emergency_contact: payload.emergency_contact || "",
       },
     }));
     showAction("success", "Teacher profile updated.");
