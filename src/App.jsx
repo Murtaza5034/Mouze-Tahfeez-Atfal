@@ -121,6 +121,8 @@ import {
   Book,
   Headphones,
   Calculator,
+  Globe,
+  Plus,
 } from "lucide-react";
 import { supabase, supabaseUrl, supabaseAnonKey } from "./supabaseClient";
 import Login from "./Login";
@@ -20636,6 +20638,46 @@ function AdminPortal({
   const [uploadingEditProfilePhoto, setUploadingEditProfilePhoto] = useState(false);
   const editProfilePhotoInputRef = useRef(null);
 
+  // Add New Student Modal State
+  const [showAddStudentModal, setShowAddStudentModal] = useState(false);
+  const [newStudentSaving, setNewStudentSaving] = useState(false);
+  const [newStudentData, setNewStudentData] = useState({
+    name: "",
+    arabic_name: "",
+    its: "",
+    current_hifz: "",
+    juz: "",
+    surat: "",
+    parent_email: "",
+    whatsapp_number: "",
+    teacher_id: "",
+    parent_id: "",
+    gender: "male",
+    age: "",
+    group_name: "",
+    photo_url: ""
+  });
+
+  const handleOpenAddStudent = () => {
+    setNewStudentData({
+      name: "",
+      arabic_name: "",
+      its: "",
+      current_hifz: "",
+      juz: "",
+      surat: "",
+      parent_email: "",
+      whatsapp_number: "",
+      teacher_id: "",
+      parent_id: "",
+      gender: "male",
+      age: "",
+      group_name: "",
+      photo_url: ""
+    });
+    setShowAddStudentModal(true);
+  };
+
   // Assignment Hub search & filters
   const [assignmentSearch, setAssignmentSearch] = useState("");
   const [assignmentFilterTab, setAssignmentFilterTab] = useState("all");
@@ -21033,6 +21075,148 @@ function AdminPortal({
       showAction("error", "Error updating student: " + err.message);
     } finally {
       setEditProfileSaving(false);
+    }
+  };
+
+  const handleAddStudentSubmit = async (e) => {
+    e.preventDefault();
+    if (!newStudentData.name || !newStudentData.name.trim()) {
+      showAction("error", "Student name is required.");
+      return;
+    }
+    setNewStudentSaving(true);
+    try {
+      const isKibar = isKibarAdmin;
+      const targetTable = isKibar ? "kibar_child_profiles" : "child_profiles";
+
+      // 1. Resolve Teacher details
+      let resolvedTeacherId = newStudentData.teacher_id ? String(newStudentData.teacher_id).trim() : null;
+      let resolvedTeacherName = null;
+      if (resolvedTeacherId) {
+        const teacherMatch = [
+          ...(teacherProfiles || []),
+          ...(schoolData?.portalAccessList || []),
+          ...(portalAccessList || []),
+        ].find(
+          (t) =>
+            String(t.user_id || t.id || t.teacher_id || "").trim() === resolvedTeacherId ||
+            (t.email && String(t.email).trim().toLowerCase() === resolvedTeacherId.toLowerCase())
+        );
+        if (teacherMatch) {
+          resolvedTeacherName = teacherMatch.full_name || teacherMatch.name || null;
+          resolvedTeacherId = teacherMatch.user_id || teacherMatch.id || resolvedTeacherId;
+        }
+      }
+
+      // 2. Resolve Parent details
+      let resolvedParentUserId = newStudentData.parent_id ? String(newStudentData.parent_id).trim() : null;
+      let resolvedParentEmail = newStudentData.parent_email?.trim() || null;
+      if (resolvedParentUserId) {
+        const parentMatch = (portalAccessList || []).find(
+          (p) =>
+            String(p.user_id || p.id || "").trim() === resolvedParentUserId ||
+            (p.email && String(p.email).trim().toLowerCase() === resolvedParentUserId.toLowerCase())
+        );
+        if (parentMatch) {
+          resolvedParentUserId = parentMatch.user_id || parentMatch.id || resolvedParentUserId;
+          if (!resolvedParentEmail && parentMatch.email) {
+            resolvedParentEmail = parentMatch.email;
+          }
+        }
+      }
+
+      // 3. Generate a new unique student ID
+      const newSid = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `student_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
+      const numericIts = newStudentData.its && !isNaN(newStudentData.its)
+        ? Number(newStudentData.its)
+        : (newStudentData.its ? String(newStudentData.its).trim() : null);
+
+      const numericAge = newStudentData.age && !isNaN(newStudentData.age)
+        ? Number(newStudentData.age)
+        : null;
+
+      const studentNameTrimmed = newStudentData.name.trim();
+
+      const newRecord = {
+        id: newSid,
+        student_id: newSid,
+        name: studentNameTrimmed,
+        full_name: studentNameTrimmed,
+        arabic_name: newStudentData.arabic_name?.trim() || null,
+        its: numericIts,
+        age: numericAge,
+        student_age: numericAge,
+        gender: newStudentData.gender || "male",
+        current_hifz: newStudentData.current_hifz?.trim() || (newStudentData.juz ? `Juz ${newStudentData.juz}` : null) || null,
+        juz: newStudentData.juz?.trim() || null,
+        surat: newStudentData.surat?.trim() || null,
+        group_name: newStudentData.group_name?.trim() || "01",
+        whatsapp_number: newStudentData.whatsapp_number ? String(newStudentData.whatsapp_number).trim() : null,
+        parent_email: resolvedParentEmail || null,
+        parent_user_id: resolvedParentUserId || null,
+        user_id: resolvedParentUserId || (isKibar ? newSid : null),
+        teacher_id: resolvedTeacherId || null,
+        muhaffiz_id: resolvedTeacherId || null,
+        teacher_name: resolvedTeacherName || null,
+        muhaffiz_name: resolvedTeacherName || null,
+        original_teacher_id: resolvedTeacherId || null,
+        photo_url: newStudentData.photo_url || null,
+        avatar_url: newStudentData.photo_url || null,
+        photo: newStudentData.photo_url || null,
+        is_active: true,
+        section: isKibar ? "kibar" : "atfal",
+        is_kibar: isKibar,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+
+      const { error: insertErr } = await supabase
+        .from(targetTable)
+        .upsert(newRecord, { onConflict: "student_id" });
+
+      if (insertErr) {
+        console.error("Insert student error:", insertErr);
+        showAction("error", `Failed to add student: ${insertErr.message}`);
+        return;
+      }
+
+      // If parent portal account was linked, update user_portal_access to link this student
+      if (resolvedParentUserId) {
+        const portalTable = isKibar ? "kibar_user_portal_access" : "user_portal_access";
+        await supabase
+          .from(portalTable)
+          .update({
+            student_id: String(newSid),
+            section: isKibar ? "kibar" : "atfal",
+          })
+          .eq("user_id", resolvedParentUserId)
+          .catch(() => {});
+      }
+
+      // If teacher was assigned, notify teacher
+      if (resolvedTeacherId) {
+        try {
+          broadcastNotification(
+            "New Student Assigned",
+            `${studentNameTrimmed} has been assigned to your group by the Admin.`,
+            "user",
+            resolvedTeacherId,
+            "My Group"
+          );
+        } catch (_) {}
+      }
+
+      showAction("success", `New student "${studentNameTrimmed}" added successfully!`);
+      setShowAddStudentModal(false);
+      loadPortalData(portalRole, user, null, { silent: true }).catch(() => {});
+    } catch (err) {
+      console.error("Error creating student:", err);
+      showAction("error", `Error creating student: ${err?.message || "Unknown error"}`);
+    } finally {
+      setNewStudentSaving(false);
     }
   };
 
@@ -29127,8 +29311,39 @@ function AdminPortal({
                   </div>
                 </div>
 
-                {/* Pill Stats */}
-                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                {/* Pill Stats & Add Student Button */}
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddStudent}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      background: "linear-gradient(135deg, #047857 0%, #065f46 100%)",
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "14px",
+                      padding: "9px 18px",
+                      fontSize: "0.88rem",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                      boxShadow: "0 4px 14px rgba(4, 120, 87, 0.3)",
+                      transition: "all 0.2s ease"
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-1px)";
+                      e.currentTarget.style.boxShadow = "0 6px 18px rgba(4, 120, 87, 0.4)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow = "0 4px 14px rgba(4, 120, 87, 0.3)";
+                    }}
+                  >
+                    <Plus size={18} strokeWidth={2.8} />
+                    <span>Add New Student</span>
+                  </button>
+
                   <div
                     style={{
                       background: "#ffffff",
@@ -30168,6 +30383,579 @@ function AdminPortal({
                         >
                           {editProfileSaving ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
                           <span>{editProfileSaving ? "Saving..." : "Save Changes"}</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {/* ADD NEW STUDENT MODAL (PREMIUM BLUR FULLSCREEN POPUP) */}
+              {showAddStudentModal && (
+                <div
+                  className="celebration-overlay"
+                  onClick={() => setShowAddStudentModal(false)}
+                  style={{
+                    position: "fixed",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: "rgba(15, 23, 42, 0.65)",
+                    backdropFilter: "blur(10px)",
+                    WebkitBackdropFilter: "blur(10px)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 99999,
+                    padding: "16px",
+                    animation: "fadeIn 0.2s ease-out"
+                  }}
+                >
+                  <div
+                    className="celebration-modal"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      background: "#ffffff",
+                      borderRadius: "28px",
+                      padding: "32px 30px 26px",
+                      maxWidth: "520px",
+                      width: "100%",
+                      maxHeight: "92vh",
+                      overflowY: "auto",
+                      boxShadow: "0 25px 60px -15px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(16, 185, 129, 0.12)",
+                      position: "relative",
+                      overflow: "hidden"
+                    }}
+                  >
+                    {/* Background Visual Decorations (Matching Image Design) */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "14px",
+                        left: "18px",
+                        width: "84px",
+                        height: "84px",
+                        backgroundImage: "radial-gradient(#cbd5e1 2px, transparent 2px)",
+                        backgroundSize: "13px 13px",
+                        opacity: 0.75,
+                        pointerEvents: "none"
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "-50px",
+                        right: "-50px",
+                        width: "190px",
+                        height: "190px",
+                        background: "radial-gradient(circle, rgba(167, 243, 208, 0.4) 0%, rgba(255,255,255,0) 70%)",
+                        borderRadius: "50%",
+                        pointerEvents: "none"
+                      }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        bottom: "-50px",
+                        left: "-50px",
+                        width: "190px",
+                        height: "190px",
+                        background: "radial-gradient(circle, rgba(209, 250, 229, 0.45) 0%, rgba(255,255,255,0) 70%)",
+                        borderRadius: "50%",
+                        pointerEvents: "none"
+                      }}
+                    />
+
+                    {/* Top Close Button (Circular X) */}
+                    <button
+                      type="button"
+                      onClick={() => setShowAddStudentModal(false)}
+                      style={{
+                        position: "absolute",
+                        top: "18px",
+                        right: "18px",
+                        width: "36px",
+                        height: "36px",
+                        borderRadius: "50%",
+                        background: "#f1f5f9",
+                        border: "none",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#0f172a",
+                        cursor: "pointer",
+                        transition: "all 0.2s ease",
+                        zIndex: 10
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = "#e2e8f0";
+                        e.currentTarget.style.transform = "scale(1.05)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = "#f1f5f9";
+                        e.currentTarget.style.transform = "scale(1)";
+                      }}
+                    >
+                      <X size={18} strokeWidth={2.5} />
+                    </button>
+
+                    {/* Top Center Icon Badge */}
+                    <div
+                      style={{
+                        width: "74px",
+                        height: "74px",
+                        borderRadius: "50%",
+                        background: "linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        boxShadow: "0 8px 24px rgba(16, 185, 129, 0.25)",
+                        border: "3px solid #ffffff",
+                        position: "relative",
+                        margin: "0 auto 12px"
+                      }}
+                    >
+                      <BookOpen size={34} style={{ color: "#047857" }} strokeWidth={2.2} />
+                      <div
+                        style={{
+                          position: "absolute",
+                          bottom: "1px",
+                          right: "1px",
+                          width: "24px",
+                          height: "24px",
+                          borderRadius: "50%",
+                          background: "#065f46",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          border: "2px solid #ffffff",
+                          color: "#ffffff"
+                        }}
+                      >
+                        <Plus size={13} strokeWidth={3.2} />
+                      </div>
+                    </div>
+
+                    {/* Title & Subtitle */}
+                    <h2
+                      style={{
+                        margin: "0 0 4px",
+                        fontSize: "1.45rem",
+                        fontWeight: 800,
+                        color: "#0f172a",
+                        textAlign: "center",
+                        letterSpacing: "-0.4px"
+                      }}
+                    >
+                      Add New Student
+                    </h2>
+                    <p
+                      style={{
+                        margin: "0 0 20px",
+                        fontSize: "0.88rem",
+                        color: "#64748b",
+                        fontWeight: 500,
+                        textAlign: "center"
+                      }}
+                    >
+                      Fill in the student information
+                    </p>
+
+                    {/* Form */}
+                    <form onSubmit={handleAddStudentSubmit} style={{ display: "flex", flexDirection: "column", gap: "11px" }}>
+                      {/* 1. Name in English */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <User size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="text"
+                          required
+                          value={newStudentData.name}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, name: e.target.value }))}
+                          placeholder="Name in English"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: "#0f172a",
+                            fontWeight: 600
+                          }}
+                        />
+                      </div>
+
+                      {/* 2. Name in Arabic */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <Globe size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="text"
+                          value={newStudentData.arabic_name}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, arabic_name: e.target.value }))}
+                          placeholder="Name in Arabic"
+                          className="arabic-kanz"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "1rem",
+                            color: "#0f172a"
+                          }}
+                        />
+                      </div>
+
+                      {/* 3. ITS */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <CreditCard size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="text"
+                          value={newStudentData.its}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, its: e.target.value }))}
+                          placeholder="ITS"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: "#0f172a"
+                          }}
+                        />
+                      </div>
+
+                      {/* 4. Current Hifz */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <BookOpen size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="text"
+                          value={newStudentData.current_hifz}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, current_hifz: e.target.value }))}
+                          placeholder="Current Hifz"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: "#0f172a"
+                          }}
+                        />
+                      </div>
+
+                      {/* 5. Parents Email */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <Mail size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="email"
+                          value={newStudentData.parent_email}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, parent_email: e.target.value }))}
+                          placeholder="Parents Email"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: "#0f172a"
+                          }}
+                        />
+                      </div>
+
+                      {/* 6. Whatsapp Number */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <MessageCircle size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <input
+                          type="text"
+                          value={newStudentData.whatsapp_number}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, whatsapp_number: e.target.value }))}
+                          placeholder="Whatsapp Number"
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: "#0f172a"
+                          }}
+                        />
+                      </div>
+
+                      {/* 7. Assign Teacher Dropdown */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <GraduationCap size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <select
+                          value={newStudentData.teacher_id}
+                          onChange={(e) => setNewStudentData((prev) => ({ ...prev, teacher_id: e.target.value }))}
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: newStudentData.teacher_id ? "#0f172a" : "#64748b",
+                            cursor: "pointer",
+                            fontWeight: newStudentData.teacher_id ? 600 : 400
+                          }}
+                        >
+                          <option value="">-- Assign Teacher (Optional) --</option>
+                          {renderTeacherInlineOptions()}
+                        </select>
+                      </div>
+
+                      {/* 8. Assign Parent / Guardian Dropdown */}
+                      <div
+                        style={{
+                          border: "1.5px solid #e2e8f0",
+                          borderRadius: "14px",
+                          background: "#ffffff",
+                          padding: "10px 14px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "12px"
+                        }}
+                      >
+                        <Users size={20} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                        <select
+                          value={newStudentData.parent_id}
+                          onChange={(e) => {
+                            const pId = e.target.value;
+                            const matchP = (portalAccessList || []).find(
+                              (p) => String(p.user_id || p.id || p.email) === String(pId)
+                            );
+                            setNewStudentData((prev) => ({
+                              ...prev,
+                              parent_id: pId,
+                              parent_email: matchP?.email || prev.parent_email
+                            }));
+                          }}
+                          style={{
+                            border: "none",
+                            outline: "none",
+                            background: "transparent",
+                            width: "100%",
+                            fontSize: "0.92rem",
+                            color: newStudentData.parent_id ? "#0f172a" : "#64748b",
+                            cursor: "pointer",
+                            fontWeight: newStudentData.parent_id ? 600 : 400
+                          }}
+                        >
+                          <option value="">-- Assign Parent Account (Optional) --</option>
+                          {(portalAccessList || [])
+                            .filter((p) => {
+                              const r = (p.portal_role || "").toLowerCase();
+                              if (isKibarAdmin) return r === "kibar-student" || r.includes("student") || r.includes("parent");
+                              return (r.includes("parent") || r === "" || r === "parents") && !r.includes("kibar");
+                            })
+                            .map((p) => {
+                              const displayName = p.full_name || p.name || p.displayName || (p.email ? p.email.split("@")[0] : "Parent");
+                              const emailPart = p.email ? ` (${p.email})` : "";
+                              return (
+                                <option key={`assign-parent-${p.id || p.user_id}`} value={p.user_id || p.id || p.email}>
+                                  {displayName}{emailPart}
+                                </option>
+                              );
+                            })}
+                        </select>
+                      </div>
+
+                      {/* 9. Gender & Age */}
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <div
+                          style={{
+                            border: "1.5px solid #e2e8f0",
+                            borderRadius: "14px",
+                            background: "#ffffff",
+                            padding: "10px 14px",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px"
+                          }}
+                        >
+                          <User size={18} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                          <select
+                            value={newStudentData.gender}
+                            onChange={(e) => setNewStudentData((prev) => ({ ...prev, gender: e.target.value }))}
+                            style={{
+                              border: "none",
+                              outline: "none",
+                              background: "transparent",
+                              width: "100%",
+                              fontSize: "0.88rem",
+                              color: "#0f172a",
+                              cursor: "pointer",
+                              fontWeight: 600
+                            }}
+                          >
+                            <option value="male">👦 Boy</option>
+                            <option value="female">👧 Girl</option>
+                          </select>
+                        </div>
+
+                        <div
+                          style={{
+                            border: "1.5px solid #e2e8f0",
+                            borderRadius: "14px",
+                            background: "#ffffff",
+                            padding: "10px 14px",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px"
+                          }}
+                        >
+                          <Calendar size={18} strokeWidth={2.2} style={{ color: "#059669", flexShrink: 0 }} />
+                          <input
+                            type="number"
+                            min="3"
+                            max="99"
+                            value={newStudentData.age}
+                            onChange={(e) => setNewStudentData((prev) => ({ ...prev, age: e.target.value }))}
+                            placeholder="Age (e.g. 10)"
+                            style={{
+                              border: "none",
+                              outline: "none",
+                              background: "transparent",
+                              width: "100%",
+                              fontSize: "0.88rem",
+                              color: "#0f172a"
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Footer Actions */}
+                      <div style={{ display: "flex", gap: "14px", marginTop: "12px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddStudentModal(false)}
+                          disabled={newStudentSaving}
+                          style={{
+                            flex: 1,
+                            padding: "12px 20px",
+                            borderRadius: "14px",
+                            background: "#f1f5f9",
+                            border: "none",
+                            fontSize: "0.95rem",
+                            fontWeight: 700,
+                            color: "#334155",
+                            cursor: "pointer",
+                            transition: "all 0.2s ease"
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "#e2e8f0")}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "#f1f5f9")}
+                        >
+                          Cancel
+                        </button>
+
+                        <button
+                          type="submit"
+                          disabled={newStudentSaving}
+                          style={{
+                            flex: 1.4,
+                            padding: "12px 24px",
+                            borderRadius: "14px",
+                            background: "linear-gradient(135deg, #047857 0%, #065f46 100%)",
+                            border: "none",
+                            fontSize: "0.95rem",
+                            fontWeight: 800,
+                            color: "#ffffff",
+                            cursor: newStudentSaving ? "not-allowed" : "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: "8px",
+                            boxShadow: "0 6px 20px rgba(4, 120, 87, 0.35)",
+                            opacity: newStudentSaving ? 0.75 : 1,
+                            transition: "all 0.2s ease"
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!newStudentSaving) e.currentTarget.style.transform = "translateY(-1px)";
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.transform = "translateY(0)";
+                          }}
+                        >
+                          {newStudentSaving ? (
+                            <>
+                              <Loader2 size={18} className="spin" />
+                              <span>Adding...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus size={18} strokeWidth={2.8} />
+                              <span>Add Student</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     </form>
