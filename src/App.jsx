@@ -3529,6 +3529,7 @@ function isTeacherOrStaffProfile(p, currentTeacherProfiles = []) {
   // Don't treat parent_email as a teacher email
   const rawEmail = String(p.email || p.teacher_email || "").toLowerCase().trim();
   const rawName = normalizeText(p.full_name || p.name || "");
+  if (rawName.includes("burhanuddin")) return false;
 
   if (
     rawName.includes("demo teacher") ||
@@ -5321,9 +5322,10 @@ function buildStudents(
     const sId = String(d.student_id || d.id || "").trim();
     if (sId === "VED0Qd8aMIUAfHpdFeVWYAbzKm83") return true; // Mulla Idris Gadiyali (kibar student)
     const norm = normalizeText(d.full_name || d.name || "");
+    if (norm.includes("burhanuddin")) return false;
     if (
       norm.includes("gadiyali") ||
-      norm.includes("presswala") ||
+      (norm.includes("fatema") && norm.includes("presswala")) ||
       norm.includes("idris bhai hatim bhai") ||
       norm.includes("fatema bai shaikh juzer")
     ) {
@@ -37223,9 +37225,10 @@ function TeacherPortal({
             const sId = String(d.student_id || d.id || "").trim();
             if (sId === "VED0Qd8aMIUAfHpdFeVWYAbzKm83") return true;
             const norm = normalizeText(d.full_name || d.name || "");
+            if (norm.includes("burhanuddin")) return false;
             if (
               norm.includes("gadiyali") ||
-              norm.includes("presswala") ||
+              (norm.includes("fatema") && norm.includes("presswala")) ||
               norm.includes("idris bhai hatim bhai") ||
               norm.includes("fatema bai shaikh juzer")
             ) {
@@ -41512,9 +41515,10 @@ function TeacherPortal({
                         const r = String(d.portal_role || d.role || "").trim().toLowerCase();
                         if (r === "kibar-student" || r === "kibar-teacher" || r === "kibar-admin") return true;
                         const norm = normalizeText(d.name || d.full_name || "");
+                        if (norm.includes("burhanuddin")) return false;
                         if (
                           norm.includes("gadiyali") ||
-                          norm.includes("presswala") ||
+                          (norm.includes("fatema") && norm.includes("presswala")) ||
                           norm.includes("idris bhai hatim bhai") ||
                           norm.includes("fatema bai shaikh juzer")
                         ) {
@@ -51498,7 +51502,7 @@ export default function App() {
       : null;
 
     // Detect if parent or teacher actually changed/is new
-    const existingStudent = schoolData?.students?.find(
+    let existingStudent = schoolData?.students?.find(
       (s) =>
         String(s.student_id) === String(student_id) ||
         (s.allIds && s.allIds.includes(String(student_id))),
@@ -51513,6 +51517,21 @@ export default function App() {
             String(student_id).trim().toLowerCase()),
       )
       : null;
+
+    if (!existingStudent && accessMatch?.student_id) {
+      existingStudent = schoolData?.students?.find(
+        (s) =>
+          String(s.student_id) === String(accessMatch.student_id) ||
+          (s.allIds && s.allIds.includes(String(accessMatch.student_id))),
+      );
+    }
+    if (!existingStudent) {
+      existingStudent = schoolData?.students?.find(
+        (s) =>
+          String(s.parent_user_id || "").trim() === String(student_id).trim() ||
+          String(s.user_id || "").trim() === String(student_id).trim(),
+      );
+    }
 
     const isNewTeacher =
       teacherRecord &&
@@ -51614,9 +51633,10 @@ export default function App() {
     updatePayload.is_active = true;
     updatePayload.section = isKibar ? "kibar" : "atfal";
 
-    const numericStudentId = !isNaN(student_id)
-      ? Number(student_id)
-      : student_id;
+    const resolvedStudentId = existingStudent?.student_id || student_id;
+    const numericStudentId = !isNaN(resolvedStudentId)
+      ? Number(resolvedStudentId)
+      : resolvedStudentId;
     updatePayload.student_id = numericStudentId;
 
     // Use upsert to guarantee the doc is written with merge: true directly
