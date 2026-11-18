@@ -20678,6 +20678,24 @@ function AdminPortal({
     setShowAddStudentModal(true);
   };
 
+  // Lock background scroll when Add New Student modal is open
+  useEffect(() => {
+    if (!showAddStudentModal) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevTouchAction = document.body.style.touchAction;
+    document.body.style.overflow = "hidden";
+    document.body.style.touchAction = "none";
+    const onKey = (e) => {
+      if (e.key === "Escape") setShowAddStudentModal(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      document.body.style.touchAction = prevTouchAction;
+    };
+  }, [showAddStudentModal]);
+
   // Assignment Hub search & filters
   const [assignmentSearch, setAssignmentSearch] = useState("");
   const [assignmentFilterTab, setAssignmentFilterTab] = useState("all");
@@ -30395,6 +30413,11 @@ function AdminPortal({
                 <div
                   className="celebration-overlay"
                   onClick={() => setShowAddStudentModal(false)}
+                  onTouchMove={(e) => {
+                    if (e.target === e.currentTarget) {
+                      e.preventDefault();
+                    }
+                  }}
                   style={{
                     position: "fixed",
                     top: 0,
@@ -30409,6 +30432,7 @@ function AdminPortal({
                     justifyContent: "center",
                     zIndex: 99999,
                     padding: "16px",
+                    overscrollBehavior: "contain",
                     animation: "fadeIn 0.2s ease-out"
                   }}
                 >
@@ -30418,14 +30442,17 @@ function AdminPortal({
                     style={{
                       background: "#ffffff",
                       borderRadius: "28px",
-                      padding: "32px 30px 26px",
+                      padding: "30px 24px 24px",
                       maxWidth: "520px",
                       width: "100%",
-                      maxHeight: "92vh",
+                      maxHeight: "min(92vh, calc(100dvh - 32px))",
                       overflowY: "auto",
+                      overflowX: "hidden",
+                      WebkitOverflowScrolling: "touch",
+                      overscrollBehavior: "contain",
+                      touchAction: "pan-y",
                       boxShadow: "0 25px 60px -15px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(16, 185, 129, 0.12)",
-                      position: "relative",
-                      overflow: "hidden"
+                      position: "relative"
                     }}
                   >
                     {/* Background Visual Decorations (Matching Image Design) */}
