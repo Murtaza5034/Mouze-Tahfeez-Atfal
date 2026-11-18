@@ -507,10 +507,9 @@ export default function TeacherProfileView({
             <div className={`teacher-badge-inner ${isFlipped ? "flipped" : ""}`}>
               {/* ════════════ FRONT SIDE ════════════ */}
               <div className="badge-side front-side">
-                {/* Background decorative patterns & specular sheen */}
+                {/* Background decorative patterns */}
                 <div className="badge-bg-pattern" />
                 <div className="badge-bg-swirls" />
-                <div className="badge-specular-shine" />
 
                 {/* Top Slot Punch Cutout */}
                 <div className="badge-slot-punch" />
@@ -529,9 +528,7 @@ export default function TeacherProfileView({
                   {/* Brand Header */}
                   <div className="badge-brand-header">
                     <div className="badge-school-emblem">
-                      <Sparkles size={13} color="#d4af37" />
                       <h4 className="badge-school-title">Mauze Tahfeez</h4>
-                      <Sparkles size={13} color="#d4af37" />
                     </div>
                     <p className="badge-school-sub">Faculty Identity Card • Galiakot</p>
                   </div>
@@ -617,7 +614,7 @@ export default function TeacherProfileView({
 
                     <div className="badge-pills-row">
                       <span className="badge-pill role">
-                        <Sparkles size={11} />
+                        <Award size={11} />
                         {teacherRoleStr}
                       </span>
                       {isEditingBadge ? (
@@ -675,7 +672,6 @@ export default function TeacherProfileView({
                 {/* Background decorative patterns */}
                 <div className="badge-bg-pattern" />
                 <div className="badge-bg-swirls" />
-                <div className="badge-specular-shine" />
 
                 {/* Top Slot Punch Cutout */}
                 <div className="badge-slot-punch" />

@@ -17323,30 +17323,20 @@ function AdminLeaveManagement({
 
         const isKibarLeave = (l) => {
           if (!l) return false;
+          // Explicit section tags must ALWAYS take precedence
+          if (l.section === "atfal" || l.is_kibar === false) return false;
           if (l.section === "kibar" || l.is_kibar === true) return true;
+
           const sid = String(l.student_id || "")
-            .trim()
-            .toLowerCase();
-          const pid = String(l.parent_id || "")
             .trim()
             .toLowerCase();
           const uid = String(l.user_id || "")
             .trim()
             .toLowerCase();
           if (sid && kibarIdSet.has(sid)) return true;
-          if (pid && kibarIdSet.has(pid)) return true;
           if (uid && kibarIdSet.has(uid)) return true;
           const sname = normalizeText(l.student_name || "");
           if (sname && kibarNameSet.has(sname)) return true;
-          if (
-            sname &&
-            kibarProfiles.some((p) => {
-              const pName = normalizeText(p.name || p.full_name || "");
-              return pName && (pName.includes(sname) || sname.includes(pName));
-            })
-          ) {
-            return true;
-          }
           return false;
         };
 
@@ -17407,6 +17397,26 @@ function AdminLeaveManagement({
             // EXCLUDE any Kibar student leaves so they NEVER leak into Atfal admin
             allLeaves = atfalData.filter((l) => !isKibarLeave(l));
           }
+
+          // Safety: Also check kibar_student_leaves for any leaves belonging to Atfal students that were accidentally placed there
+          try {
+            const { data: kibarPool } = await supabase
+              .from("kibar_student_leaves")
+              .select("*");
+            if (kibarPool) {
+              const seenIds = new Set(allLeaves.map((l) => String(l.id)));
+              for (const l of kibarPool) {
+                if (!seenIds.has(String(l.id)) && !isKibarLeave(l)) {
+                  allLeaves.push(l);
+                  // Restore this leave to student_leaves
+                  supabase
+                    .from("student_leaves")
+                    .upsert({ ...l, section: "atfal", is_kibar: false })
+                    .catch(() => { });
+                }
+              }
+            }
+          } catch (_) { }
         }
       } catch (err) {
         console.error("Admin Leave Fetch Catch:", err);
@@ -22583,30 +22593,20 @@ function AdminPortal({
 
         const isKibarLeave = (l) => {
           if (!l) return false;
+          // Explicit section tags must ALWAYS take precedence
+          if (l.section === "atfal" || l.is_kibar === false) return false;
           if (l.section === "kibar" || l.is_kibar === true) return true;
+
           const sid = String(l.student_id || "")
-            .trim()
-            .toLowerCase();
-          const pid = String(l.parent_id || "")
             .trim()
             .toLowerCase();
           const uid = String(l.user_id || "")
             .trim()
             .toLowerCase();
           if (sid && kibarIdSet.has(sid)) return true;
-          if (pid && kibarIdSet.has(pid)) return true;
           if (uid && kibarIdSet.has(uid)) return true;
           const sname = normalizeText(l.student_name || "");
           if (sname && kibarNameSet.has(sname)) return true;
-          if (
-            sname &&
-            kibarProfiles.some((p) => {
-              const pName = normalizeText(p.name || p.full_name || "");
-              return pName && (pName.includes(sname) || sname.includes(pName));
-            })
-          ) {
-            return true;
-          }
           return false;
         };
 
@@ -22643,10 +22643,19 @@ function AdminPortal({
           const { data: atfalLeaves } = await supabase
             .from("student_leaves")
             .select("*");
-          if (atfalLeaves) {
-            const atfalOnly = atfalLeaves.filter((l) => !isKibarLeave(l));
-            count = atfalOnly.filter((l) => isPending(l.status)).length;
-          }
+          let combinedAtfal = atfalLeaves ? atfalLeaves.filter((l) => !isKibarLeave(l)) : [];
+          try {
+            const { data: kLeaves } = await supabase
+              .from("kibar_student_leaves")
+              .select("*");
+            if (kLeaves) {
+              const seen = new Set(combinedAtfal.map((l) => String(l.id)));
+              kLeaves.forEach((l) => {
+                if (!seen.has(String(l.id)) && !isKibarLeave(l)) combinedAtfal.push(l);
+              });
+            }
+          } catch (_) { }
+          count = combinedAtfal.filter((l) => isPending(l.status)).length;
         }
         setPendingLeaveCount(count);
 
