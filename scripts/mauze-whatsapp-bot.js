@@ -928,7 +928,7 @@ export function normalizeChatCommand(text) {
 }
 
 export const START_CHAT_COMMANDS = [
-  'start chat', 'startchat', 'start the chat', 'chat start', 'start bot', 'bot start', 'start', 'menu', 'main menu'
+  'start chat', 'startchat', 'start', 'start the chat', 'chat start', 'start bot', 'bot start'
 ];
 
 export const CLOSE_CHAT_COMMANDS = [
@@ -938,25 +938,26 @@ export const CLOSE_CHAT_COMMANDS = [
   'close', 'end', 'stop', 'exit'
 ];
 
-/** True only for explicit start triggers ("startchat", "start chat", etc.). Never triggers on casual greetings. */
+/** True only for explicit start triggers ("startchat", "start chat", "start"). Never triggers on casual greetings. */
 export function isStartChatCommand(text) {
   if (!text) return false;
   const norm = normalizeChatCommand(text);
   const clean = String(text).toLowerCase().trim();
   return START_CHAT_COMMANDS.includes(norm) ||
-    clean === 'startchat' || clean === 'start chat' || clean === '/startchat' || clean === '/start chat' ||
-    clean === '/start' || clean === 'start' || clean === '/menu' || clean === 'menu';
+    clean === 'start' || clean === 'startchat' || clean === 'start chat' ||
+    clean === '/start' || clean === '/startchat' || clean === '/start chat';
 }
 
-/** True for close/end chat triggers ("close chat", "end chat", etc.). */
+/** True for close/end chat triggers ("close chat", "close", "end chat", "end", etc.). */
 export function isCloseChatCommand(text) {
   if (!text) return false;
   const norm = normalizeChatCommand(text);
   const clean = String(text).toLowerCase().trim();
   return CLOSE_CHAT_COMMANDS.includes(norm) ||
-    clean === 'close chat' || clean === 'closechat' || clean === 'end chat' || clean === 'endchat' ||
-    clean === 'close' || clean === 'end' || clean === '/close' || clean === '/end' || clean === '/stop' ||
-    clean === 'stop' || clean === 'exit' || clean === '/exit';
+    clean === 'close' || clean === 'close chat' || clean === 'closechat' ||
+    clean === 'end' || clean === 'end chat' || clean === 'endchat' ||
+    clean === 'stop' || clean === 'exit' ||
+    clean === '/close' || clean === '/close chat' || clean === '/end' || clean === '/end chat' || clean === '/stop' || clean === '/exit';
 }
 
 /** True for common greetings or direct start/menu requests. */
@@ -4545,7 +4546,7 @@ export function formatGuidedChatClosed(wasOpen = true) {
   return `🌹 *Afzalus Salaam*\n\n` +
     `Assistant chat session is closed.\n` +
     `You can now chat normally with the admin.\n` +
-    `Type *startchat* anytime to open the automated bot menu again.\n\n` +
+    `Type *start* or *start chat* anytime to open the automated bot menu again.\n\n` +
     `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
     `*Mauze Tahfeez - Galiakot*`;
 }
@@ -5177,12 +5178,11 @@ export async function handleIncomingWhatsAppMessage(msg) {
       return;
     }
 
-    const isGreetingOrStart = [
-      'hi', 'hii', 'hiii', 'hello', 'hey', 'salam', 'salaam', 'salam jameel',
-      'start', '/start', 'start chat', 'menu', '/menu', 'help', '/help'
-    ].includes(cleanCmd);
+    const isExplicitStart = [
+      'start', '/start', 'startchat', '/startchat', 'start chat'
+    ].includes(cleanCmd) || isStartChatCommand(rawText);
 
-    if (isGreetingOrStart) {
+    if (isExplicitStart) {
       await sendWhatsAppMessage(remoteJid, {
         text: `` +
           `Welcome to *Mauze Tahfeez Galiakot*.\n\n` +
