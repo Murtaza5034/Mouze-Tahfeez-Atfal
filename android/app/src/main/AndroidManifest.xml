@@ -68,6 +68,65 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/colorPrimary" />
+        <!-- ============================================================= -->
+        <!-- Mauze Tahfeez Home Screen Widgets for Teachers                   -->
+        <!-- ============================================================= -->
+
+        <!-- 1. Teacher Self Attendance Widget -->
+        <receiver
+            android:name=".TeacherSelfAttendanceWidgetProvider"
+            android:label="@string/widget_teacher_self_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_UPDATE_SELF_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_teacher_self_attendance_info" />
+        </receiver>
+
+        <!-- Receiver for Teacher Self Attendance 1-Tap Actions -->
+        <receiver
+            android:name=".TeacherAttendanceWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mauzetahfeez.myapp.ACTION_MARK_SELF_ATTENDANCE" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_REFRESH_SELF_ATTENDANCE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 2. Student Quick-Mark Attendance Widget -->
+        <receiver
+            android:name=".StudentAttendanceWidgetProvider"
+            android:label="@string/widget_student_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_UPDATE_STUDENT_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_student_attendance_info" />
+        </receiver>
+
+        <!-- RemoteViews Service for Student List Items -->
+        <service
+            android:name=".StudentAttendanceListService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+
+        <!-- Receiver for Student Attendance Item Click Actions -->
+        <receiver
+            android:name=".StudentAttendanceWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mauzetahfeez.myapp.ACTION_MARK_STUDENT_STATUS" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_MARK_ALL_PRESENT" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_REFRESH_STUDENT_WIDGET" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
     <!-- Core Permissions -->

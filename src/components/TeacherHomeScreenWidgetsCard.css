@@ -1,0 +1,222 @@
+/* Mauze Tahfeez - Premium Android Home Screen Widgets Card */
+
+.widgets-card-root {
+  margin: 14px 0;
+  background: linear-gradient(135deg, #0e1726 0%, #111e36 60%, #0d1527 100%);
+  border: 1.5px solid #c5a059;
+  border-radius: 16px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 0 15px rgba(197, 160, 89, 0.15);
+  overflow: hidden;
+  color: #f8fafc;
+  font-family: inherit;
+}
+
+.widgets-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: rgba(22, 34, 56, 0.6);
+  border-bottom: 1px solid rgba(197, 160, 89, 0.25);
+}
+
+.widgets-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.widgets-icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d4af37, #9b7829);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0b1120;
+  box-shadow: 0 2px 8px rgba(212, 175, 55, 0.35);
+}
+
+.widgets-header-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.widgets-gold-tag {
+  background: rgba(197, 160, 89, 0.2);
+  border: 1px solid #c5a059;
+  color: #d4af37;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 20px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.widgets-header-sub {
+  margin: 2px 0 0 0;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.widgets-card-body {
+  padding: 16px 18px;
+}
+
+.widgets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.widget-item-box {
+  background: rgba(21, 32, 51, 0.85);
+  border: 1px solid rgba(197, 160, 89, 0.3);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.widget-item-box:hover {
+  border-color: #d4af37;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  transform: translateY(-2px);
+}
+
+.widget-item-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.widget-item-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.widget-item-icon.student {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid #10b981;
+  color: #10b981;
+}
+
+.widget-item-icon.self {
+  background: rgba(212, 175, 55, 0.15);
+  border: 1px solid #d4af37;
+  color: #d4af37;
+}
+
+.widget-item-info h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.widget-item-info p {
+  margin: 4px 0 0 0;
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.widget-features-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 14px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.widget-feat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.widget-feat svg {
+  color: #c5a059;
+  flex-shrink: 0;
+}
+
+.widget-pin-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  letter-spacing: 0.3px;
+}
+
+.widget-pin-btn.primary {
+  background: linear-gradient(135deg, #d4af37 0%, #b88e30 100%);
+  color: #0b1120;
+  box-shadow: 0 4px 10px rgba(184, 142, 48, 0.3);
+}
+
+.widget-pin-btn.primary:hover {
+  background: linear-gradient(135deg, #e6b756 0%, #c5a059 100%);
+  transform: translateY(-1px);
+}
+
+.widget-pin-btn.emerald {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
+}
+
+.widget-pin-btn.emerald:hover {
+  background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+  transform: translateY(-1px);
+}
+
+.widgets-instruction-row {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.widgets-instruction-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.widgets-instruction-text strong {
+  color: #e2e8f0;
+}
+
+@media (max-width: 600px) {
+  .widgets-grid {
+    grid-template-columns: 1fr;
+  }
+}

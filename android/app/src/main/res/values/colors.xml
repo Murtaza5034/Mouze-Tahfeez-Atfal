@@ -4,4 +4,23 @@
     <color name="colorPrimaryDark">#a67c2e</color>
     <color name="colorAccent">#d4af37</color>
     <color name="splash_background">#fffdf8</color>
+
+    <!-- Mauze Tahfeez Widget Colors -->
+    <color name="widget_bg_dark">#0b1120</color>
+    <color name="widget_bg_dark_gradient">#162238</color>
+    <color name="widget_card_bg">#152033</color>
+    <color name="widget_card_border">#24354f</color>
+    <color name="widget_gold">#c5a059</color>
+    <color name="widget_gold_bright">#e6b756</color>
+    <color name="widget_gold_dim">#7c6331</color>
+    <color name="widget_gold_soft_bg">#251c0b</color>
+    <color name="widget_text_light">#f8fafc</color>
+    <color name="widget_text_muted">#94a3b8</color>
+    <color name="widget_green">#10b981</color>
+    <color name="widget_green_bg">#064e3b</color>
+    <color name="widget_green_border">#059669</color>
+    <color name="widget_red">#ef4444</color>
+    <color name="widget_red_bg">#450a0a</color>
+    <color name="widget_amber">#f59e0b</color>
+    <color name="widget_amber_bg">#3b2606</color>
 </resources>

@@ -72,6 +72,7 @@ public class MainActivity extends BridgeActivity {
                 wv.addJavascriptInterface(new MauzeMediaPermissionBridge(), "MauzeMediaPermissionBridge");
                 wv.addJavascriptInterface(new MauzeBackLockBridge(), "MauzeBackLockBridge");
                 wv.addJavascriptInterface(new MauzeLocationBridge(), "MauzeLocationBridge");
+                wv.addJavascriptInterface(new MauzeWidgetBridge(this), "MauzeWidgetBridge");
             }
         } catch (Exception ignored) {}
 
@@ -148,6 +149,7 @@ public class MainActivity extends BridgeActivity {
         boolean isNotifTap = extras.containsKey("google.message_id")
                 || extras.containsKey("redirectPage")
                 || extras.containsKey("redirect_page")
+                || extras.containsKey("navigate_to")
                 || extras.containsKey("type")
                 || extras.containsKey("notification_id")
                 || extras.containsKey("google.c.a.e");
@@ -693,6 +695,7 @@ public class MainActivity extends BridgeActivity {
         webView.addJavascriptInterface(new MauzeMediaPermissionBridge(), "MauzeMediaPermissionBridge");
         webView.addJavascriptInterface(new MauzeBackLockBridge(), "MauzeBackLockBridge");
         webView.addJavascriptInterface(new MauzeLocationBridge(), "MauzeLocationBridge");
+        webView.addJavascriptInterface(new MauzeWidgetBridge(this), "MauzeWidgetBridge");
     }
 
     @Override

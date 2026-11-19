@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_student_item_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="10dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="7dp"
+    android:paddingBottom="7dp"
+    android:background="@drawable/bg_widget_inner_card">
+
+    <!-- Student Initial / Avatar -->
+    <TextView
+        android:id="@+id/item_student_avatar"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:gravity="center"
+        android:text="H"
+        android:textColor="#0f172a"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_btn_gold_widget" />
+
+    <!-- Student Name & Info -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/item_student_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Student Name"
+            android:textColor="#f8fafc"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/item_student_its"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ITS: 12345678"
+                android:textColor="#94a3b8"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/item_status_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="PRESENT"
+                android:textColor="#10b981"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:background="@drawable/bg_badge_present" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Direct Action Button: Mark Present [P] -->
+    <LinearLayout
+        android:id="@+id/btn_item_present"
+        android:layout_width="32dp"
+        android:layout_height="30dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:background="@drawable/bg_btn_action_present"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:src="@drawable/ic_widget_check_white"
+            android:contentDescription="Mark Present" />
+    </LinearLayout>
+
+    <!-- Direct Action Button: Mark Absent [A] -->
+    <LinearLayout
+        android:id="@+id/btn_item_absent"
+        android:layout_width="32dp"
+        android:layout_height="30dp"
+        android:layout_marginStart="4dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:background="@drawable/bg_btn_action_absent"
+        android:clickable="true"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:src="@drawable/ic_widget_cross_white"
+            android:contentDescription="Mark Absent" />
+    </LinearLayout>
+
+</LinearLayout>

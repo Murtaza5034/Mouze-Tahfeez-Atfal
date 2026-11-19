@@ -4,4 +4,10 @@
     <string name="title_activity_main">Mauze Tahfeez</string>
     <string name="package_name">com.mauzetahfeez.myapp</string>
     <string name="custom_url_scheme">com.mauzetahfeez.myapp</string>
+
+    <!-- Widget Strings -->
+    <string name="widget_teacher_self_title">Teacher Attendance</string>
+    <string name="widget_teacher_self_desc">1-Tap GPS-verified teacher self attendance widget</string>
+    <string name="widget_student_title">Student Attendance</string>
+    <string name="widget_student_desc">Quick-mark student attendance directly from home screen</string>
 </resources>

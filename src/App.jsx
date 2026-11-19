@@ -153,6 +153,8 @@ import AtfalLeagueAdminInfographic from "./components/AtfalLeagueAdminInfographi
 import AsbaaqAttendanceHistoryCard from "./components/AsbaaqAttendanceHistoryCard";
 import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
+import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
+import { syncDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
 import AdminTeacherAttendanceManager from "./components/AdminTeacherAttendanceManager";
 import AdminTeacherAttendanceSettings from "./components/AdminTeacherAttendanceSettings";
 import AdminTeacherRankingGraphCard from "./components/AdminTeacherRankingCard";
@@ -38823,6 +38825,84 @@ function TeacherPortal({
     });
   };
 
+  // -------------------------------------------------------------------------
+  // Android Home Screen Widgets: Sync Roster & Pull Pending Actions
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    if (!overviewStudents || overviewStudents.length === 0) return;
+
+    try {
+      const rosterForWidgets = overviewStudents.map((s) => {
+        const sid = String(s.student_id || s.id || "").trim().toLowerCase();
+        const st = studentAttendance[sid]?.[currentDate] || "";
+        const savedTime =
+          (typeof window !== "undefined" &&
+            (localStorage.getItem(`mauze_att_time_${s.student_id}_${currentDate}`) ||
+             localStorage.getItem(`mauze_att_time_${sid}_${currentDate}`))) || "";
+        return {
+          id: s.student_id || s.id,
+          name: s.name || s.student_name || "Student",
+          its: s.its || s.roll_no || "",
+          group: selectedGroup || "",
+          status: st,
+          time: savedTime,
+        };
+      });
+
+      syncDataToNativeWidgets({
+        teacher: {
+          id: user?.id || teacherIdentity,
+          name: teacherIdentity || user?.name || "Teacher",
+          section: isKibarTeacher ? "kibar" : "atfal",
+          its: user?.its || "",
+        },
+        groupName: selectedGroup || "Class Roster",
+        students: rosterForWidgets,
+      });
+    } catch (e) {
+      console.warn("[App] Error syncing to Android widgets:", e);
+    }
+  }, [
+    overviewStudents,
+    studentAttendance,
+    currentDate,
+    selectedGroup,
+    teacherIdentity,
+    user,
+    isKibarTeacher,
+  ]);
+
+  useEffect(() => {
+    const processPendingWidgetActions = async () => {
+      try {
+        const pending = pullPendingWidgetActions();
+        if (!Array.isArray(pending) || pending.length === 0) return;
+
+        for (const action of pending) {
+          if (
+            action.type === "student_attendance" &&
+            action.student_id &&
+            action.status
+          ) {
+            await handleMarkAttendance(
+              action.student_id,
+              action.attendance_date || currentDate,
+              action.status
+            );
+          }
+        }
+      } catch (err) {
+        console.warn("[App] Error processing widget pending actions:", err);
+      }
+    };
+
+    processPendingWidgetActions();
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", processPendingWidgetActions);
+      return () => window.removeEventListener("focus", processPendingWidgetActions);
+    }
+  }, [currentDate, handleMarkAttendance]);
+
   const openNotificationDetail = (event, notification) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
@@ -40239,6 +40319,9 @@ function TeacherPortal({
                 isKibarTeacher={isKibarTeacher}
                 onShowAction={onShowAction}
               />
+
+              {/* Android Home Screen Widgets Card (Student Attendance & Teacher Self Attendance) */}
+              <TeacherHomeScreenWidgetsCard onShowAction={onShowAction} />
 
               {/* Badal Resume & Class Status Card — Permanently anchored after Active Notification Card */}
               <div

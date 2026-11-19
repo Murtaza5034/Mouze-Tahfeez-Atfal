@@ -31,6 +31,7 @@ import {
 } from "../utils/attendanceSettingsHelper";
 import "./TeacherSelfAttendanceCard.css";
 import { notifyNativeAttendanceMarked } from "../utils/attendanceBackgroundSync";
+import { syncDataToNativeWidgets } from "../utils/widgetSync";
 
 /**
  * Format a Date object or timestamp into 12-hour display string (e.g. "@ 4:26 PM")
@@ -410,6 +411,13 @@ export default function TeacherSelfAttendanceCard({
               }
             } catch (_) {}
           }
+          try {
+            syncDataToNativeWidgets({
+              teacher: { id: teacherId, name: teacherName, section: isKibarTeacher ? "kibar" : "atfal" },
+              venue: settings,
+              selfAttendance: data,
+            });
+          } catch (_) {}
         }
       } else {
         // Fallback: local storage
@@ -819,6 +827,11 @@ export default function TeacherSelfAttendanceCard({
       // Notify native Android bridge if available
       try {
         notifyNativeAttendanceMarked(todayKey);
+        syncDataToNativeWidgets({
+          teacher: { id: teacherId, name: teacherName, section: isKibarTeacher ? "kibar" : "atfal" },
+          venue: settings,
+          selfAttendance: payload,
+        });
       } catch (_) {}
 
       // Play audio chime and haptics
