@@ -387,6 +387,7 @@ export default async function handler(req, res) {
         }
         if (!record && mediaPath) {
           const cleanPath = decodeURIComponent(mediaPath).replace(/^\/+/, "");
+          const withoutBucket = cleanPath.replace(/^teacher_photos\//, "");
           record = await prisma.atfalRecord.findFirst({
             where: {
               table_name: "uploaded_media",
@@ -394,8 +395,11 @@ export default async function handler(req, res) {
                 { date_key: mediaPath },
                 { date_key: cleanPath },
                 { date_key: `/${cleanPath}` },
+                { date_key: withoutBucket },
+                { date_key: `/${withoutBucket}` },
                 { doc_id: cleanPath },
                 { doc_id: mediaPath },
+                { doc_id: withoutBucket },
               ],
             },
           });

@@ -503,7 +503,34 @@ export default function TeacherProfileView({
 
         {/* ─── 3D Hanging Badge (Entrance Drop Animation + Hover Sway) ─── */}
         <div className="teacher-badge-rig">
-          <div className="teacher-badge-flipper">
+          <div
+            className="teacher-badge-flipper"
+            onClick={(e) => {
+              if (
+                e.target.closest(
+                  "input, textarea, select, button, a, label, .badge-avatar-upload-btn"
+                )
+              ) {
+                return;
+              }
+              setIsFlipped((prev) => !prev);
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label="Teacher ID Card. Touch or click to flip."
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                if (
+                  !e.target.closest(
+                    "input, textarea, select, button, a, label, .badge-avatar-upload-btn"
+                  )
+                ) {
+                  e.preventDefault();
+                  setIsFlipped((prev) => !prev);
+                }
+              }
+            }}
+          >
             <div className={`teacher-badge-inner ${isFlipped ? "flipped" : ""}`}>
               {/* ════════════ FRONT SIDE ════════════ */}
               <div className="badge-side front-side">
@@ -513,16 +540,6 @@ export default function TeacherProfileView({
 
                 {/* Top Slot Punch Cutout */}
                 <div className="badge-slot-punch" />
-
-                {/* Floating 3D Flip Icon on Badge */}
-                <button
-                  type="button"
-                  className="badge-float-flip-btn"
-                  onClick={() => setIsFlipped((prev) => !prev)}
-                  title="Flip to Academic Credentials"
-                >
-                  <RotateCw size={15} />
-                </button>
 
                 <div className="badge-front-content">
                   {/* Brand Header */}
@@ -675,16 +692,6 @@ export default function TeacherProfileView({
 
                 {/* Top Slot Punch Cutout */}
                 <div className="badge-slot-punch" />
-
-                {/* Floating Flip Icon on Top-Right of Card */}
-                <button
-                  type="button"
-                  className="badge-float-flip-btn"
-                  onClick={() => setIsFlipped((prev) => !prev)}
-                  title="Flip to Front View"
-                >
-                  <RotateCw size={15} />
-                </button>
 
                 <div className="badge-back-content">
                   {/* Back Header */}

@@ -18092,7 +18092,7 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
   box-shadow: none !important;
   outline: none;
   cursor: pointer;
-  color: #334155;
+  color: var(--deep-brown, #3d2b1f) !important;
   z-index: 2;
   transition: color 0.2s ease, transform 0.15s ease;
   -webkit-tap-highlight-color: transparent;
@@ -18113,9 +18113,15 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
   box-shadow: none !important;
   border-radius: 0 !important;
   padding: 0 !important;
-  color: #475569;
-  opacity: 0.85;
-  transition: transform 0.22s ease, color 0.2s ease, opacity 0.2s ease;
+  color: var(--deep-brown, #3d2b1f) !important;
+  opacity: 0.92;
+  transition: transform 0.22s ease, color 0.22s ease, opacity 0.22s ease, filter 0.22s ease;
+}
+
+.amazon-nav-tab .amazon-nav-tab-icon svg {
+  color: inherit !important;
+  stroke: currentColor !important;
+  transition: stroke 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
 .dark-mode .amazon-nav-tab .amazon-nav-tab-icon,
@@ -18128,10 +18134,28 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
   opacity: 0.85 !important;
 }
 
+/* Hover and Press States */
+.amazon-nav-tab:hover .amazon-nav-tab-icon,
+.amazon-nav-tab:hover .amazon-nav-tab-label {
+  color: var(--primary-gold, #c5a059) !important;
+}
+
+.amazon-nav-tab:active .amazon-nav-tab-icon,
+.amazon-nav-tab:active .amazon-nav-tab-label {
+  color: #d4af37 !important;
+}
+
+/* Tab Active / Selected State - Golden Glow */
 .amazon-nav-tab.active .amazon-nav-tab-icon {
   opacity: 1 !important;
-  transform: translateY(-2px) !important;
-  color: #b45309 !important;
+  transform: translateY(-2px) scale(1.08) !important;
+  color: var(--primary-gold, #c5a059) !important;
+  filter: drop-shadow(0 2px 6px rgba(197, 160, 89, 0.45)) !important;
+}
+
+.amazon-nav-tab.active .amazon-nav-tab-icon svg {
+  color: var(--primary-gold, #c5a059) !important;
+  stroke: var(--primary-gold, #c5a059) !important;
 }
 
 .dark-mode .amazon-nav-tab.active .amazon-nav-tab-icon,
@@ -18163,7 +18187,7 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
 /* Tab Label Styling */
 .amazon-nav-tab-label {
   font-size: 0.65rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -18171,9 +18195,9 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
   max-width: 100%;
   line-height: 1.1;
   text-align: center;
-  color: #64748b;
+  color: var(--deep-brown, #3d2b1f) !important;
   background: transparent !important;
-  transition: color 0.2s ease, font-weight 0.2s ease;
+  transition: color 0.22s ease, font-weight 0.22s ease, text-shadow 0.22s ease, transform 0.22s ease;
 }
 
 .dark-mode .amazon-nav-tab-label,
@@ -18186,28 +18210,10 @@ button:not(.rp-btn-gold):not(.support-bot-send):not(.quick-action-btn):not(.side
 }
 
 .amazon-nav-tab.active .amazon-nav-tab-label {
-  color: #92400e !important;
-  font-weight: 700 !important;
-}
-
-.dark-mode .amazon-nav-tab.active .amazon-nav-tab-label,
-[data-theme="dark"] .amazon-nav-tab.active .amazon-nav-tab-label {
-  color: #facc15 !important;
-}
-
-.dark-mode .amazon-nav-tab-label,
-[data-theme="dark"] .amazon-nav-tab-label,
-[data-theme="cyber-neon"] .amazon-nav-tab-label,
-[data-theme="plutonium"] .amazon-nav-tab-label,
-[data-theme="ashara"] .amazon-nav-tab-label,
-[data-theme="men"] .amazon-nav-tab-label {
-  color: #94a3b8 !important;
-}
-
-.amazon-nav-tab.active .amazon-nav-tab-label {
-  color: var(--deep-brown, #1e293b) !important;
+  color: var(--primary-gold, #c5a059) !important;
   font-weight: 800 !important;
   transform: translateY(-1px);
+  text-shadow: 0 1px 2px rgba(197, 160, 89, 0.25);
 }
 
 .dark-mode .amazon-nav-tab.active .amazon-nav-tab-label,

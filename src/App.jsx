@@ -35,6 +35,7 @@ import {
   Hash,
   Home,
   Layers3,
+  LayoutGrid,
   LogOut,
   Power,
   Menu,
@@ -7700,6 +7701,7 @@ function SettingsPage({
     "App themes",
     "Notifications",
     "Animations",
+    ...(role === "teacher" ? ["Widgets"] : []),
     "Security",
     "Support",
     "About",
@@ -7890,6 +7892,11 @@ function SettingsPage({
       title: "Animations & Effects",
       desc: "Control page transitions, loading effects and motion in the app.",
     },
+    Widgets: {
+      icon: LayoutGrid,
+      title: "Widgets",
+      desc: "Configure Android home screen widgets for student & teacher attendance.",
+    },
     Security: {
       icon: Lock,
       title: "Security & App Lock",
@@ -8059,6 +8066,15 @@ function SettingsPage({
                 <>
                   <h3>Themes</h3>
                   <p>Choose a visual style that matches your preference.</p>
+                </>
+              )}
+              {activeTab === "Widgets" && (
+                <>
+                  <h3>Home Screen Widgets</h3>
+                  <p>
+                    Configure quick-access Android widgets for student & teacher
+                    attendance.
+                  </p>
                 </>
               )}
               {activeTab === "Support" && (
@@ -8407,6 +8423,11 @@ function SettingsPage({
                     <li>Slide-in and fade-in animations</li>
                   </ul>
                 </div>
+              </div>
+            )}
+            {activeTab === "Widgets" && (
+              <div className="settings-tab-pane">
+                <TeacherHomeScreenWidgetsCard onShowAction={onShowAction} />
               </div>
             )}
             {activeTab === "Support" && (
@@ -20502,7 +20523,7 @@ function AdminPortal({
     announcements = [],
     customGroups = [],
     schedule = [],
-    students = [],
+    students: initialStudents = [],
     teacherAttendance = [],
     portalAccessList = [],
     teacherProfiles = [],
@@ -20513,37 +20534,12 @@ function AdminPortal({
 
   const isKibarAdmin = portalRole === "kibar-admin";
 
+  const [localStudents, setLocalStudents] = useState(initialStudents);
   useEffect(() => {
-    if (adminData) {
-      fetch('/api/debug-dump', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          portalRole,
-          students: (students || []).map(s => ({
-            student_id: s.student_id,
-            name: s.name || s.full_name,
-            section: s.section,
-            is_kibar: s.is_kibar,
-            is_kibar_student: s.is_kibar_student,
-            portal_role: s.portal_role,
-            teacherName: s.teacherName,
-            teacher_id: s.teacher_id,
-            groupName: s.groupName,
-          })),
-          teachers: (teacherProfiles || []).map(t => ({
-            id: t.id,
-            user_id: t.user_id,
-            name: t.full_name,
-            teacher_role: t.teacher_role,
-            portal_role: t.portal_role,
-            section: t.section,
-            email: t.email
-          }))
-        })
-      }).catch(() => { });
-    }
-  }, [adminData, portalRole, students, teacherProfiles]);
+    setLocalStudents(adminData?.students || []);
+  }, [adminData?.students]);
+  const students = localStudents || [];
+  const setStudents = setLocalStudents;
 
   /* ── Marhala-wise Ranking (APPEND-ONLY, Task 1–3): derived read-only from
      students[].latestResult + weeklyResults. Never writes to Mark Progress. ── */
@@ -21125,7 +21121,6 @@ function AdminPortal({
       if (resolvedTeacherId) {
         const teacherMatch = [
           ...(teacherProfiles || []),
-          ...(schoolData?.portalAccessList || []),
           ...(portalAccessList || []),
         ].find(
           (t) =>
@@ -21203,14 +21198,18 @@ function AdminPortal({
         updated_at: new Date().toISOString()
       };
 
-      const { error: insertErr } = await supabase
+      let { error: insertErr } = await supabase
         .from(targetTable)
         .upsert(newRecord, { onConflict: "student_id" });
 
       if (insertErr) {
-        console.error("Insert student error:", insertErr);
-        showAction("error", `Failed to add student: ${insertErr.message}`);
-        return;
+        console.warn("Upsert with onConflict failed, falling back to insert:", insertErr);
+        const fb = await supabase.from(targetTable).insert([newRecord]);
+        if (fb.error) {
+          console.error("Insert student error:", fb.error);
+          showAction("error", `Failed to add student: ${fb.error.message || insertErr.message}`);
+          return;
+        }
       }
 
       // If parent portal account was linked, update user_portal_access to link this student
@@ -21239,9 +21238,25 @@ function AdminPortal({
         } catch (_) {}
       }
 
+      // Optimistically add new student to in-memory state so they show up in the admin tables immediately
+      const optimisticStudent = {
+        ...newRecord,
+        id: newSid,
+        student_id: newSid,
+        teacherName: resolvedTeacherName || "Unassigned teacher",
+        groupName: newRecord.group_name || "01",
+        latestResult: null,
+        allIds: [String(newSid), numericIts ? String(numericIts) : null].filter(Boolean),
+      };
+      setStudents((prev) => [optimisticStudent, ...(prev || [])]);
+
       showAction("success", `New student "${studentNameTrimmed}" added successfully!`);
       setShowAddStudentModal(false);
-      loadPortalData(portalRole, user, null, { silent: true }).catch(() => {});
+      handleOpenAddStudent();
+      await loadPortalData(portalRole, user, null, { silent: true }).catch(() => {});
+      if (typeof onRefresh === "function") {
+        onRefresh();
+      }
     } catch (err) {
       console.error("Error creating student:", err);
       showAction("error", `Error creating student: ${err?.message || "Unknown error"}`);
@@ -40319,9 +40334,6 @@ function TeacherPortal({
                 isKibarTeacher={isKibarTeacher}
                 onShowAction={onShowAction}
               />
-
-              {/* Android Home Screen Widgets Card (Student Attendance & Teacher Self Attendance) */}
-              <TeacherHomeScreenWidgetsCard onShowAction={onShowAction} />
 
               {/* Badal Resume & Class Status Card — Permanently anchored after Active Notification Card */}
               <div

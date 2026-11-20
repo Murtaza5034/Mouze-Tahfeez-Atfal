@@ -181,6 +181,14 @@
   max-width: 92vw;
   height: 580px;
   position: relative;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.teacher-badge-flipper input,
+.teacher-badge-flipper textarea,
+.teacher-badge-flipper select {
+  cursor: text;
 }
 
 .teacher-badge-inner {
@@ -356,17 +364,17 @@
 /* Teacher Avatar with Gold Concentric Ring */
 .badge-avatar-frame {
   position: relative;
-  margin: 6px auto 10px;
-  width: 126px;
-  height: 126px;
+  margin: 6px auto 14px;
+  width: 128px;
+  height: 128px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .badge-avatar-ring {
-  width: 124px;
-  height: 124px;
+  width: 126px;
+  height: 126px;
   border-radius: 50%;
   border: 3.5px solid #ffffff;
   box-shadow:
@@ -377,8 +385,8 @@
 }
 
 .badge-avatar-placeholder {
-  width: 124px;
-  height: 124px;
+  width: 126px;
+  height: 126px;
   border-radius: 50%;
   border: 3.5px solid #ffffff;
   box-shadow:
@@ -425,36 +433,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  margin-bottom: 8px;
+  margin: 4px 0 16px;
   width: 100%;
+  flex: 1;
 }
 
 .badge-teacher-name {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 800;
   color: #27190d;
-  margin: 0 0 2px;
+  margin: 0 0 6px;
   letter-spacing: -0.2px;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .badge-teacher-arabic {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 600;
   color: #8c6b2d;
   font-family: "Amiri", "Traditional Arabic", serif;
-  margin: 0 0 6px;
-  line-height: 1.2;
+  margin: 0 0 12px;
+  line-height: 1.35;
+  direction: rtl;
 }
 
 .badge-pills-row {
   display: flex;
-  gap: 6px;
+  gap: 7px;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .badge-pill {
@@ -494,8 +505,8 @@
   flex-direction: column;
   align-items: center;
   margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(197, 160, 89, 0.35);
+  padding-top: 18px;
+  border-top: 1.5px dashed rgba(197, 160, 89, 0.4);
 }
 
 .barcode-svg-wrap {
@@ -512,7 +523,7 @@
   font-weight: 700;
   letter-spacing: 2.5px;
   color: #4a341a;
-  margin: 3px 0 0;
+  margin: 4px 0 2px;
 }
 
 .badge-footer-sub {
