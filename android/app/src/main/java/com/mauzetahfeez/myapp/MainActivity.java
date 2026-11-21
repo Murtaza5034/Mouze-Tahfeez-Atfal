@@ -50,11 +50,44 @@ public class MainActivity extends BridgeActivity {
     private SharedPreferences prefs;
     private volatile boolean isStudentCallLocked = false;
 
+    private int getCurrentPackageVersionCode() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return (int) getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            } else {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            }
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private String getCurrentPackageVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         prefs = getSharedPreferences("mauze_prefs", MODE_PRIVATE);
 
         super.onCreate(savedInstanceState);
+
+        // Detect version update from Play Store and clear stale WebView cache
+        int currentVersionCode = getCurrentPackageVersionCode();
+        int lastVersionCode = prefs.getInt("last_app_version_code", -1);
+        if (currentVersionCode != lastVersionCode) {
+            try {
+                WebView wv = getBridge().getWebView();
+                if (wv != null) {
+                    wv.clearCache(true);
+                }
+            } catch (Exception ignored) {}
+            prefs.edit().putInt("last_app_version_code", currentVersionCode).apply();
+        }
 
         // Create FCM notification channel for Android 8.0+
         createNotificationChannel();
@@ -286,6 +319,15 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         if (webView != null) {
+            int currentVersionCode = getCurrentPackageVersionCode();
+            int lastVersionCode = prefs.getInt("last_app_version_code", -1);
+            if (currentVersionCode != lastVersionCode) {
+                try {
+                    webView.clearCache(true);
+                    webView.reload();
+                } catch (Exception ignored) {}
+                prefs.edit().putInt("last_app_version_code", currentVersionCode).apply();
+            }
             try {
                 webView.addJavascriptInterface(new MauzeWidgetBridge(this), "MauzeWidgetBridge");
             } catch (Exception ignored) {}
@@ -670,7 +712,14 @@ public class MainActivity extends BridgeActivity {
 
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Local assets are packaged directly inside the APK; disable HTTP cache so updates are never stale
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                android.webkit.ServiceWorkerController.getInstance().getServiceWorkerWebSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+            } catch (Exception ignored) {}
+        }
 
         settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
         settings.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NARROW_COLUMNS);

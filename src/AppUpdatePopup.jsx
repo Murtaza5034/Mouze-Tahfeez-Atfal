@@ -27,12 +27,24 @@ export default function AppUpdatePopup() {
 
   const getCurrentVersion = () => {
     try {
+      if (typeof window !== "undefined" && window.MauzeWidgetBridge?.getAppVersionName) {
+        const nativeName = window.MauzeWidgetBridge.getAppVersionName();
+        if (nativeName) return nativeName;
+      }
+    } catch {}
+    try {
       if (typeof __APP_VERSION__ !== "undefined") return __APP_VERSION__;
     } catch {}
     return "1.0.0";
   };
 
   const getCurrentVersionCode = () => {
+    try {
+      if (typeof window !== "undefined" && window.MauzeWidgetBridge?.getAppVersionCode) {
+        const nativeCode = window.MauzeWidgetBridge.getAppVersionCode();
+        if (typeof nativeCode === "number" && nativeCode > 0) return nativeCode;
+      }
+    } catch {}
     try {
       if (typeof __APP_VERSION_CODE__ !== "undefined") return __APP_VERSION_CODE__;
     } catch {}

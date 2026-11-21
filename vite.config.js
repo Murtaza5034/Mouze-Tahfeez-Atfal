@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
   }
   return ({
     define: {
-      __APP_VERSION__: JSON.stringify("1.5.70"),
-      __APP_VERSION_CODE__: JSON.stringify(112),
+      __APP_VERSION__: JSON.stringify("1.5.71"),
+      __APP_VERSION_CODE__: JSON.stringify(113),
     },
     plugins: [
       react(),
@@ -666,7 +666,7 @@ export function getRefreshReg() {
       },
       VitePWA({
         registerType: 'autoUpdate',
-        injectRegister: 'inline',
+        injectRegister: null,
         includeAssets: [
           'logo.png',
           'favicon.ico',

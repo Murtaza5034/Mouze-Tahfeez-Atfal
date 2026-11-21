@@ -47737,30 +47737,40 @@ export default function App() {
   }, [activePage]);
 
   useEffect(() => {
-    // Cleanup only legacy OneSignal service workers + caches (not the app's own sw.js / workbox
-    // or the firebase-messaging-sw). Unregistering the Workbox service worker here would
-    // wipe the PWA cache on every mount and force a full network load each open.
+    const isNativePlatform = !!(
+      window.Capacitor?.isNativePlatform?.() ||
+      window.location.hostname === "localhost" ||
+      window.location.protocol === "capacitor:" ||
+      window.location.protocol === "ionic:" ||
+      /Capacitor|MauzeTahfeez|wv/.test(navigator.userAgent)
+    );
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const registration of registrations) {
           const url = registration.active?.scriptURL || "";
-          if (url.includes("OneSignalSDK") || url.includes("onesignal")) {
-            console.log("Unregistering legacy OneSignal service worker:", url);
+          if (
+            url.includes("OneSignalSDK") ||
+            url.includes("onesignal") ||
+            (isNativePlatform && !url.includes("firebase-messaging-sw"))
+          ) {
+            console.log("Unregistering stale service worker:", url);
             registration.unregister();
           }
         }
       });
-      // Purge OneSignal caches left behind by the old SDK. Its page SDK / SW
-      // registered an `unload` listener, which triggered Chrome's
-      // "Permissions policy violation: unload is not allowed" console warning.
       if ("caches" in window) {
         caches.keys().then((keys) => {
           keys
-            .filter((k) => k.toLowerCase().includes("onesignal"))
+            .filter(
+              (k) =>
+                k.toLowerCase().includes("onesignal") ||
+                (isNativePlatform && !k.toLowerCase().includes("firebase"))
+            )
             .forEach((k) =>
               caches
                 .delete(k)
-                .then(() => console.log("Removed legacy OneSignal cache:", k)),
+                .then(() => console.log("Removed stale cache:", k)),
             );
         });
       }

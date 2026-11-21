@@ -156,7 +156,16 @@ async function performImmediateUpdate() {
     const code = result && result.code;
     if (code === RESULT_CODE.OK) {
       // Google Play has installed the update and is restarting the app.
-      console.log(`${LOG_PREFIX} immediate update installed — the app will restart`);
+      console.log(`${LOG_PREFIX} immediate update installed — reloading webview for fresh assets`);
+      if (typeof window !== "undefined") {
+        if ("caches" in window) {
+          try {
+            const cacheNames = await caches.keys();
+            await Promise.all(cacheNames.map((name) => caches.delete(name)));
+          } catch (_) {}
+        }
+        window.location.reload();
+      }
     } else if (code === RESULT_CODE.CANCELED) {
       console.warn(`${LOG_PREFIX} update screen dismissed by the user; it will be offered again next launch`);
     } else {

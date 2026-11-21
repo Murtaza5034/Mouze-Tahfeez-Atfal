@@ -28,16 +28,55 @@
     <script src="https://unpkg.com/@lottiefiles/lottie-player@2.0.2/dist/lottie-player.js" defer></script>
     <title>Mauze Tahfeez - Educational Portal</title>
     <script>
-      // Register Service Worker immediately (not on load) for instant caching.
-      // Skip on local dev servers (no /sw.js exists there, which would throw a
-      // SecurityError about unsupported MIME type in the console).
-      if ('serviceWorker' in navigator) {
-        const isLocalDev = /^localhost$|^127\.0\.0\.1$|^0\.0\.0\.0$|^\[::1\]$/.test(window.location.hostname);
-        if (!isLocalDev) {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' })
-            .catch(err => console.warn('SW registration failed:', err));
+      (function() {
+        // Detect native mobile app (Capacitor / Android WebView / iOS) vs Web browser
+        var isNativeApp = !!(
+          (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ||
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1' ||
+          window.location.protocol === 'capacitor:' ||
+          window.location.protocol === 'ionic:' ||
+          /Capacitor|MauzeTahfeez|wv/.test(navigator.userAgent)
+        );
+
+        if (isNativeApp) {
+          // Native apps already package all web assets directly inside the APK.
+          // A Service Worker inside native WebView caches stale HTML/JS across app store updates.
+          // 1. Unregister all caching service workers immediately
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+              for (var i = 0; i < registrations.length; i++) {
+                var reg = registrations[i];
+                var scriptUrl = (reg.active && reg.active.scriptURL) || '';
+                if (!scriptUrl.includes('firebase-messaging-sw')) {
+                  reg.unregister().catch(function() {});
+                }
+              }
+            }).catch(function() {});
+          }
+          // 2. Wipe CacheStorage caches so no stale index.html or JS chunks are ever served
+          if ('caches' in window) {
+            caches.keys().then(function(cacheNames) {
+              for (var j = 0; j < cacheNames.length; j++) {
+                if (!cacheNames[j].includes('firebase')) {
+                  caches.delete(cacheNames[j]).catch(function() {});
+                }
+              }
+            }).catch(function() {});
+          }
+        } else {
+          // Web / PWA only: register service worker for offline web support
+          if ('serviceWorker' in navigator) {
+            var isLocalDev = /^localhost$|^127\.0\.0\.1$|^0\.0\.0\.0$|^\[::1\]$/.test(window.location.hostname);
+            if (!isLocalDev) {
+              window.addEventListener('load', function() {
+                navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                  .catch(function(err) { console.warn('PWA SW registration failed:', err); });
+              });
+            }
+          }
         }
-      }
+      })();
     </script>
     <style>
       /* Minimal inline critical styles for instant paint */

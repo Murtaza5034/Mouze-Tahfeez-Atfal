@@ -26,6 +26,28 @@ public class MauzeWidgetBridge {
     }
 
     @JavascriptInterface
+    public int getAppVersionCode() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return (int) context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+            } else {
+                return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+            }
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    @JavascriptInterface
+    public String getAppVersionName() {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
     public void syncWidgetData(String jsonString) {
         if (jsonString == null || jsonString.isEmpty()) return;
 
