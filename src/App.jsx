@@ -7692,6 +7692,12 @@ function SettingsPage({
   onAppLockToggle,
   attHistEnabled,
   onToggleAttHist,
+  overviewStudents = [],
+  studentAttendance = {},
+  currentDate = "",
+  selectedGroup = "",
+  teacherIdentity = "",
+  isKibarTeacher = false,
 }) {
   const [showAppLockSetup, setShowAppLockSetup] = useState(false);
   const [activeTab, setActiveTab] = useState("Dark mode");
@@ -8427,7 +8433,16 @@ function SettingsPage({
             )}
             {activeTab === "Widgets" && (
               <div className="settings-tab-pane">
-                <TeacherHomeScreenWidgetsCard onShowAction={onShowAction} />
+                <TeacherHomeScreenWidgetsCard
+                  onShowAction={onShowAction}
+                  overviewStudents={overviewStudents}
+                  studentAttendance={studentAttendance}
+                  currentDate={currentDate}
+                  selectedGroup={selectedGroup}
+                  teacherIdentity={teacherIdentity}
+                  user={user}
+                  isKibarTeacher={isKibarTeacher}
+                />
               </div>
             )}
             {activeTab === "Support" && (
@@ -38653,6 +38668,47 @@ function TeacherPortal({
       next[sid] = { ...next[sid], [date]: status };
       return next;
     });
+
+    // Immediately mirror marked attendance to Android Home Screen Widget
+    try {
+      if (overviewStudents && overviewStudents.length > 0) {
+        const liveRoster = overviewStudents.map((s) => {
+          const sId = String(s.student_id || s.id || "").trim().toLowerCase();
+          const rawId = String(s.student_id || s.id || "").trim();
+          const isTarget = sId === sid || rawId === String(studentId).trim();
+          const targetStatus = isTarget
+            ? status
+            : (studentAttendance[sId]?.[date] ||
+               studentAttendance[rawId]?.[date] ||
+               s.todayStatus ||
+               s.status ||
+               "");
+          const targetTime = isTarget
+            ? nowTime
+            : (localStorage.getItem(`mauze_att_time_${s.student_id}_${date}`) ||
+               localStorage.getItem(`mauze_att_time_${sId}_${date}`) ||
+               "");
+          return {
+            id: s.student_id || s.id,
+            name: s.name || s.student_name || s.full_name || "Student",
+            its: s.its || s.roll_no || s.its_number || "",
+            group: selectedGroup || s.group || s.groupName || "",
+            status: targetStatus,
+            time: targetTime,
+          };
+        });
+        syncDataToNativeWidgets({
+          teacher: {
+            id: user?.id || teacherIdentity,
+            name: teacherIdentity || user?.name || "Teacher",
+            section: isKibarTeacher ? "kibar" : "atfal",
+            its: user?.its || "",
+          },
+          groupName: selectedGroup || "Class Roster",
+          students: liveRoster,
+        });
+      }
+    } catch (_) {}
     if (String(studentId) === String(histStudentId)) {
       setHistRecords((prev) => ({ ...prev, [date]: status }));
     }
@@ -38784,6 +38840,30 @@ function TeacherPortal({
       });
       return next;
     });
+
+    // Immediately mirror bulk attendance to Android Home Screen Widget
+    try {
+      if (overviewStudents && overviewStudents.length > 0) {
+        const bulkRoster = overviewStudents.map((s) => ({
+          id: s.student_id || s.id,
+          name: s.name || s.student_name || s.full_name || "Student",
+          its: s.its || s.roll_no || s.its_number || "",
+          group: selectedGroup || s.group || s.groupName || "",
+          status: status,
+          time: nowTime,
+        }));
+        syncDataToNativeWidgets({
+          teacher: {
+            id: user?.id || teacherIdentity,
+            name: teacherIdentity || user?.name || "Teacher",
+            section: isKibarTeacher ? "kibar" : "atfal",
+            its: user?.its || "",
+          },
+          groupName: selectedGroup || "Class Roster",
+          students: bulkRoster,
+        });
+      }
+    } catch (_) {}
     setHistRecords((prev) => ({ ...prev, [date]: status }));
     // Only push the count into the live result when marking on Friday (week-end),
     // so mid-week daily marks don't disturb the result rank.
@@ -38849,16 +38929,26 @@ function TeacherPortal({
     try {
       const rosterForWidgets = overviewStudents.map((s) => {
         const sid = String(s.student_id || s.id || "").trim().toLowerCase();
-        const st = studentAttendance[sid]?.[currentDate] || "";
+        const rawSid = String(s.student_id || s.id || "").trim();
+        const st =
+          studentAttendance[sid]?.[currentDate] ||
+          studentAttendance[rawSid]?.[currentDate] ||
+          (s.id && studentAttendance[String(s.id).toLowerCase()]?.[currentDate]) ||
+          (s.id && studentAttendance[String(s.id)]?.[currentDate]) ||
+          s.todayStatus ||
+          s.status ||
+          s.attendance_status ||
+          "";
         const savedTime =
           (typeof window !== "undefined" &&
             (localStorage.getItem(`mauze_att_time_${s.student_id}_${currentDate}`) ||
-             localStorage.getItem(`mauze_att_time_${sid}_${currentDate}`))) || "";
+             localStorage.getItem(`mauze_att_time_${sid}_${currentDate}`) ||
+             localStorage.getItem(`mauze_att_time_${rawSid}_${currentDate}`))) || "";
         return {
           id: s.student_id || s.id,
-          name: s.name || s.student_name || "Student",
-          its: s.its || s.roll_no || "",
-          group: selectedGroup || "",
+          name: s.name || s.student_name || s.full_name || "Student",
+          its: s.its || s.roll_no || s.its_number || "",
+          group: selectedGroup || s.group || s.groupName || "",
           status: st,
           time: savedTime,
         };
@@ -45836,6 +45926,12 @@ function TeacherPortal({
                     String(next),
                   );
                 }}
+                overviewStudents={overviewStudents}
+                studentAttendance={studentAttendance}
+                currentDate={currentDate}
+                selectedGroup={selectedGroup}
+                teacherIdentity={teacherIdentity}
+                isKibarTeacher={isKibarTeacher}
               />
             </>
           ) : activePage === "Announcements" ? (

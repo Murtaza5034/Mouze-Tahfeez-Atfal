@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Smartphone,
   CheckCircle2,
@@ -10,26 +10,133 @@ import {
   Zap,
   Info,
   AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import {
   requestPinSelfAttendanceWidget,
   requestPinStudentAttendanceWidget,
   isWidgetBridgeAvailable,
+  syncDataToNativeWidgets,
 } from "../utils/widgetSync";
 import "./TeacherHomeScreenWidgetsCard.css";
 
-export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
+export default function TeacherHomeScreenWidgetsCard({
+  onShowAction,
+  overviewStudents = [],
+  studentAttendance = {},
+  currentDate = "",
+  selectedGroup = "",
+  teacherIdentity = "",
+  user = null,
+  isKibarTeacher = false,
+}) {
   const [showHelp, setShowHelp] = useState(false);
   const [feedback, setFeedback] = useState(null); // { type: 'success' | 'info' | 'warning', text: string }
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncTime, setLastSyncTime] = useState(() => {
+    try {
+      const raw = localStorage.getItem("mauze_last_widget_sync_time");
+      return raw ? new Date(raw).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+
   const isNative = isWidgetBridgeAvailable();
+  const todayKey = currentDate || new Date().toISOString().split("T")[0];
+
+  // Build clean roster with all robust fallback fields
+  const rosterForWidgets = (overviewStudents || []).map((s) => {
+    const sid = String(s.student_id || s.id || "").trim().toLowerCase();
+    const rawSid = String(s.student_id || s.id || "").trim();
+    const st =
+      studentAttendance[sid]?.[todayKey] ||
+      studentAttendance[rawSid]?.[todayKey] ||
+      (s.id && studentAttendance[String(s.id).toLowerCase()]?.[todayKey]) ||
+      (s.id && studentAttendance[String(s.id)]?.[todayKey]) ||
+      s.todayStatus ||
+      s.status ||
+      s.attendance_status ||
+      "";
+    const savedTime =
+      (typeof window !== "undefined" &&
+        (localStorage.getItem(`mauze_att_time_${s.student_id}_${todayKey}`) ||
+         localStorage.getItem(`mauze_att_time_${sid}_${todayKey}`) ||
+         localStorage.getItem(`mauze_att_time_${rawSid}_${todayKey}`))) || "";
+    return {
+      id: s.student_id || s.id,
+      name: s.name || s.student_name || s.full_name || "Student",
+      its: s.its || s.roll_no || s.its_number || "",
+      group: selectedGroup || s.group || s.groupName || "",
+      status: st,
+      time: savedTime,
+    };
+  });
+
+  const totalStudents = rosterForWidgets.length;
+  const markedStudents = rosterForWidgets.filter(
+    (s) => s.status && ["present", "p", "absent", "a", "uzur", "u", "excused", "leave"].includes(String(s.status).toLowerCase())
+  ).length;
+
+  // Manual or automatic sync handler
+  const handleSyncToWidget = (showNotification = true) => {
+    setIsSyncing(true);
+    const success = syncDataToNativeWidgets({
+      teacher: {
+        id: user?.id || teacherIdentity,
+        name: teacherIdentity || user?.name || "Teacher",
+        section: isKibarTeacher ? "kibar" : "atfal",
+        its: user?.its || "",
+      },
+      groupName: selectedGroup || "Class Roster",
+      students: rosterForWidgets,
+    });
+
+    const nowStr = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    setLastSyncTime(nowStr);
+
+    setTimeout(() => {
+      setIsSyncing(false);
+    }, 600);
+
+    if (showNotification) {
+      if (success) {
+        setFeedback({
+          type: "success",
+          title: "Widget Synced Successfully!",
+          text: `Transferred ${totalStudents} students (${markedStudents} marked for today) to your Android widget. Look at your phone's home screen!`,
+        });
+        if (onShowAction) {
+          onShowAction("success", `Widget Synced: ${totalStudents} students (${markedStudents} marked) sent to Android widget!`);
+        }
+      } else {
+        setFeedback({
+          type: "info",
+          title: "Roster Saved & Queued",
+          text: `${totalStudents} students prepared. They will automatically display on your Android home screen widget!`,
+        });
+        if (onShowAction) {
+          onShowAction("info", `Roster cached (${totalStudents} students). Reflecting on Android widget.`);
+        }
+      }
+    }
+    return success;
+  };
+
+  // Automatically trigger sync when total or marked counts change
+  useEffect(() => {
+    if (totalStudents > 0) {
+      handleSyncToWidget(false);
+    }
+  }, [totalStudents, markedStudents, todayKey]);
 
   const handlePinSelf = () => {
     if (!isNative) {
       const msg =
-        "To enable Android Home Screen widgets, please install the latest Mauze Tahfeez APK update on your Android phone! Once installed, long-press your home screen -> Widgets -> Mauze Tahfeez.";
+        "To enable Android Home Screen widgets, please install the updated Mauze Tahfeez app on your Android phone! Once installed, long-press your home screen -> Widgets -> Mauze Tahfeez.";
       setFeedback({
         type: "warning",
-        title: "APK Update Required for Home Screen Widgets",
+        title: "Home Screen Widgets Available on Android",
         text: msg,
       });
       setShowHelp(true);
@@ -72,12 +179,15 @@ export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
   };
 
   const handlePinStudent = () => {
+    // 1. First guarantee latest students and attendance are synced to native storage
+    handleSyncToWidget(false);
+
     if (!isNative) {
       const msg =
-        "To enable Android Home Screen widgets, please install the latest Mauze Tahfeez APK update on your Android phone! Once installed, long-press your home screen -> Widgets -> Mauze Tahfeez.";
+        "To enable Android Home Screen widgets, please install the updated Mauze Tahfeez app on your Android phone! Once installed, long-press your home screen -> Widgets -> Mauze Tahfeez.";
       setFeedback({
         type: "warning",
-        title: "APK Update Required for Home Screen Widgets",
+        title: "Home Screen Widgets Available on Android",
         text: msg,
       });
       setShowHelp(true);
@@ -150,13 +260,77 @@ export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
       </div>
 
       <div className="widgets-card-body">
-        {/* Visual Feedback Banner if user interacted */}
+        {/* Sync Status Banner */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "10px",
+            background: "rgba(197, 160, 89, 0.1)",
+            border: "1px solid rgba(197, 160, 89, 0.35)",
+            borderRadius: "10px",
+            padding: "10px 14px",
+            marginBottom: "16px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div
+              style={{
+                width: "8px",
+                height: "8px",
+                borderRadius: "50%",
+                background: totalStudents > 0 ? "#10b981" : "#f59e0b",
+                boxShadow: totalStudents > 0 ? "0 0 8px #10b981" : "none",
+              }}
+            />
+            <div>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#f8fafc" }}>
+                {totalStudents > 0
+                  ? `${totalStudents} Students Ready • ${markedStudents}/${totalStudents} Marked Today`
+                  : "Loading Students Roster..."}
+              </div>
+              <div style={{ fontSize: "11px", color: "#94a3b8" }}>
+                {lastSyncTime ? `Last synced to Android widget at ${lastSyncTime}` : "Tap Sync to push latest attendance to your widget"}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleSyncToWidget(true)}
+            disabled={isSyncing || totalStudents === 0}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              background: "linear-gradient(135deg, #c5a059, #9b7829)",
+              border: "none",
+              borderRadius: "8px",
+              padding: "7px 14px",
+              color: "#0b1120",
+              fontSize: "12px",
+              fontWeight: 700,
+              cursor: totalStudents === 0 ? "not-allowed" : "pointer",
+              opacity: totalStudents === 0 ? 0.6 : 1,
+              boxShadow: "0 2px 8px rgba(197, 160, 89, 0.3)",
+              transition: "all 0.2s ease",
+            }}
+          >
+            <RefreshCw size={13} className={isSyncing ? "widgets-spinning" : ""} />
+            <span>{isSyncing ? "Syncing..." : "Sync Widget Now"}</span>
+          </button>
+        </div>
+
+        {/* Feedback Alert */}
         {feedback && (
           <div
+            className={`widgets-feedback-banner ${feedback.type}`}
             style={{
               padding: "12px 14px",
               borderRadius: "10px",
-              marginBottom: "14px",
+              marginBottom: "16px",
               display: "flex",
               alignItems: "flex-start",
               gap: "10px",
@@ -175,18 +349,20 @@ export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
               }`,
             }}
           >
-            {feedback.type === "success" ? (
-              <CheckCircle2 size={18} style={{ color: "#10b981", flexShrink: 0, marginTop: "2px" }} />
-            ) : feedback.type === "warning" ? (
-              <AlertTriangle size={18} style={{ color: "#f59e0b", flexShrink: 0, marginTop: "2px" }} />
-            ) : (
-              <Info size={18} style={{ color: "#60a5fa", flexShrink: 0, marginTop: "2px" }} />
+            {feedback.type === "success" && (
+              <CheckCircle2 size={18} color="#10b981" style={{ flexShrink: 0, marginTop: "2px" }} />
+            )}
+            {feedback.type === "warning" && (
+              <AlertTriangle size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: "2px" }} />
+            )}
+            {feedback.type === "info" && (
+              <Info size={18} color="#3b82f6" style={{ flexShrink: 0, marginTop: "2px" }} />
             )}
             <div style={{ flex: 1 }}>
-              <strong style={{ fontSize: "13px", color: "#f8fafc", display: "block" }}>
+              <strong style={{ display: "block", fontSize: "13px", color: "#f8fafc", marginBottom: "2px" }}>
                 {feedback.title}
               </strong>
-              <p style={{ margin: "3px 0 0 0", fontSize: "12px", color: "#cbd5e1", lineHeight: 1.45 }}>
+              <p style={{ margin: 0, fontSize: "12px", color: "#cbd5e1", lineHeight: 1.4 }}>
                 {feedback.text}
               </p>
             </div>
@@ -220,19 +396,45 @@ export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
                 </div>
                 <div className="widget-feat">
                   <CheckCircle2 size={13} />
-                  <span>Real-time counter (e.g. 18/20 Marked)</span>
+                  <span>Real-time counter ({markedStudents}/{totalStudents} Marked)</span>
                 </div>
               </div>
             </div>
 
-            <button
-              type="button"
-              className="widget-pin-btn emerald"
-              onClick={handlePinStudent}
-            >
-              <PlusCircle size={15} />
-              <span>Add Student Widget to Home Screen</span>
-            </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px" }}>
+              <button
+                type="button"
+                className="widget-pin-btn emerald"
+                onClick={handlePinStudent}
+              >
+                <PlusCircle size={15} />
+                <span>Add Student Widget to Home Screen</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSyncToWidget(true)}
+                disabled={isSyncing || totalStudents === 0}
+                style={{
+                  background: "rgba(16, 185, 129, 0.15)",
+                  border: "1px solid rgba(16, 185, 129, 0.4)",
+                  borderRadius: "8px",
+                  padding: "8px 12px",
+                  color: "#34d399",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "6px",
+                  cursor: totalStudents === 0 ? "not-allowed" : "pointer",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                <RefreshCw size={13} className={isSyncing ? "widgets-spinning" : ""} />
+                <span>Sync {totalStudents} Students &amp; Today&apos;s Status</span>
+              </button>
+            </div>
           </div>
 
           {/* Option 2: Teacher Self-Attendance Widget */}
@@ -278,23 +480,22 @@ export default function TeacherHomeScreenWidgetsCard({ onShowAction }) {
         </div>
 
         {/* Manual Setup Instructions / Help */}
-        {showHelp && (
+        {(showHelp || !isNative) && (
           <div className="widgets-instruction-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: "8px", marginTop: "16px" }}>
             <div className="widgets-instruction-text" style={{ fontSize: "12px", color: "#e2e8f0" }}>
               <strong>📋 How to add Mauze Tahfeez Widgets to your Android Home Screen:</strong>
             </div>
-            <div style={{ background: "rgba(15, 23, 42, 0.6)", padding: "12px 14px", borderRadius: "8px", border: "1px solid rgba(197, 160, 89, 0.25)", width: "100%" }}>
-              <p style={{ margin: "0 0 6px 0", fontSize: "11.5px", color: "#f59e0b", fontWeight: 600 }}>
-                ⚠️ Important: Native widgets are part of the Android operating system. Make sure you have installed the newly updated Mauze Tahfeez APK on your device!
-              </p>
-              <ol style={{ margin: "6px 0 0 16px", padding: 0, fontSize: "11.5px", lineHeight: "1.7", color: "#cbd5e1" }}>
-                <li>Go to your phone&apos;s Home Screen.</li>
-                <li>Touch and hold (long-press) any empty area of the screen.</li>
-                <li>Tap <strong>Widgets</strong> from the menu that appears.</li>
-                <li>Scroll down or search for <strong>Mauze Tahfeez</strong> in the list.</li>
-                <li>Drag <strong>Student Attendance</strong> or <strong>Teacher Attendance</strong> onto your home screen!</li>
-              </ol>
-            </div>
+            <ol style={{ margin: "4px 0 0 16px", padding: 0, fontSize: "11px", color: "#94a3b8", lineHeight: 1.6 }}>
+              <li style={{ color: "#f59e0b" }}>
+                ⚠️ Important: Install the latest Mauze Tahfeez APK on your Android device so native widgets are active!
+              </li>
+              <li>Go to your phone&apos;s <strong>Home Screen</strong>.</li>
+              <li>Touch and <strong>hold (long-press)</strong> any empty space on your home screen.</li>
+              <li>Tap <strong>Widgets</strong> from the menu that appears.</li>
+              <li>Scroll down to find <strong>Mauze Tahfeez</strong>.</li>
+              <li>Choose <strong>Student Attendance</strong> or <strong>Teacher Self Attendance</strong>, then drag it onto your home screen!</li>
+              <li>Tap the <strong>🔄 refresh icon</strong> on the widget at any time to sync the latest attendance instantly.</li>
+            </ol>
           </div>
         )}
       </div>

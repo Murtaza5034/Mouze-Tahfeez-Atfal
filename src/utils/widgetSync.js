@@ -10,6 +10,31 @@ export function isWidgetBridgeAvailable() {
 }
 
 /**
+ * Flush any cached payload to the native Android widget bridge.
+ */
+export function flushCachedWidgetSync() {
+  if (!isWidgetBridgeAvailable()) return false;
+  try {
+    const raw = typeof window !== "undefined" && localStorage.getItem("mauze_cached_widget_payload");
+    if (raw) {
+      window.MauzeWidgetBridge.syncWidgetData(raw);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+// Auto-flush cached widget data whenever the app window gains focus or resumes
+if (typeof window !== "undefined") {
+  window.addEventListener("focus", () => {
+    flushCachedWidgetSync();
+  });
+  window.addEventListener("mauze-app-resumed", () => {
+    flushCachedWidgetSync();
+  });
+}
+
+/**
  * Push latest teacher context, venue, and students roster to Android widgets.
  */
 export function syncDataToNativeWidgets({
@@ -19,8 +44,6 @@ export function syncDataToNativeWidgets({
   students = [],
   selfAttendance = null,
 } = {}) {
-  if (!isWidgetBridgeAvailable()) return false;
-
   try {
     const payload = {
       teacher: teacher
@@ -31,24 +54,25 @@ export function syncDataToNativeWidgets({
             its: String(teacher.its || teacher.its_number || ""),
           }
         : null,
-      venue: venue
-        ? {
-            name: String(venue.name || venue.venue_name || "Burhani Masjid, Galiakot"),
-            lat: Number(venue.lat ?? venue.venue_lat ?? 23.535805),
-            lng: Number(venue.lng ?? venue.venue_lng ?? 74.008432),
-            radius: Number(venue.radius ?? venue.venue_radius ?? 250),
-          }
-        : null,
+      venue: {
+        name: String(venue?.name || venue?.venue_name || "Burhani Masjid, Galiakot"),
+        lat: Number(venue?.lat ?? venue?.venue_lat ?? 23.535805),
+        lng: Number(venue?.lng ?? venue?.venue_lng ?? 74.008432),
+        radius: Number(venue?.radius ?? venue?.venue_radius ?? 250),
+      },
       groupName: String(groupName || "Class Roster"),
       students: Array.isArray(students)
-        ? students.map((s) => ({
-            id: String(s.student_id || s.id || ""),
-            name: String(s.name || s.student_name || "Student"),
-            its: String(s.its || s.roll_no || ""),
-            group: String(s.group || s.group_name || ""),
-            status: String(s.status || s.todayStatus || "").toLowerCase(),
-            time: String(s.time || s.attendance_time || ""),
-          }))
+        ? students.map((s) => {
+            const rawStatus = String(s.status || s.todayStatus || s.attendance_status || "").trim().toLowerCase();
+            return {
+              id: String(s.student_id || s.id || ""),
+              name: String(s.name || s.student_name || s.full_name || "Student"),
+              its: String(s.its || s.roll_no || s.its_number || ""),
+              group: String(s.group || s.group_name || s.groupName || ""),
+              status: rawStatus,
+              time: String(s.time || s.attendance_time || ""),
+            };
+          })
         : [],
       selfAttendance: selfAttendance
         ? {
@@ -60,7 +84,39 @@ export function syncDataToNativeWidgets({
         : null,
     };
 
-    window.MauzeWidgetBridge.syncWidgetData(JSON.stringify(payload));
+    const jsonString = JSON.stringify(payload);
+
+    // Save in local storage so it persists and can be re-synced if needed
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mauze_cached_widget_payload", jsonString);
+        localStorage.setItem("mauze_last_widget_sync_time", new Date().toISOString());
+        localStorage.setItem("mauze_last_widget_students_count", String(payload.students.length));
+      }
+    } catch (_) {}
+
+    if (!isWidgetBridgeAvailable()) {
+      // If bridge is still initializing in WebView, retry after brief delays
+      if (typeof window !== "undefined") {
+        setTimeout(() => {
+          if (isWidgetBridgeAvailable()) {
+            try {
+              window.MauzeWidgetBridge.syncWidgetData(jsonString);
+            } catch (_) {}
+          }
+        }, 500);
+        setTimeout(() => {
+          if (isWidgetBridgeAvailable()) {
+            try {
+              window.MauzeWidgetBridge.syncWidgetData(jsonString);
+            } catch (_) {}
+          }
+        }, 1500);
+      }
+      return false;
+    }
+
+    window.MauzeWidgetBridge.syncWidgetData(jsonString);
     return true;
   } catch (err) {
     console.warn("[WidgetSync] Error syncing data to native widgets:", err);

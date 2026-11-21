@@ -286,10 +286,16 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         if (webView != null) {
+            try {
+                webView.addJavascriptInterface(new MauzeWidgetBridge(this), "MauzeWidgetBridge");
+            } catch (Exception ignored) {}
             webView.post(() -> {
                 webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('mauze-app-resumed'));", null);
             });
         }
+        try {
+            WidgetDataStore.notifyAllWidgets(this);
+        } catch (Exception ignored) {}
     }
 
     private class MauzeLocationBridge {

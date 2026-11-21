@@ -271,7 +271,9 @@ public class WidgetDataStore {
             try {
                 JSONObject s = roster.getJSONObject(i);
                 String st = s.optString("status", "").toLowerCase();
-                if ("present".equals(st) || "absent".equals(st) || "uzur".equals(st)) {
+                if ("present".equals(st) || "p".equals(st) || "absent".equals(st) ||
+                        "a".equals(st) || "uzur".equals(st) || "u".equals(st) ||
+                        "excused".equals(st) || "leave".equals(st)) {
                     marked++;
                 }
             } catch (JSONException ignored) {}
@@ -341,6 +343,9 @@ public class WidgetDataStore {
             ComponentName name = new ComponentName(context, StudentAttendanceWidgetProvider.class);
             int[] ids = manager.getAppWidgetIds(name);
             if (ids != null && ids.length > 0) {
+                for (int id : ids) {
+                    StudentAttendanceWidgetProvider.updateAppWidget(context, manager, id);
+                }
                 manager.notifyAppWidgetViewDataChanged(ids, R.id.student_list_view);
                 Intent intent = new Intent(context, StudentAttendanceWidgetProvider.class);
                 intent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);

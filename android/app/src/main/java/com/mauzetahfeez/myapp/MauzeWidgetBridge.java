@@ -32,9 +32,9 @@ public class MauzeWidgetBridge {
         try {
             JSONObject data = new JSONObject(jsonString);
 
-            // 1. Teacher Info
-            if (data.has("teacher")) {
-                JSONObject teacher = data.getJSONObject("teacher");
+            // 1. Teacher Info (safe optJSONObject)
+            JSONObject teacher = data.optJSONObject("teacher");
+            if (teacher != null) {
                 String id = teacher.optString("id", "");
                 String name = teacher.optString("name", "Teacher");
                 String section = teacher.optString("section", "atfal");
@@ -42,9 +42,9 @@ public class MauzeWidgetBridge {
                 WidgetDataStore.saveTeacherInfo(context, id, name, section, its);
             }
 
-            // 2. Venue Info
-            if (data.has("venue")) {
-                JSONObject venue = data.getJSONObject("venue");
+            // 2. Venue Info (safe optJSONObject)
+            JSONObject venue = data.optJSONObject("venue");
+            if (venue != null) {
                 String name = venue.optString("name", WidgetDataStore.DEFAULT_VENUE);
                 double lat = venue.optDouble("lat", WidgetDataStore.DEFAULT_LAT);
                 double lng = venue.optDouble("lng", WidgetDataStore.DEFAULT_LNG);
@@ -53,29 +53,26 @@ public class MauzeWidgetBridge {
             }
 
             // 3. Teacher Self Attendance (if marked)
-            if (data.has("selfAttendance")) {
-                JSONObject self = data.optJSONObject("selfAttendance");
-                if (self != null) {
-                    String date = self.optString("date", WidgetDataStore.getTodayKey());
-                    String status = self.optString("status", "");
-                    String time = self.optString("time", "");
-                    String note = self.optString("note", "");
-                    if (!status.isEmpty()) {
-                        WidgetDataStore.saveSelfAttendance(context, date, status, time, note);
-                    }
+            JSONObject self = data.optJSONObject("selfAttendance");
+            if (self != null) {
+                String date = self.optString("date", WidgetDataStore.getTodayKey());
+                String status = self.optString("status", "");
+                String time = self.optString("time", "");
+                String note = self.optString("note", "");
+                if (!status.isEmpty()) {
+                    WidgetDataStore.saveSelfAttendance(context, date, status, time, note);
                 }
             }
 
-            // 4. Students Roster
-            if (data.has("students")) {
-                JSONArray students = data.optJSONArray("students");
+            // 4. Students Roster (safe optJSONArray)
+            JSONArray students = data.optJSONArray("students");
+            if (students != null) {
                 String groupName = data.optString("groupName", "Class Roster");
-                if (students != null) {
-                    WidgetDataStore.saveStudentsRoster(context, students.toString(), groupName);
-                }
+                WidgetDataStore.saveStudentsRoster(context, students.toString(), groupName);
+                Log.d(TAG, "Successfully synced " + students.length() + " students for group " + groupName);
             }
 
-            // Refresh widgets
+            // Refresh all widgets immediately
             WidgetDataStore.notifyAllWidgets(context);
 
         } catch (Exception e) {

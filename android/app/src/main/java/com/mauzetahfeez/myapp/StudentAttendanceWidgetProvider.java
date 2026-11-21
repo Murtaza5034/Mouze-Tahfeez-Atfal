@@ -3,6 +3,7 @@ package com.mauzetahfeez.myapp;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -30,6 +31,10 @@ public class StudentAttendanceWidgetProvider extends AppWidgetProvider {
                 AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction())) {
             AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(context);
             int[] appWidgetIds = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS);
+            if (appWidgetIds == null || appWidgetIds.length == 0) {
+                ComponentName thisWidget = new ComponentName(context, StudentAttendanceWidgetProvider.class);
+                appWidgetIds = appWidgetManager.getAppWidgetIds(thisWidget);
+            }
             if (appWidgetIds != null) {
                 for (int id : appWidgetIds) {
                     updateAppWidget(context, appWidgetManager, id);

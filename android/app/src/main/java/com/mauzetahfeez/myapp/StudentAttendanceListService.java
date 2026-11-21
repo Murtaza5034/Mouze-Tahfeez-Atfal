@@ -59,9 +59,18 @@ public class StudentAttendanceListService extends RemoteViewsService {
 
             try {
                 JSONObject student = roster.getJSONObject(position);
-                String id = student.optString("id", student.optString("student_id", ""));
-                String name = student.optString("name", "Student " + (position + 1));
-                String its = student.optString("its", student.optString("roll_no", ""));
+                String id = student.optString("id", "");
+                if (id.isEmpty()) id = student.optString("student_id", "");
+                if (id.isEmpty()) id = student.optString("studentId", "");
+
+                String name = student.optString("name", "");
+                if (name.isEmpty()) name = student.optString("student_name", "");
+                if (name.isEmpty()) name = student.optString("full_name", "Student " + (position + 1));
+
+                String its = student.optString("its", "");
+                if (its.isEmpty()) its = student.optString("roll_no", "");
+                if (its.isEmpty()) its = student.optString("its_number", "");
+
                 String status = student.optString("status", "").toLowerCase();
                 String time = student.optString("time", "");
 
@@ -73,15 +82,15 @@ public class StudentAttendanceListService extends RemoteViewsService {
                 views.setTextViewText(R.id.item_student_its, its.isEmpty() ? "ID: " + id : "ITS: " + its);
 
                 // Configure status badge
-                if ("present".equals(status)) {
+                if ("present".equals(status) || "p".equals(status)) {
                     views.setTextViewText(R.id.item_status_badge, "PRESENT" + (time.isEmpty() ? "" : " • " + time));
                     views.setInt(R.id.item_status_badge, "setBackgroundResource", R.drawable.bg_badge_present);
                     views.setTextColor(R.id.item_status_badge, 0xFF10B981);
-                } else if ("absent".equals(status)) {
+                } else if ("absent".equals(status) || "a".equals(status)) {
                     views.setTextViewText(R.id.item_status_badge, "ABSENT");
                     views.setInt(R.id.item_status_badge, "setBackgroundResource", R.drawable.bg_badge_absent);
                     views.setTextColor(R.id.item_status_badge, 0xFFEF4444);
-                } else if ("uzur".equals(status)) {
+                } else if ("uzur".equals(status) || "u".equals(status) || "excused".equals(status) || "leave".equals(status)) {
                     views.setTextViewText(R.id.item_status_badge, "UZUR");
                     views.setInt(R.id.item_status_badge, "setBackgroundResource", R.drawable.bg_badge_amber);
                     views.setTextColor(R.id.item_status_badge, 0xFFF59E0B);
