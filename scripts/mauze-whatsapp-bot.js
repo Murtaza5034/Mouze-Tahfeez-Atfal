@@ -950,7 +950,14 @@ export function isCasualGreeting(text) {
     'kem cho', 'kaise ho', 'kese ho', 'kya hal hai',
     'ok', 'okay', 'theek', 'thik', 'shukran', 'thanks', 'thank you', 'bye', 'good night'
   ];
-  return casualWords.includes(clean) || casualWords.includes(norm);
+  if (casualWords.includes(clean) || casualWords.includes(norm)) return true;
+
+  // Regex check for casual greetings with conversational additions (e.g. "hi ustad", "salam sir", "hello bhai", "hii sir")
+  const greetingPrefixRegex = /^(hi+|hello+|helo|hey+|salam|salaam|assalam|assalamu\s*alaikum|kem\s*cho|kaise\s*ho|good\s*morning|good\s*evening|good\s*afternoon)\b/i;
+  if (greetingPrefixRegex.test(norm) || greetingPrefixRegex.test(clean)) {
+    if (!norm.includes('start')) return true;
+  }
+  return false;
 }
 
 export const START_CHAT_COMMANDS = [
