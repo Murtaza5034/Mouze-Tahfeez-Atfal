@@ -892,8 +892,8 @@ export function recordParentInteraction(phone) {
 // parents/students and brand-new numbers.
 const WA_CHAT_SESSIONS_PATH = path.resolve('linked_whatsapp_chat_sessions.json');
 
-/** Idle timeout after which an open guided chat silently returns to normal chat. */
-export const CHAT_SESSION_IDLE_TIMEOUT_MS = Number(process.env.WA_CHAT_IDLE_TIMEOUT_MS) || 30 * 60 * 1000;
+/** Idle timeout after which an open guided chat silently returns to normal chat (default: 10 minutes). */
+export const CHAT_SESSION_IDLE_TIMEOUT_MS = Number(process.env.WA_CHAT_IDLE_TIMEOUT_MS) || 10 * 60 * 1000;
 
 export const chatSessionsMap = new Map(); // phone -> { phone, role, startedAt, lastActivity }
 
@@ -901,11 +901,17 @@ export function loadChatSessions() {
   try {
     if (!fs.existsSync(WA_CHAT_SESSIONS_PATH)) return;
     const data = JSON.parse(fs.readFileSync(WA_CHAT_SESSIONS_PATH, 'utf8') || '{}');
+    const now = Date.now();
     for (const [phone, rec] of Object.entries(data)) {
-      if (rec && typeof rec === 'object') chatSessionsMap.set(String(phone), rec);
+      if (rec && typeof rec === 'object') {
+        const last = Number(rec.lastActivity || rec.startedAt || 0);
+        if (last && (now - last) <= CHAT_SESSION_IDLE_TIMEOUT_MS) {
+          chatSessionsMap.set(String(phone), rec);
+        }
+      }
     }
     if (chatSessionsMap.size) {
-      console.log(`[CHAT-GATE] 🔓 Restored ${chatSessionsMap.size} open guided chat session(s).`);
+      console.log(`[CHAT-GATE] 🔓 Restored ${chatSessionsMap.size} active guided chat session(s).`);
     }
   } catch (_) { }
 }
@@ -927,8 +933,28 @@ export function normalizeChatCommand(text) {
   return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/**
+ * Common casual greetings and conversational phrases that MUST NEVER activate the bot
+ * or shoot menu messages. Allows normal human conversation with the number.
+ */
+export function isCasualGreeting(text) {
+  if (!text) return false;
+  const clean = String(text).toLowerCase().trim();
+  const norm = normalizeChatCommand(text);
+  const casualWords = [
+    'hi', 'hii', 'hiii', 'hiiii', 'hello', 'helloo', 'helo', 'hey', 'heyy',
+    'salam', 'salaam', 'assalam', 'assalamu alaikum', 'assalam o alaikum',
+    'assalam alaikum', 'assalamualaikum', 'afzalus salam', 'afzalus salaam',
+    'salam jameel', 'salaam jameel',
+    'good morning', 'good afternoon', 'good evening',
+    'kem cho', 'kaise ho', 'kese ho', 'kya hal hai',
+    'ok', 'okay', 'theek', 'thik', 'shukran', 'thanks', 'thank you', 'bye', 'good night'
+  ];
+  return casualWords.includes(clean) || casualWords.includes(norm);
+}
+
 export const START_CHAT_COMMANDS = [
-  'start chat', 'startchat', 'start', 'start the chat', 'chat start', 'start bot', 'bot start'
+  'start chat', 'startchat', 'start the chat', 'chat start', 'start bot', 'bot start'
 ];
 
 export const CLOSE_CHAT_COMMANDS = [
@@ -938,14 +964,15 @@ export const CLOSE_CHAT_COMMANDS = [
   'close', 'end', 'stop', 'exit'
 ];
 
-/** True only for explicit start triggers ("startchat", "start chat", "start"). Never triggers on casual greetings. */
+/** True only for explicit start triggers ("start chat", "startchat", "/start chat", "/startchat", "start"). Never triggers on casual greetings. */
 export function isStartChatCommand(text) {
   if (!text) return false;
+  if (isCasualGreeting(text)) return false;
   const norm = normalizeChatCommand(text);
   const clean = String(text).toLowerCase().trim();
   return START_CHAT_COMMANDS.includes(norm) ||
-    clean === 'start' || clean === 'startchat' || clean === 'start chat' ||
-    clean === '/start' || clean === '/startchat' || clean === '/start chat';
+    clean === 'start chat' || clean === 'startchat' || clean === '/start chat' || clean === '/startchat' ||
+    clean === 'start' || clean === '/start';
 }
 
 /** True for close/end chat triggers ("close chat", "close", "end chat", "end", etc.). */
@@ -997,15 +1024,33 @@ export function isBotInteractionTrigger(text) {
  * bot is idle (closed / idled out), so normal chat applies.
  */
 export function getChatSession(phone) {
+  if (!phone) return null;
   const key = cleanPhone(phone);
-  if (!key) return null;
-  const rec = chatSessionsMap.get(key);
+  const rawDigits = String(phone).replace(/\D/g, '');
+  const last10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+
+  let rec = (key ? chatSessionsMap.get(key) : null) || (rawDigits ? chatSessionsMap.get(rawDigits) : null);
+  let matchedKey = rec ? (key && chatSessionsMap.has(key) ? key : rawDigits) : null;
+
+  if (!rec && last10) {
+    for (const [k, v] of chatSessionsMap.entries()) {
+      if (k.endsWith(last10)) {
+        rec = v;
+        matchedKey = k;
+        break;
+      }
+    }
+  }
+
   if (!rec) return null;
+
   const last = Number(rec.lastActivity || rec.startedAt || 0);
   if (!last || (Date.now() - last) > CHAT_SESSION_IDLE_TIMEOUT_MS) {
-    chatSessionsMap.delete(key);
+    if (matchedKey) chatSessionsMap.delete(matchedKey);
+    if (key) chatSessionsMap.delete(key);
+    if (rawDigits) chatSessionsMap.delete(rawDigits);
     persistChatSessions();
-    console.log(`[CHAT-GATE] ⏱️ Guided chat session for +${key} expired (idle). Back to normal chat.`);
+    console.log(`[CHAT-GATE] ⏱️ Guided chat session for +${phone} expired (idle). Back to normal chat.`);
     return null;
   }
   return rec;
@@ -1013,36 +1058,46 @@ export function getChatSession(phone) {
 
 /** Opens (or re-opens) the guided chat session for a phone and returns its record. */
 export function openChatSession(phone, role = 'guest') {
+  if (!phone) return null;
   const key = cleanPhone(phone);
-  if (!key) return null;
+  const rawDigits = String(phone).replace(/\D/g, '');
   const now = Date.now();
-  const existing = chatSessionsMap.get(key);
+  const existing = getChatSession(phone);
   const rec = {
-    phone: key,
+    phone: key || rawDigits || String(phone),
     role,
     startedAt: existing?.startedAt || now,
     lastActivity: now
   };
-  chatSessionsMap.set(key, rec);
+  if (key) chatSessionsMap.set(key, rec);
+  if (rawDigits && rawDigits !== key) chatSessionsMap.set(rawDigits, rec);
   persistChatSessions();
   return rec;
 }
 
 /** Refreshes the idleness timer of an already open session (no disk write). */
 export function touchChatSession(phone) {
-  const key = cleanPhone(phone);
-  if (!key) return;
-  const rec = chatSessionsMap.get(key);
+  if (!phone) return;
+  const rec = getChatSession(phone);
   if (rec) rec.lastActivity = Date.now();
 }
 
-/** Closes the guided chat session. Returns true when a session was actually open. */
+/** Closes the guided chat session across all representations of this phone/LID. Returns true when a session was actually open. */
 export function closeChatSession(phone) {
+  if (!phone) return false;
   const key = cleanPhone(phone);
-  if (!key) return false;
-  const existed = chatSessionsMap.delete(key);
-  if (existed) persistChatSessions();
-  return existed;
+  const rawDigits = String(phone).replace(/\D/g, '');
+  const last10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+
+  let anyDeleted = false;
+  for (const [k] of Array.from(chatSessionsMap.entries())) {
+    if (k === key || k === rawDigits || (last10 && k.endsWith(last10))) {
+      chatSessionsMap.delete(k);
+      anyDeleted = true;
+    }
+  }
+  if (anyDeleted) persistChatSessions();
+  return anyDeleted;
 }
 
 /** Number of users currently inside a guided chat. */
@@ -4347,8 +4402,9 @@ export function formatTeacherVerifiedWelcomeMenu(teacher, allocatedStudents = []
     `5️⃣ *5* — Self-Attendance Punch ⏰\n` +
     `6️⃣ *6* — Helpline 📞\n\n` +
     `💡 Or reply: \`result ${sampleName}\`, \`attendance ${sampleName}\`, \`jadwal ${sampleName}\`\n\n` +
+    `_Type *close chat* anytime to return to normal chat._\n\n` +
     `Shukran.\n\n` +
-    `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+    `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results) or type close chat*`;
 }
 
 /**
@@ -4368,8 +4424,9 @@ export function formatTeacherDashboardMenu(teacher, studentCount, sampleStudent 
     `5️⃣ *5* — Self-Attendance Punch ⏰\n` +
     `6️⃣ *6* — Helpline 📞\n\n` +
     `💡 Or reply: \`result ${sampleName}\`, \`attendance ${sampleName}\`, \`jadwal ${sampleName}\`\n\n` +
+    `_Type *close chat* anytime to return to normal chat._\n\n` +
     `Shukran.\n\n` +
-    `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results)*`;
+    `💬 *Type 1 (Students) • 2 (Hazri Summary) • 3 (History) • 4 (Results) or type close chat*`;
 }
 
 /**
@@ -4520,9 +4577,9 @@ export function formatGuidedChatWelcome(identity = {}) {
       `3️⃣ *3* — Leave Application & Status 📝\n` +
       `4️⃣ *4* — Atfal Gem League Points 💎\n` +
       `5️⃣ *5* — Helpline 📞\n\n` +
-      `_Type *end chat* or *close chat* anytime to chat with the admin directly._\n\n` +
+      `_Type *close chat* anytime to chat with the admin directly._\n\n` +
       `Regards,\n*Mauze Tahfeez - Galiakot*\n\n` +
-      `💬 *Reply with a number (1 - 5) or type end chat*`;
+      `💬 *Reply with a number (1 - 5) or type close chat*`;
   }
 
   // C. Brand-new / Unregistered Number
@@ -4534,19 +4591,19 @@ export function formatGuidedChatWelcome(identity = {}) {
     `👉 https://mouze-tahfeez-atfal.vercel.app/admission\n\n` +
     `🌐 *Portal:* https://mouze-tahfeez-atfal.vercel.app/\n` +
     `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n\n` +
-    `_Type *end chat* or *close chat* anytime to chat with the admin directly._\n\n` +
+    `_Type *close chat* anytime to chat with the admin directly._\n\n` +
     `Regards,\n*Mauze Tahfeez - Galiakot*`;
 }
 
 /**
  * Builds the "Close chat" confirmation. The bot remains completely silent
- * in normal chat until the user explicitly types "startchat" again.
+ * in normal chat until the user explicitly types "start chat" again.
  */
 export function formatGuidedChatClosed(wasOpen = true) {
   return `🌹 *Afzalus Salaam*\n\n` +
     `Assistant chat session is closed.\n` +
     `You can now chat normally with the admin.\n` +
-    `Type *start* or *start chat* anytime to open the automated bot menu again.\n\n` +
+    `Type *start chat* anytime to open the automated bot menu again.\n\n` +
     `📞 *Helpline:* ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
     `*Mauze Tahfeez - Galiakot*`;
 }
@@ -4658,10 +4715,18 @@ export async function handleIncomingWhatsAppMessage(msg) {
     return;
   }
 
+  // Casual Greetings ("hii", "hello", "salam", etc.):
+  // MUST NEVER activate the bot, MUST NEVER shoot menu messages, and MUST allow normal chat to the person.
+  // Both when the bot is closed AND inside an active session, casual greetings pass through silently.
+  if (isCasualGreeting(rawText)) {
+    console.log(`[CHAT-GATE] 🔇 Casual greeting "${rawText}" from +${senderPhone}. Silent pass-through for normal admin chat.`);
+    return;
+  }
+
   // Active Session Gate:
-  // The bot MUST NOT auto-respond to "hii", "salam", or regular messages.
-  // ONLY if the session is currently active (user previously typed "startchat"),
-  // the bot continues to reply on menu numbers and options until the user types "end chat" or "close chat".
+  // The bot MUST NOT auto-respond to "hii", "hello", "salam", or regular messages.
+  // ONLY if the session is currently active (user explicitly typed "start chat"),
+  // the bot continues to reply on menu numbers and options until the user types "close chat".
   // Otherwise, silent pass-through allows normal manual conversation with the admin.
   let hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
   if (!hasOpenSession) {
