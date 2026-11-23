@@ -6408,6 +6408,9 @@ function TahfeezReportCard({
 
   const displayMonthName =
     weeklyResult?.fatemi_till_month_name ||
+    weeklyResult?.fatemi_month_name ||
+    (weeklyResult?.fatemi_till_month && ARABIC_MONTHS[Number(weeklyResult.fatemi_till_month) - 1]) ||
+    (weeklyResult?.fatemi_from_month && ARABIC_MONTHS[Number(weeklyResult.fatemi_from_month) - 1]) ||
     (fromFatemi.month === tillFatemi.month
       ? tillFatemi.monthName
       : `${fromFatemi.monthName} / ${tillFatemi.monthName}`);
@@ -6688,14 +6691,6 @@ function TahfeezReportCard({
         <div className="result-week-meta">
           <div className="week-meta-grid">
             <div className="meta-col">
-              <span className="meta-label child-hood-font">From:</span>
-              <span className="meta-val kanz-font">{displayFromDate}</span>
-            </div>
-            <div className="meta-col">
-              <span className="meta-label child-hood-font">Till:</span>
-              <span className="meta-val kanz-font">{displayTillDate}</span>
-            </div>
-            <div className="meta-col">
               <span className="meta-label child-hood-font">Month:</span>
               <span
                 className="meta-val arabic-kanz"
@@ -6703,6 +6698,14 @@ function TahfeezReportCard({
               >
                 {displayMonthName}
               </span>
+            </div>
+            <div className="meta-col">
+              <span className="meta-label child-hood-font">From:</span>
+              <span className="meta-val kanz-font">{displayFromDate}</span>
+            </div>
+            <div className="meta-col">
+              <span className="meta-label child-hood-font">Till:</span>
+              <span className="meta-val kanz-font">{displayTillDate}</span>
             </div>
           </div>
         </div>
@@ -36736,33 +36739,153 @@ function TeacherPortal({
     return fatemiCal.gregToHijri[currentFromGreg] || getFatemiInfo(currentFromGreg);
   }, [currentFromGreg, fatemiCal]);
 
+  // Group-wide active Fatemi range (persists across all children in the group)
+  const savedGroupFatemi = useMemo(() => {
+    try {
+      const saved = localStorage.getItem("mauze_teacher_active_fatemi_range");
+      if (saved) return JSON.parse(saved);
+    } catch (_) {}
+    return null;
+  }, []);
+
   const selectedFromM = Number(
     teacherForms.result.fatemi_from_month ||
+    savedGroupFatemi?.fatemi_from_month ||
     currentFromInfo.m ||
     currentFromInfo.month ||
     1
   );
   const selectedFromD = Number(
     teacherForms.result.fatemi_from_date ||
+    savedGroupFatemi?.fatemi_from_date ||
     currentFromInfo.d ||
     currentFromInfo.date ||
     1
   );
   const selectedTillM = Number(
     teacherForms.result.fatemi_till_month ||
+    savedGroupFatemi?.fatemi_till_month ||
     currentTillInfo.m ||
     currentTillInfo.month ||
     selectedFromM
   );
   const selectedTillD = Number(
     teacherForms.result.fatemi_till_date ||
+    savedGroupFatemi?.fatemi_till_date ||
     currentTillInfo.d ||
     currentTillInfo.date ||
     Math.min(selectedFromD + 5, 30)
   );
 
+  const activeFatemiMonth = Number(
+    teacherForms.result.fatemi_from_month ||
+    teacherForms.result.fatemi_till_month ||
+    savedGroupFatemi?.fatemi_from_month ||
+    selectedFromM ||
+    1
+  );
+
+  const maxDaysInSelectedMonth =
+    activeFatemiMonth === 12
+      ? 30
+      : (activeFatemiMonth % 2 === 1 ? 30 : 29);
+
+  const activeFatemiFromDate = Math.min(
+    Math.max(
+      Number(
+        teacherForms.result.fatemi_from_date ||
+        savedGroupFatemi?.fatemi_from_date ||
+        selectedFromD ||
+        1
+      ),
+      1
+    ),
+    maxDaysInSelectedMonth
+  );
+
+  const activeFatemiTillDate = Math.min(
+    Math.max(
+      Number(
+        teacherForms.result.fatemi_till_date ||
+        savedGroupFatemi?.fatemi_till_date ||
+        selectedTillD ||
+        Math.min(activeFatemiFromDate + 5, maxDaysInSelectedMonth)
+      ),
+      1
+    ),
+    maxDaysInSelectedMonth
+  );
+
+  const activeFatemiMonthName =
+    teacherForms.result.fatemi_till_month_name ||
+    savedGroupFatemi?.fatemi_till_month_name ||
+    ARABIC_MONTHS[activeFatemiMonth - 1] ||
+    "";
+
+  const handleGroupFatemiRangeChange = useCallback(
+    (newM, newFromD, newTillD) => {
+      const m = Number(newM);
+      const maxDays = m === 12 ? 30 : (m % 2 === 1 ? 30 : 29);
+      const fD = Math.min(Math.max(Number(newFromD) || 1, 1), maxDays);
+      const tD = Math.min(Math.max(Number(newTillD) || fD, 1), maxDays);
+      const monthName = ARABIC_MONTHS[m - 1] || "";
+
+      let fromGreg = fatemiCal.hijriToGreg[`${m}-${fD}`] || getToday();
+      let tillGreg = fatemiCal.hijriToGreg[`${m}-${tD}`] || fromGreg;
+
+      const dateObj = {
+        fatemi_from_month: m,
+        fatemi_till_month: m,
+        fatemi_till_month_name: monthName,
+        fatemi_from_date: fD,
+        fatemi_till_date: tD,
+        from_date: fromGreg,
+        till_date: tillGreg,
+        to_date: tillGreg,
+        week_date: tillGreg,
+      };
+
+      try {
+        localStorage.setItem("mauze_teacher_active_fatemi_range", JSON.stringify(dateObj));
+      } catch (_) {}
+
+      setTeacherForms((curr) => ({
+        ...curr,
+        result: {
+          ...curr.result,
+          ...dateObj,
+        },
+      }));
+    },
+    [fatemiCal, setTeacherForms]
+  );
+
+  const handleGroupMonthChange = (e) => {
+    const newM = Number(e.target.value);
+    const newMaxDays = newM === 12 ? 30 : (newM % 2 === 1 ? 30 : 29);
+    const fD = Math.min(activeFatemiFromDate, newMaxDays);
+    const tD = Math.min(activeFatemiTillDate, newMaxDays);
+    handleGroupFatemiRangeChange(newM, fD, tD);
+  };
+
+  const handleGroupFromDateChange = (e) => {
+    const newFromD = Number(e.target.value);
+    handleGroupFatemiRangeChange(activeFatemiMonth, newFromD, activeFatemiTillDate);
+  };
+
+  const handleGroupTillDateChange = (e) => {
+    const newTillD = Number(e.target.value);
+    handleGroupFatemiRangeChange(activeFatemiMonth, activeFatemiFromDate, newTillD);
+  };
+
   // Auto-sync initial Fatemi date values into teacherForms.result if not yet present
   useEffect(() => {
+    let saved = null;
+    try {
+      const raw = localStorage.getItem("mauze_teacher_active_fatemi_range");
+      if (raw) saved = JSON.parse(raw);
+    } catch (_) {}
+
     if (
       !teacherForms.result.fatemi_from_date ||
       !teacherForms.result.fatemi_till_date ||
@@ -36773,16 +36896,17 @@ function TeacherPortal({
         ...curr,
         result: {
           ...curr.result,
-          from_date: curr.result.from_date || currentFromGreg,
-          till_date: curr.result.till_date || currentTillGreg,
-          to_date: curr.result.to_date || currentTillGreg,
-          week_date: curr.result.week_date || currentTillGreg,
-          fatemi_from_date: curr.result.fatemi_from_date || selectedFromD,
-          fatemi_from_month: curr.result.fatemi_from_month || selectedFromM,
-          fatemi_till_date: curr.result.fatemi_till_date || selectedTillD,
-          fatemi_till_month: curr.result.fatemi_till_month || selectedTillM,
+          from_date: curr.result.from_date || saved?.from_date || currentFromGreg,
+          till_date: curr.result.till_date || saved?.till_date || currentTillGreg,
+          to_date: curr.result.to_date || saved?.to_date || currentTillGreg,
+          week_date: curr.result.week_date || saved?.week_date || currentTillGreg,
+          fatemi_from_date: curr.result.fatemi_from_date || saved?.fatemi_from_date || selectedFromD,
+          fatemi_from_month: curr.result.fatemi_from_month || saved?.fatemi_from_month || selectedFromM,
+          fatemi_till_date: curr.result.fatemi_till_date || saved?.fatemi_till_date || selectedTillD,
+          fatemi_till_month: curr.result.fatemi_till_month || saved?.fatemi_till_month || selectedTillM,
           fatemi_till_month_name:
             curr.result.fatemi_till_month_name ||
+            saved?.fatemi_till_month_name ||
             ARABIC_MONTHS[selectedTillM - 1] ||
             "",
         },
@@ -41698,6 +41822,154 @@ function TeacherPortal({
                   </div>
                 )}
                 <div className="stack-form">
+                  {/* Premium Fatemi Hijri Date Range Selector (Applies to all group students) */}
+                  <div className="mp-date-range-card">
+                    <div className="mp-date-range-header">
+                      <div className="mp-date-range-title">
+                        <span
+                          className="mp-section-icon"
+                          style={{
+                            background: "var(--primary-gold)",
+                            color: "#fff",
+                            width: "26px",
+                            height: "26px",
+                            borderRadius: "8px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Calendar size={15} />
+                        </span>
+                        <span>Tahfeez Report Date Range (شهر / تاريخ)</span>
+                      </div>
+                      <span className="mp-date-range-badge">
+                        Applies to all group students
+                      </span>
+                    </div>
+
+                    <div className="mp-date-range-grid">
+                      <div className="mp-date-range-field">
+                        <label className="mp-date-range-label">
+                          <span>Month</span>
+                          <span
+                            className="arabic-kanz"
+                            style={{
+                              fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                            }}
+                          >
+                            شهر
+                          </span>
+                        </label>
+                        <select
+                          className="mp-date-range-select kanz-font"
+                          value={activeFatemiMonth}
+                          onChange={handleGroupMonthChange}
+                          disabled={
+                            selectedResultLocked || !canTeacherFillProgress
+                          }
+                          style={{
+                            fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                          }}
+                        >
+                          {FATEMI_MONTHS_1448.map((m) => (
+                            <option key={m.m} value={m.m}>
+                              {m.m}. {m.ar} ({m.en})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="mp-date-range-field">
+                        <label className="mp-date-range-label">
+                          <span>From Date</span>
+                          <span
+                            className="arabic-kanz"
+                            style={{
+                              fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                            }}
+                          >
+                            من تاريخ
+                          </span>
+                        </label>
+                        <select
+                          className="mp-date-range-select kanz-font"
+                          value={activeFatemiFromDate}
+                          onChange={handleGroupFromDateChange}
+                          disabled={
+                            selectedResultLocked || !canTeacherFillProgress
+                          }
+                        >
+                          {Array.from(
+                            { length: maxDaysInSelectedMonth },
+                            (_, i) => i + 1,
+                          ).map((d) => (
+                            <option key={d} value={d}>
+                              {d} ({d} / {maxDaysInSelectedMonth})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="mp-date-range-field">
+                        <label className="mp-date-range-label">
+                          <span>Till Date</span>
+                          <span
+                            className="arabic-kanz"
+                            style={{
+                              fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                            }}
+                          >
+                            إلى تاريخ
+                          </span>
+                        </label>
+                        <select
+                          className="mp-date-range-select kanz-font"
+                          value={activeFatemiTillDate}
+                          onChange={handleGroupTillDateChange}
+                          disabled={
+                            selectedResultLocked || !canTeacherFillProgress
+                          }
+                        >
+                          {Array.from(
+                            { length: maxDaysInSelectedMonth },
+                            (_, i) => i + 1,
+                          ).map((d) => (
+                            <option key={d} value={d}>
+                              {d} ({d} / {maxDaysInSelectedMonth})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="mp-date-range-summary">
+                      <span
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        <span>📅 Active Report Period:</span>
+                        <strong style={{ color: "var(--deep-brown)" }}>
+                          {activeFatemiFromDate} to {activeFatemiTillDate}
+                        </strong>
+                      </span>
+                      <span
+                        className="arabic-kanz"
+                        style={{
+                          fontWeight: 800,
+                          fontSize: "0.95rem",
+                          fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                        }}
+                      >
+                        {activeFatemiFromDate} إلى {activeFatemiTillDate}{" "}
+                        {activeFatemiMonthName}
+                      </span>
+                    </div>
+                  </div>
+
                   <div className="mp-student-select">
                     <span className="mp-student-select-icon">
                       <User size={16} />
@@ -51820,6 +52092,12 @@ export default function App() {
     if (name === "student_id") {
       const numericId = value && !isNaN(value) ? Number(value) : value;
       if (numericId) {
+        let activeFatemi = null;
+        try {
+          const raw = localStorage.getItem("mauze_teacher_active_fatemi_range");
+          if (raw) activeFatemi = JSON.parse(raw);
+        } catch (_) {}
+
         const today = getToday();
         const studentResults = (schoolData.weeklyResults || [])
           .filter((r) => String(r.student_id) === String(numericId))
@@ -51827,29 +52105,59 @@ export default function App() {
             (a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0),
           );
 
-        const todayResult = studentResults.find((r) => r.week_date === today);
+        const targetWeekDate = activeFatemi?.week_date || today;
+        const matchingResult = studentResults.find((r) =>
+          (targetWeekDate && r.week_date === targetWeekDate) ||
+          (activeFatemi?.fatemi_till_date && String(r.fatemi_till_date) === String(activeFatemi.fatemi_till_date) && String(r.fatemi_till_month) === String(activeFatemi.fatemi_till_month))
+        ) || studentResults.find((r) => r.week_date === today);
+
+        const applyActiveDates = (baseResult, prevResult) => {
+          const fDates = activeFatemi || {
+            fatemi_from_month: prevResult?.fatemi_from_month,
+            fatemi_till_month: prevResult?.fatemi_till_month,
+            fatemi_till_month_name: prevResult?.fatemi_till_month_name,
+            fatemi_from_date: prevResult?.fatemi_from_date,
+            fatemi_till_date: prevResult?.fatemi_till_date,
+            from_date: prevResult?.from_date,
+            till_date: prevResult?.till_date,
+            to_date: prevResult?.to_date,
+            week_date: prevResult?.week_date,
+          };
+          return {
+            ...baseResult,
+            ...(fDates?.fatemi_from_month ? { fatemi_from_month: fDates.fatemi_from_month } : {}),
+            ...(fDates?.fatemi_till_month ? { fatemi_till_month: fDates.fatemi_till_month } : {}),
+            ...(fDates?.fatemi_till_month_name ? { fatemi_till_month_name: fDates.fatemi_till_month_name } : {}),
+            ...(fDates?.fatemi_from_date ? { fatemi_from_date: fDates.fatemi_from_date } : {}),
+            ...(fDates?.fatemi_till_date ? { fatemi_till_date: fDates.fatemi_till_date } : {}),
+            ...(fDates?.from_date ? { from_date: fDates.from_date } : {}),
+            ...(fDates?.till_date ? { till_date: fDates.till_date } : {}),
+            ...(fDates?.to_date ? { to_date: fDates.to_date } : {}),
+            ...(fDates?.week_date ? { week_date: fDates.week_date } : {}),
+          };
+        };
 
         if (isStudentCleared(numericId)) {
           setTeacherForms((curr) => ({
             ...curr,
-            result: createTeacherResultDraft({ student_id: numericId }),
+            result: applyActiveDates(createTeacherResultDraft({ student_id: numericId }), curr.result),
           }));
-        } else if (todayResult) {
+        } else if (matchingResult) {
           setTeacherForms((curr) => ({
             ...curr,
-            result: {
+            result: applyActiveDates({
               ...createTeacherResultDraft({ student_id: numericId }),
-              ...todayResult,
-              wusool_surah: todayResult?.wusool_surah || "",
-              next_week_surah: todayResult?.next_week_surah || "",
-              istifadah_surah: todayResult?.istifadah_surah || "",
+              ...matchingResult,
+              wusool_surah: matchingResult?.wusool_surah || "",
+              next_week_surah: matchingResult?.next_week_surah || "",
+              istifadah_surah: matchingResult?.istifadah_surah || "",
               student_id: numericId,
-            },
+            }, curr.result),
           }));
         } else if (studentResults.length > 0) {
           setTeacherForms((curr) => ({
             ...curr,
-            result: {
+            result: applyActiveDates({
               ...createTeacherResultDraft({ student_id: numericId }),
               ...studentResults[0],
               wusool_surah: studentResults[0]?.wusool_surah || "",
@@ -51860,14 +52168,14 @@ export default function App() {
               teacher_edit_count: 0,
               teacher_locked: false,
               teacher_locked_at: null,
-            },
+            }, curr.result),
           }));
         } else {
           setTeacherForms((curr) => ({
             ...curr,
-            result: createTeacherResultDraft({
+            result: applyActiveDates(createTeacherResultDraft({
               student_id: numericId,
-            }),
+            }), curr.result),
           }));
         }
         setSaveStatus("");
