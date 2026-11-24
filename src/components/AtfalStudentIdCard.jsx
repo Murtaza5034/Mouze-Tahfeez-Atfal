@@ -144,7 +144,12 @@ export default function AtfalStudentIdCard({
   const displayMuhaffiz =
     studentProfile?.teacher_name ||
     studentProfile?.teacherName ||
+    studentProfile?.muhaffiz_name ||
+    studentProfile?.muhaffizName ||
     hifzDetails?.muhaffiz_name ||
+    childInfo?.muhaffizName ||
+    childInfo?.teacherName ||
+    childInfo?.teacher_name ||
     "Janab Mulla Yusuf bhai Chikli";
 
   // Parent Contact Details (Father/parent name removed per user request)
@@ -215,8 +220,12 @@ export default function AtfalStudentIdCard({
       ? `${childInfo.monthlyAttendance} Days`
       : "6/6 Present";
 
-  // Age (DOB removed per user request)
-  const ageDisplay = studentProfile?.age ? `${studentProfile.age} yrs` : "12 yrs";
+  // Age (DOB removed per user request, editable in profile)
+  const rawAge = studentProfile?.age ?? childInfo?.age;
+  const ageDisplay =
+    rawAge != null && String(rawAge).trim() !== ""
+      ? `${String(rawAge).replace(/\s*yrs?/i, "").trim()} yrs`
+      : "12 yrs";
   const cityTown = "Galiakot";
 
   const handleCardClick = (e) => {
@@ -270,14 +279,6 @@ export default function AtfalStudentIdCard({
                     )}
                   </div>
 
-                  {/* Verified Green Badge */}
-                  <div
-                    className="atfal-id-verified-badge"
-                    title="Verified Tahfeez Student"
-                  >
-                    <Check size={14} strokeWidth={3} />
-                  </div>
-
                   {/* Camera Upload Trigger */}
                   {fileInputRef && (
                     <button
@@ -313,11 +314,13 @@ export default function AtfalStudentIdCard({
 
               {/* Metadata Info Lines */}
               <div className="atfal-id-meta-grid">
-                {/* Row 1: Group / Class */}
-                <div className="atfal-id-meta-row">
-                  <span className="atfal-id-meta-item">
-                    <GraduationCap size={16} className="atfal-meta-icon" />
-                    <span>Class: <strong>{displayGroup}</strong></span>
+                {/* Row 1: Your Muhaffiz (dynamic responsive fitting for any teacher name length) */}
+                <div className="atfal-id-meta-row atfal-id-muhaffiz-row">
+                  <span className="atfal-id-meta-item atfal-muhaffiz-item">
+                    <UserCheck size={16} className="atfal-meta-icon" />
+                    <span className="atfal-muhaffiz-text">
+                      Your Muhaffiz: <strong>{displayMuhaffiz}</strong>
+                    </span>
                   </span>
                 </div>
 
@@ -429,18 +432,7 @@ export default function AtfalStudentIdCard({
                   </div>
                 </div>
 
-                {/* 6. Direct Muhaffiz */}
-                <div className="atfal-table-row">
-                  <div className="atfal-table-icon-cell">
-                    <UserCheck size={16} className="atfal-row-icon color-indigo" />
-                  </div>
-                  <div className="atfal-table-content">
-                    <span className="atfal-table-label">Direct Muhaffiz</span>
-                    <span className="atfal-table-val">{displayMuhaffiz}</span>
-                  </div>
-                </div>
-
-                {/* 7. Section */}
+                {/* 6. Section */}
                 <div className="atfal-table-row">
                   <div className="atfal-table-icon-cell">
                     <ShieldCheck size={16} className="atfal-row-icon color-purple" />

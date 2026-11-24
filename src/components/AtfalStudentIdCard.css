@@ -333,6 +333,35 @@
   gap: 6px;
 }
 
+/* Dynamic Muhaffiz Row (Front Card) - fits any teacher name length */
+.atfal-id-muhaffiz-row {
+  width: 100%;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+.atfal-muhaffiz-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  text-align: center;
+}
+
+.atfal-muhaffiz-text {
+  font-size: clamp(0.76rem, 2.7vw, 0.92rem);
+  line-height: 1.35;
+  color: #1E293B;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.atfal-muhaffiz-text strong {
+  color: #0F172A;
+  font-weight: 700;
+}
+
 .atfal-meta-icon {
   color: #1E293B;
   flex-shrink: 0;

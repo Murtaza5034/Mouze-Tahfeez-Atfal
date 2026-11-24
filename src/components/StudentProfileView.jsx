@@ -177,6 +177,7 @@ export default function StudentProfileView({
   const [arabicName, setArabicName] = useState("");
   const [its, setIts] = useState("");
   const [gender, setGender] = useState("male");
+  const [age, setAge] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [juz, setJuz] = useState("");
   const [surat, setSurat] = useState("");
@@ -203,6 +204,13 @@ export default function StudentProfileView({
       setArabicName(studentProfile.arabic_name || "");
       setIts(studentProfile.its || "");
       setGender(String(studentProfile.gender || "male").toLowerCase() === "female" ? "female" : "male");
+      const initialAge =
+        studentProfile.age != null && String(studentProfile.age).trim() !== ""
+          ? String(studentProfile.age).replace(/\s*yrs?/i, "").trim()
+          : childInfo?.age != null && String(childInfo.age).trim() !== ""
+          ? String(childInfo.age).replace(/\s*yrs?/i, "").trim()
+          : "";
+      setAge(initialAge);
       setWhatsappNumber(studentProfile.whatsapp_number || "");
       setJuz(studentProfile.juz || hifzDetails?.juz || "");
       setSurat(studentProfile.surat || hifzDetails?.surat || "");
@@ -531,12 +539,20 @@ export default function StudentProfileView({
             null
           : null);
 
+      const parsedAge =
+        age && !isNaN(age)
+          ? parseInt(age, 10)
+          : age
+          ? String(age).trim()
+          : null;
+
       const updatePayload = {
         full_name: fullName.trim(),
         name: fullName.trim(),
         arabic_name: arabicName.trim() || null,
         its: numericIts || null,
         gender: gender || "male",
+        age: parsedAge,
         whatsapp_number: whatsappNumber ? String(whatsappNumber).trim() : null,
         juz: juz ? String(juz).trim() : null,
         surat: surat ? String(surat).trim() : null,
@@ -673,7 +689,7 @@ export default function StudentProfileView({
         <>
           {/* ----------------- ATFAL OFFICIAL 3D FLIP ID CARD ----------------- */}
           <AtfalStudentIdCard
-            studentProfile={studentProfile}
+            studentProfile={{ ...studentProfile, age: studentProfile?.age ?? age }}
             hifzDetails={hifzDetails}
             childInfo={childInfo}
             activePhotoUrl={activePhotoUrl}
@@ -843,6 +859,10 @@ export default function StudentProfileView({
                 <div className="sp-info-row">
                   <span className="sp-info-label">Gender</span>
                   <span className="sp-info-value">{displayGender}</span>
+                </div>
+                <div className="sp-info-row">
+                  <span className="sp-info-label">Age</span>
+                  <span className="sp-info-value">{studentProfile?.age ? `${studentProfile.age} yrs` : (age ? `${age} yrs` : "—")}</span>
                 </div>
                 <div className="sp-info-row">
                   <span className="sp-info-label">WhatsApp Contact</span>
@@ -1254,6 +1274,20 @@ export default function StudentProfileView({
                       👧 Female
                     </button>
                   </div>
+                </div>
+
+                {/* Age */}
+                <div className="sp-field">
+                  <label>Age (years)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    className="sp-input"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="e.g. 12"
+                  />
                 </div>
 
                 {/* WhatsApp Phone */}
