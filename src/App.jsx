@@ -41893,19 +41893,28 @@ function TeacherPortal({
                           </span>
                         </label>
                         <select
-                          className="mp-date-range-select kanz-font"
+                          className="mp-date-range-select kanz-font arabic-kanz"
                           value={activeFatemiFromDate}
                           onChange={handleGroupFromDateChange}
                           disabled={
                             selectedResultLocked || !canTeacherFillProgress
                           }
+                          style={{
+                            fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                          }}
                         >
                           {Array.from(
                             { length: maxDaysInSelectedMonth },
                             (_, i) => i + 1,
                           ).map((d) => (
-                            <option key={d} value={d}>
-                              {d} ({d} / {maxDaysInSelectedMonth})
+                            <option
+                              key={d}
+                              value={d}
+                              style={{
+                                fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                              }}
+                            >
+                              {d}
                             </option>
                           ))}
                         </select>
@@ -41924,19 +41933,28 @@ function TeacherPortal({
                           </span>
                         </label>
                         <select
-                          className="mp-date-range-select kanz-font"
+                          className="mp-date-range-select kanz-font arabic-kanz"
                           value={activeFatemiTillDate}
                           onChange={handleGroupTillDateChange}
                           disabled={
                             selectedResultLocked || !canTeacherFillProgress
                           }
+                          style={{
+                            fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                          }}
                         >
                           {Array.from(
                             { length: maxDaysInSelectedMonth },
                             (_, i) => i + 1,
                           ).map((d) => (
-                            <option key={d} value={d}>
-                              {d} ({d} / {maxDaysInSelectedMonth})
+                            <option
+                              key={d}
+                              value={d}
+                              style={{
+                                fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                              }}
+                            >
+                              {d}
                             </option>
                           ))}
                         </select>

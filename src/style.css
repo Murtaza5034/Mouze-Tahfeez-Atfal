@@ -13739,12 +13739,18 @@ h4.attendance-rating-text,
   padding: 10px 12px;
   font-size: 0.92rem;
   font-weight: 700;
+  font-family: 'Al-Kanz', 'Kanz al Marjaan', serif;
   color: var(--deep-brown);
   box-shadow: 0 4px 10px rgba(61, 43, 31, 0.05);
   outline: none;
   cursor: pointer;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   width: 100%;
+}
+
+.mp-date-range-select option {
+  font-family: 'Al-Kanz', 'Kanz al Marjaan', serif;
+  font-weight: 700;
 }
 
 .mp-date-range-select:focus {
