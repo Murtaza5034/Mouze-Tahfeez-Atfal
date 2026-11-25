@@ -17095,8 +17095,8 @@ function AdminLeaveManagement({
     const s = String(st || "Pending")
       .trim()
       .toLowerCase();
-    if (s === "approved") return "Approved";
-    if (s === "rejected") return "Rejected";
+    if (s.includes("approv")) return "Approved";
+    if (s.includes("reject")) return "Rejected";
     return "Pending";
   };
   const chatPeerStudent = chatModal
@@ -17603,6 +17603,33 @@ function AdminLeaveManagement({
       "your child";
     setSendingAction(id);
 
+    // 1. Instant Optimistic UI Update: immediately shift the card into the new status tab!
+    setLeaves((prev) =>
+      prev.map((l) =>
+        String(l.id) === String(id)
+          ? {
+              ...l,
+              status: newStatus,
+              admin_comment: adminMessage || l.admin_comment || null,
+              updated_at: new Date().toISOString(),
+            }
+          : l,
+      ),
+    );
+    if (sectionKibar) {
+      if (cachedAdminLeaves.kibar) {
+        cachedAdminLeaves.kibar = cachedAdminLeaves.kibar.map((l) =>
+          String(l.id) === String(id) ? { ...l, status: newStatus } : l,
+        );
+      }
+    } else {
+      if (cachedAdminLeaves.atfal) {
+        cachedAdminLeaves.atfal = cachedAdminLeaves.atfal.map((l) =>
+          String(l.id) === String(id) ? { ...l, status: newStatus } : l,
+        );
+      }
+    }
+
     const { error } = await supabase
       .from(LEAVES_TABLE)
       .update({ status: newStatus, admin_comment: adminMessage || null })
@@ -17611,6 +17638,7 @@ function AdminLeaveManagement({
     if (error) {
       onShowAction("error", "Failed to update status");
       setSendingAction(null);
+      fetchLeaves(true); // Revert to server state on error
       return;
     }
 
@@ -17623,12 +17651,21 @@ function AdminLeaveManagement({
       } catch (_) { }
     }
 
-    const statusLabel = newStatus === "Approved" ? "Approved" : "Rejected";
+    const statusLabel =
+      newStatus === "Approved"
+        ? "Approved"
+        : newStatus === "Rejected"
+          ? "Rejected"
+          : "Pending";
     const notifyBody = adminMessage
       ? `Your leave for ${studentName} has been ${statusLabel}. Message: ${adminMessage}`
       : `Your leave request for ${studentName} has been ${statusLabel}.`;
 
-    onShowAction("success", `Leave ${statusLabel}! Notification sent.`);
+    if (newStatus === "Pending") {
+      onShowAction("success", "Leave moved back to Pending.");
+    } else {
+      onShowAction("success", `Leave ${statusLabel}! Notification sent.`);
+    }
 
     let studentPhone = student?.mobile || student?.phone || student?.parent_phone || student?.whatsapp_number || leaveToUpdate?.phone || leaveToUpdate?.whatsapp_number || "";
     let studentIts = student?.its || student?.its_id || student?.student_id || leaveToUpdate?.student_id || "";
@@ -17649,7 +17686,7 @@ function AdminLeaveManagement({
 
     const targetUser = leaveToUpdate?.parent_id || leaveToUpdate?.user_id;
     const targetRecipient = targetUser || leaveToUpdate?.student_id || student?.id;
-    if (targetRecipient) {
+    if (targetRecipient && newStatus !== "Pending") {
       try {
         const targetSection = sectionKibar ? "kibar" : "atfal";
         const parentRole = sectionKibar ? "kibar-parent" : "parents";
@@ -17720,7 +17757,7 @@ function AdminLeaveManagement({
           teacherTarget = tField;
         }
       }
-      if (teacherTarget) {
+      if (teacherTarget && newStatus !== "Pending") {
         await broadcastNotification(
           `Leave ${statusLabel} – ${studentName}`,
           `${studentName}'s leave request has been ${statusLabel} by the Admin.${adminMessage ? ` Message: ${adminMessage}` : ""}`,
@@ -18624,6 +18661,35 @@ function AdminLeaveManagement({
                 ? new Date(leave.created_at)
                 : null;
 
+              const normStatus = normalizeLeaveStatus(leave.status);
+              const statusTheme =
+                normStatus === "Approved"
+                  ? {
+                      bg: "rgba(34,197,94,0.12)",
+                      text: "#16a34a",
+                      border: "rgba(34,197,94,0.35)",
+                      dot: "#16a34a",
+                      cardBorder: "rgba(34,197,94,0.35)",
+                      topBar: "linear-gradient(90deg, #22c55e, #16a34a)",
+                    }
+                  : normStatus === "Rejected"
+                    ? {
+                        bg: "rgba(239,68,68,0.10)",
+                        text: "#dc2626",
+                        border: "rgba(239,68,68,0.35)",
+                        dot: "#dc2626",
+                        cardBorder: "rgba(239,68,68,0.30)",
+                        topBar: "linear-gradient(90deg, #ef4444, #dc2626)",
+                      }
+                    : {
+                        bg: "rgba(212,175,55,0.15)",
+                        text: "#b8860b",
+                        border: "rgba(212,175,55,0.35)",
+                        dot: "#d4af37",
+                        cardBorder: "rgba(212,175,55,0.32)",
+                        topBar: "linear-gradient(90deg, #d4af37, #f39c12, #b8962e)",
+                      };
+
               return (
                 <div
                   key={leave.id}
@@ -18633,13 +18699,7 @@ function AdminLeaveManagement({
                     overflow: "hidden",
                     background:
                       "linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(252, 249, 242, 0.94))",
-                    border:
-                      "1px solid " +
-                      (leave.status === "Approved"
-                        ? "rgba(34,197,94,0.35)"
-                        : leave.status === "Rejected"
-                          ? "rgba(239,68,68,0.30)"
-                          : "rgba(212,175,55,0.32)"),
+                    border: `1px solid ${statusTheme.cardBorder}`,
                     boxShadow: "0 10px 32px rgba(61,43,31,0.07)",
                     position: "relative",
                     display: "flex",
@@ -18652,12 +18712,7 @@ function AdminLeaveManagement({
                     style={{
                       height: 4,
                       width: "100%",
-                      background:
-                        leave.status === "Approved"
-                          ? "linear-gradient(90deg, #22c55e, #16a34a)"
-                          : leave.status === "Rejected"
-                            ? "linear-gradient(90deg, #ef4444, #dc2626)"
-                            : "linear-gradient(90deg, #d4af37, #f39c12, #b8962e)",
+                      background: statusTheme.topBar,
                     }}
                   />
 
@@ -18670,129 +18725,52 @@ function AdminLeaveManagement({
                       gap: "13px",
                     }}
                   >
-                    {/* Header: Student Profile & Status Badge */}
+                    {/* Top Row: Leave Type Badge & Status Badge */}
                     <div
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
-                        alignItems: "flex-start",
-                        gap: "12px",
+                        alignItems: "center",
+                        gap: "8px",
                       }}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: "12px",
-                          alignItems: "flex-start",
-                          flex: 1,
-                          minWidth: 0,
-                        }}
-                      >
-                        {/* Avatar / Photo */}
-                        {studentPhoto ? (
-                          <img
-                            src={studentPhoto}
-                            alt={studentDisplayName}
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <span
+                          style={{
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                            color: "var(--primary-gold, #b8860b)",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.08em",
+                            background: "rgba(212,175,55,0.12)",
+                            padding: "3px 10px",
+                            borderRadius: "999px",
+                            border: "1px solid rgba(212,175,55,0.22)",
+                          }}
+                        >
+                          {leave.leave_type || "General Leave"}
+                        </span>
+                        {isIllness && (
+                          <span
                             style={{
-                              width: 48,
-                              height: 48,
-                              borderRadius: "50%",
-                              objectFit: "cover",
-                              border: "2px solid rgba(212,175,55,0.4)",
-                              flexShrink: 0,
-                              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: 48,
-                              height: 48,
-                              borderRadius: "50%",
-                              flexShrink: 0,
-                              background:
-                                "linear-gradient(135deg, #d4af37, #b8860b)",
-                              color: "#fff",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: "1.15rem",
+                              fontSize: "0.64rem",
+                              padding: "3px 8px",
+                              borderRadius: "999px",
+                              background: "rgba(239,68,68,0.12)",
+                              color: "#dc2626",
                               fontWeight: 800,
-                              textTransform: "uppercase",
-                              border: "2px solid rgba(255,255,255,0.8)",
-                              boxShadow: "0 4px 12px rgba(212,175,55,0.3)",
+                              letterSpacing: "0.06em",
+                              border: "1px solid rgba(239,68,68,0.25)",
                             }}
                           >
-                            {studentDisplayName.charAt(0)}
-                          </div>
+                            MEDICAL
+                          </span>
                         )}
-
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          {/* Student Name: Fully visible, zero cut-off */}
-                          <h4
-                            style={{
-                              margin: 0,
-                              fontSize: "1.12rem",
-                              color: "var(--deep-brown, #2a1f14)",
-                              fontWeight: 800,
-                              lineHeight: "1.35",
-                              wordBreak: "break-word",
-                              whiteSpace: "normal",
-                              letterSpacing: "-0.01em",
-                            }}
-                          >
-                            {studentDisplayName}
-                          </h4>
-
-                          {/* Badges: ITS & Group */}
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: "6px",
-                              alignItems: "center",
-                              marginTop: "5px",
-                            }}
-                          >
-                            {studentIts && (
-                              <span
-                                style={{
-                                  fontSize: "0.72rem",
-                                  fontWeight: 700,
-                                  color: "#8a786a",
-                                  background: "rgba(61,43,31,0.05)",
-                                  padding: "2px 8px",
-                                  borderRadius: "6px",
-                                  border: "1px solid rgba(61,43,31,0.08)",
-                                  letterSpacing: "0.02em",
-                                }}
-                              >
-                                ITS: {studentIts}
-                              </span>
-                            )}
-                            {studentGroup && (
-                              <span
-                                style={{
-                                  fontSize: "0.72rem",
-                                  fontWeight: 700,
-                                  color: "var(--primary-gold, #b8860b)",
-                                  background: "rgba(212,175,55,0.10)",
-                                  padding: "2px 8px",
-                                  borderRadius: "6px",
-                                  border: "1px solid rgba(212,175,55,0.20)",
-                                }}
-                              >
-                                {studentGroup}
-                              </span>
-                            )}
-                          </div>
-                        </div>
                       </div>
 
-                      {/* Status Badge */}
                       <span
                         style={{
-                          padding: "5px 12px",
+                          padding: "4px 12px",
                           borderRadius: "999px",
                           fontSize: "0.72rem",
                           fontWeight: 800,
@@ -18802,28 +18780,12 @@ function AdminLeaveManagement({
                           flexShrink: 0,
                           display: "inline-flex",
                           alignItems: "center",
-                          gap: "5px",
-                          background:
-                            leave.status === "Approved"
-                              ? "rgba(34,197,94,0.12)"
-                              : leave.status === "Rejected"
-                                ? "rgba(239,68,68,0.10)"
-                                : "rgba(212,175,55,0.15)",
-                          color:
-                            leave.status === "Approved"
-                              ? "#16a34a"
-                              : leave.status === "Rejected"
-                                ? "#dc2626"
-                                : "#b8860b",
-                          border:
-                            "1px solid " +
-                            (leave.status === "Approved"
-                              ? "rgba(34,197,94,0.35)"
-                              : leave.status === "Rejected"
-                                ? "rgba(239,68,68,0.35)"
-                                : "rgba(212,175,55,0.35)"),
+                          gap: "6px",
+                          background: statusTheme.bg,
+                          color: statusTheme.text,
+                          border: `1px solid ${statusTheme.border}`,
                           boxShadow:
-                            leave.status === "Approved"
+                            normStatus === "Approved"
                               ? "0 2px 8px rgba(34,197,94,0.12)"
                               : "none",
                         }}
@@ -18833,16 +18795,122 @@ function AdminLeaveManagement({
                             width: 6,
                             height: 6,
                             borderRadius: "50%",
-                            background:
-                              leave.status === "Approved"
-                                ? "#16a34a"
-                                : leave.status === "Rejected"
-                                  ? "#dc2626"
-                                  : "#d4af37",
+                            background: statusTheme.dot,
+                            display: "inline-block",
                           }}
                         />
-                        {leave.status}
+                        {normStatus}
                       </span>
+                    </div>
+
+                    {/* Student Profile Row: Avatar & Full Name & Badges */}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "14px",
+                        alignItems: "center",
+                      }}
+                    >
+                      {/* Avatar / Photo */}
+                      {studentPhoto ? (
+                        <img
+                          src={studentPhoto}
+                          alt={studentDisplayName}
+                          style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: "50%",
+                            objectFit: "cover",
+                            border: "2px solid rgba(212,175,55,0.4)",
+                            flexShrink: 0,
+                            boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: "50%",
+                            flexShrink: 0,
+                            background:
+                              "linear-gradient(135deg, #d4af37, #b8860b)",
+                            color: "#fff",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "1.15rem",
+                            fontWeight: 800,
+                            textTransform: "uppercase",
+                            border: "2px solid rgba(255,255,255,0.8)",
+                            boxShadow: "0 4px 12px rgba(212,175,55,0.3)",
+                          }}
+                        >
+                          {studentDisplayName.charAt(0)}
+                        </div>
+                      )}
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        {/* Student Name: Fully visible, zero vertical breaking */}
+                        <h4
+                          style={{
+                            margin: 0,
+                            fontSize: "1.12rem",
+                            color: "var(--deep-brown, #2a1f14)",
+                            fontWeight: 800,
+                            lineHeight: "1.35",
+                            wordBreak: "normal",
+                            overflowWrap: "break-word",
+                            whiteSpace: "normal",
+                            letterSpacing: "-0.01em",
+                          }}
+                        >
+                          {studentDisplayName}
+                        </h4>
+
+                        {/* Badges: ITS & Group */}
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "6px",
+                            alignItems: "center",
+                            marginTop: "5px",
+                          }}
+                        >
+                          {studentIts && (
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                color: "#8a786a",
+                                background: "rgba(61,43,31,0.05)",
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                                border: "1px solid rgba(61,43,31,0.08)",
+                                letterSpacing: "0.02em",
+                              }}
+                            >
+                              ITS: {studentIts}
+                            </span>
+                          )}
+                          {studentGroup && (
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                color: "var(--primary-gold, #b8860b)",
+                                background: "rgba(212,175,55,0.10)",
+                                padding: "2px 8px",
+                                borderRadius: "6px",
+                                border: "1px solid rgba(212,175,55,0.20)",
+                              }}
+                            >
+                              {studentGroup}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
                     {/* Assigned Teacher Premium Box */}
@@ -18958,7 +19026,7 @@ function AdminLeaveManagement({
                       </span>
                     </div>
 
-                    {/* Category + Reason Details Box */}
+                    {/* Reason Details Box */}
                     <div
                       style={{
                         padding: "12px 14px",
@@ -18970,39 +19038,15 @@ function AdminLeaveManagement({
                     >
                       <div
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "6px",
+                          fontSize: "0.66rem",
+                          fontWeight: 800,
+                          color: "var(--primary-gold, #b8860b)",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.08em",
                           marginBottom: 6,
                         }}
                       >
-                        <span
-                          style={{
-                            fontSize: "0.7rem",
-                            fontWeight: 800,
-                            color: "var(--primary-gold, #b8860b)",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.08em",
-                          }}
-                        >
-                          {leave.leave_type || "General Leave"}
-                        </span>
-                        {isIllness && (
-                          <span
-                            style={{
-                              fontSize: "0.62rem",
-                              padding: "2px 8px",
-                              borderRadius: 4,
-                              background: "rgba(239,68,68,0.12)",
-                              color: "#dc2626",
-                              fontWeight: 800,
-                              letterSpacing: "0.05em",
-                            }}
-                          >
-                            MEDICAL
-                          </span>
-                        )}
+                        Reason for Leave
                       </div>
                       <p
                         style={{
@@ -19116,7 +19160,7 @@ function AdminLeaveManagement({
                         gap: "8px",
                       }}
                     >
-                      {leave.status === "Pending" ? (
+                      {normStatus === "Pending" ? (
                         <>
                           {/* Row 1: Approve & Reject */}
                           <div style={{ display: "flex", gap: "8px" }}>
@@ -19240,34 +19284,110 @@ function AdminLeaveManagement({
                           </button>
                         </>
                       ) : (
-                        /* Approved/Rejected leaves: Open Chat & History Button */
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setChatModal(leave);
-                            setChatMessage("");
-                          }}
-                          className="alm-premium-btn alm-btn-outline"
-                          style={{
-                            width: "100%",
-                            padding: "10px 14px",
-                            fontSize: "0.82rem",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: "7px",
-                          }}
-                        >
-                          <MessageCircle
-                            size={15}
-                            style={{ color: "var(--primary-gold)" }}
-                          />
-                          <span>
-                            {hasMessages
-                              ? `Chat History (${leave.messages.length})`
-                              : "Open Chat"}
-                          </span>
-                        </button>
+                        /* Approved/Rejected leaves: Open Chat & History Button + Quick Re-assign action */
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setChatModal(leave);
+                              setChatMessage("");
+                            }}
+                            className="alm-premium-btn alm-btn-outline"
+                            style={{
+                              width: "100%",
+                              padding: "10px 14px",
+                              fontSize: "0.82rem",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: "7px",
+                            }}
+                          >
+                            <MessageCircle
+                              size={15}
+                              style={{ color: "var(--primary-gold)" }}
+                            />
+                            <span>
+                              {hasMessages
+                                ? `Chat History (${leave.messages.length})`
+                                : "Open Chat"}
+                            </span>
+                          </button>
+
+                          {/* Quick shift actions for Approved/Rejected leaves */}
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <button
+                              type="button"
+                              disabled={sendingAction === leave.id}
+                              onClick={() => {
+                                if (window.confirm("Move this leave application back to Pending?")) {
+                                  updateStatus(leave.id, "Pending", "");
+                                }
+                              }}
+                              className="alm-premium-btn"
+                              style={{
+                                flex: 1,
+                                padding: "7px 10px",
+                                fontSize: "0.74rem",
+                                background: "rgba(212,175,55,0.10)",
+                                color: "var(--primary-gold, #b8860b)",
+                                border: "1px solid rgba(212,175,55,0.25)",
+                                borderRadius: "8px",
+                              }}
+                              title="Move back to Pending"
+                            >
+                              Move to Pending
+                            </button>
+
+                            {normStatus === "Approved" ? (
+                              <button
+                                type="button"
+                                disabled={sendingAction === leave.id}
+                                onClick={() => {
+                                  if (window.confirm("Change this leave status to Rejected?")) {
+                                    updateStatus(leave.id, "Rejected", "");
+                                  }
+                                }}
+                                className="alm-premium-btn"
+                                style={{
+                                  flex: 1,
+                                  padding: "7px 10px",
+                                  fontSize: "0.74rem",
+                                  background: "rgba(239,68,68,0.08)",
+                                  color: "#dc2626",
+                                  border: "1px solid rgba(239,68,68,0.22)",
+                                  borderRadius: "8px",
+                                }}
+                                title="Change to Rejected"
+                              >
+                                Reject
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={sendingAction === leave.id}
+                                onClick={() => {
+                                  if (window.confirm("Change this leave status to Approved?")) {
+                                    updateStatus(leave.id, "Approved", "");
+                                  }
+                                }}
+                                className="alm-premium-btn"
+                                style={{
+                                  flex: 1,
+                                  padding: "7px 10px",
+                                  fontSize: "0.74rem",
+                                  background: "rgba(34,197,94,0.08)",
+                                  color: "#16a34a",
+                                  border: "1px solid rgba(34,197,94,0.22)",
+                                  borderRadius: "8px",
+                                }}
+                                title="Change to Approved"
+                              >
+                                Approve
+                              </button>
+                            )}
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>
