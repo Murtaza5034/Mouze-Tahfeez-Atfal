@@ -162,6 +162,13 @@
   animation: badgeGentleSway 3s ease-in-out infinite alternate;
 }
 
+/* Deactivate animations when editing details so typing cursor and focus are 100% stable */
+.teacher-badge-rig.is-editing,
+.teacher-badge-rig.is-editing:hover {
+  animation: none !important;
+  transform: none !important;
+}
+
 @keyframes badgeGentleSway {
   0% {
     transform: rotate(0deg);
@@ -185,10 +192,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.teacher-badge-flipper.is-editing {
+  cursor: default;
+}
+
 .teacher-badge-flipper input,
 .teacher-badge-flipper textarea,
 .teacher-badge-flipper select {
   cursor: text;
+  user-select: text !important;
+  -webkit-user-select: text !important;
 }
 
 .teacher-badge-inner {
@@ -225,6 +238,47 @@
   box-sizing: border-box;
   overflow: hidden;
   user-select: none;
+}
+
+/* Active/Inactive side visibility & pointer-events isolation for seamless mobile typing */
+.teacher-badge-inner:not(.flipped) .badge-side.front-side {
+  pointer-events: auto;
+  visibility: visible;
+  z-index: 2;
+}
+.teacher-badge-inner:not(.flipped) .badge-side.back-side {
+  pointer-events: none !important;
+  visibility: hidden !important;
+  z-index: 1;
+}
+
+.teacher-badge-inner.flipped .badge-side.front-side {
+  pointer-events: none !important;
+  visibility: hidden !important;
+  z-index: 1;
+}
+.teacher-badge-inner.flipped .badge-side.back-side {
+  pointer-events: auto;
+  visibility: visible;
+  z-index: 2;
+}
+
+/* Enable internal scrolling & text selection during editing */
+.badge-side.is-editing {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(197, 160, 89, 0.4) transparent;
+}
+
+.badge-side.is-editing::-webkit-scrollbar {
+  width: 4px;
+}
+.badge-side.is-editing::-webkit-scrollbar-thumb {
+  background: rgba(197, 160, 89, 0.4);
+  border-radius: 4px;
 }
 
 .badge-side.back-side {
@@ -679,19 +733,92 @@
 }
 
 /* ─── Inline Badge Edit Fields ─── */
+.badge-edit-identity-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 2px 0 6px;
+}
+
+.badge-input-name {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  padding: 8px 10px !important;
+  border-radius: 9px !important;
+  border: 1.5px solid #d4af37 !important;
+  background: #ffffff !important;
+  color: #27190d !important;
+}
+
+.badge-input-arabic {
+  font-size: 16px !important;
+  font-family: "Amiri", "Traditional Arabic", serif !important;
+  text-align: center !important;
+  direction: rtl !important;
+  padding: 6px 10px !important;
+  border-radius: 9px !important;
+  border: 1.5px solid #d4af37 !important;
+  background: #ffffff !important;
+  color: #8c6b2d !important;
+}
+
+.badge-edit-pills-inputs {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.badge-edit-field-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #ffffff;
+  border: 1.5px solid rgba(197, 160, 89, 0.55);
+  border-radius: 8px;
+  padding: 2px 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.badge-edit-field-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8c6b2d;
+}
+
+.badge-input-pill {
+  width: 95px !important;
+  max-width: 30vw !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 3px 4px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
 .badge-inline-input {
   width: 100%;
   background: #ffffff;
   border: 1.5px solid #d4af37;
   border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 6px 9px;
+  font-size: 12px;
   color: #27190d;
   font-family: inherit;
   box-sizing: border-box;
   outline: none;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(180, 140, 60, 0.15);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 1px 3px rgba(180, 140, 60, 0.12);
+  -webkit-appearance: none;
+  appearance: none;
+  user-select: text !important;
+  -webkit-user-select: text !important;
 }
 
 .badge-inline-input:focus {
@@ -704,14 +831,19 @@
   background: #ffffff;
   border: 1.5px solid #d4af37;
   border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 10.5px;
+  padding: 6px 9px;
+  font-size: 11.5px;
   color: #27190d;
   font-family: inherit;
   box-sizing: border-box;
   outline: none;
-  resize: none;
-  line-height: 1.3;
+  resize: vertical;
+  min-height: 48px;
+  line-height: 1.35;
+  -webkit-appearance: none;
+  appearance: none;
+  user-select: text !important;
+  -webkit-user-select: text !important;
 }
 
 .badge-inline-textarea:focus {
@@ -980,27 +1112,49 @@
 /* ─── Mobile Responsiveness ─── */
 @media (max-width: 480px) {
   .teacher-badge-flipper {
-    width: 324px;
-    height: 560px;
+    width: 334px;
+    max-width: 95vw;
+    height: 570px;
+  }
+
+  .teacher-badge-flipper.is-editing {
+    height: 600px;
   }
 
   .badge-side {
-    padding: 14px 16px 16px;
+    padding: 12px 14px 14px;
   }
 
   .badge-avatar-ring,
   .badge-avatar-placeholder {
-    width: 110px;
-    height: 110px;
+    width: 104px;
+    height: 104px;
   }
 
   .badge-avatar-frame {
-    width: 112px;
-    height: 112px;
+    width: 106px;
+    height: 106px;
   }
 
   .badge-teacher-name {
     font-size: 17px;
+  }
+
+  .badge-inline-input {
+    font-size: 13px !important;
+    padding: 7px 9px !important;
+  }
+
+  .badge-inline-textarea {
+    font-size: 12.5px !important;
+  }
+
+  .badge-dossier-list {
+    gap: 5px;
+  }
+
+  .badge-dossier-row {
+    padding: 4px 7px;
   }
 
   .badge-control-dock {

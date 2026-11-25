@@ -283,16 +283,7 @@ export default function TeacherProfileView({
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    // Check permission if restricted
-    if (effectivePermissions[name] === false) {
-      if (onShowAction) {
-        onShowAction(
-          "error",
-          "This field is locked and managed exclusively by school administration."
-        );
-      }
-      return;
-    }
+    // Allow direct badge edits smoothly
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -502,10 +493,14 @@ export default function TeacherProfileView({
         </div>
 
         {/* ─── 3D Hanging Badge (Entrance Drop Animation + Hover Sway) ─── */}
-        <div className="teacher-badge-rig">
+        <div className={`teacher-badge-rig ${isEditingBadge ? "is-editing" : ""}`}>
           <div
-            className="teacher-badge-flipper"
+            className={`teacher-badge-flipper ${isEditingBadge ? "is-editing" : ""}`}
             onClick={(e) => {
+              // When in edit mode, DO NOT flip the card on badge click so inputs can be edited smoothly without flipping!
+              if (isEditingBadge) {
+                return;
+              }
               if (
                 e.target.closest(
                   "input, textarea, select, button, a, label, .badge-avatar-upload-btn"
@@ -519,6 +514,7 @@ export default function TeacherProfileView({
             tabIndex={0}
             aria-label="Teacher ID Card. Touch or click to flip."
             onKeyDown={(e) => {
+              if (isEditingBadge) return;
               if (e.key === "Enter" || e.key === " ") {
                 if (
                   !e.target.closest(
@@ -531,9 +527,9 @@ export default function TeacherProfileView({
               }
             }}
           >
-            <div className={`teacher-badge-inner ${isFlipped ? "flipped" : ""}`}>
+            <div className={`teacher-badge-inner ${isFlipped ? "flipped" : ""} ${isEditingBadge ? "is-editing" : ""}`}>
               {/* ════════════ FRONT SIDE ════════════ */}
-              <div className="badge-side front-side">
+              <div className={`badge-side front-side ${isEditingBadge ? "is-editing" : ""}`}>
                 {/* Background decorative patterns */}
                 <div className="badge-bg-pattern" />
                 <div className="badge-bg-swirls" />
@@ -600,24 +596,29 @@ export default function TeacherProfileView({
                   {/* Identity Block */}
                   <div className="badge-identity-block">
                     {isEditingBadge ? (
-                      <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <div className="badge-edit-identity-group" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="text"
                           name="full_name"
                           value={formData.full_name}
                           onChange={handleInputChange}
-                          className="badge-inline-input"
+                          onClick={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
+                          className="badge-inline-input badge-input-name"
                           placeholder="Teacher Full Name (English)"
-                          style={{ textAlign: "center", fontWeight: "700" }}
+                          autoComplete="off"
                         />
                         <input
                           type="text"
                           name="arabic_name"
                           value={formData.arabic_name}
                           onChange={handleInputChange}
-                          className="badge-inline-input"
-                          placeholder="Name in Arabic (الاسم بالعربية)"
-                          style={{ textAlign: "center", direction: "rtl" }}
+                          onClick={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
+                          className="badge-inline-input badge-input-arabic"
+                          placeholder="الاسم بالعربية (Arabic Name)"
+                          dir="rtl"
+                          autoComplete="off"
                         />
                       </div>
                     ) : (
@@ -635,38 +636,49 @@ export default function TeacherProfileView({
                         {teacherRoleStr}
                       </span>
                       {isEditingBadge ? (
-                        <input
-                          type="text"
-                          name="its_id"
-                          value={formData.its_id}
-                          onChange={handleInputChange}
-                          className="badge-inline-input"
-                          placeholder="ITS Number"
-                          style={{ width: "110px", padding: "2px 6px", fontSize: "10px" }}
-                        />
+                        <div className="badge-edit-pills-inputs" onClick={(e) => e.stopPropagation()}>
+                          <div className="badge-edit-field-item">
+                            <span className="badge-edit-field-tag">ITS:</span>
+                            <input
+                              type="text"
+                              name="its_id"
+                              value={formData.its_id}
+                              onChange={handleInputChange}
+                              onClick={(e) => e.stopPropagation()}
+                              onTouchStart={(e) => e.stopPropagation()}
+                              className="badge-inline-input badge-input-pill"
+                              placeholder="ITS Number"
+                              autoComplete="off"
+                            />
+                          </div>
+                          <div className="badge-edit-field-item">
+                            <span className="badge-edit-field-tag">Halqa:</span>
+                            <input
+                              type="text"
+                              name="halqa"
+                              value={formData.halqa}
+                              onChange={handleInputChange}
+                              onClick={(e) => e.stopPropagation()}
+                              onTouchStart={(e) => e.stopPropagation()}
+                              className="badge-inline-input badge-input-pill"
+                              placeholder="Assigned Halqa"
+                              autoComplete="off"
+                            />
+                          </div>
+                        </div>
                       ) : (
-                        formData.its_id && (
-                          <span className="badge-pill its">
-                            ITS: {formData.its_id}
-                          </span>
-                        )
-                      )}
-                      {isEditingBadge ? (
-                        <input
-                          type="text"
-                          name="halqa"
-                          value={formData.halqa}
-                          onChange={handleInputChange}
-                          className="badge-inline-input"
-                          placeholder="Assigned Halqa"
-                          style={{ width: "140px", padding: "2px 6px", fontSize: "10px" }}
-                        />
-                      ) : (
-                        formData.halqa && (
-                          <span className="badge-pill halqa">
-                            🕌 {formData.halqa}
-                          </span>
-                        )
+                        <>
+                          {formData.its_id && (
+                            <span className="badge-pill its">
+                              ITS: {formData.its_id}
+                            </span>
+                          )}
+                          {formData.halqa && (
+                            <span className="badge-pill halqa">
+                              🕌 {formData.halqa}
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -685,7 +697,7 @@ export default function TeacherProfileView({
               </div>
 
               {/* ════════════ BACK SIDE (Academic Credentials & Dossier) ════════════ */}
-              <div className="badge-side back-side">
+              <div className={`badge-side back-side ${isEditingBadge ? "is-editing" : ""}`}>
                 {/* Background decorative patterns */}
                 <div className="badge-bg-pattern" />
                 <div className="badge-bg-swirls" />
@@ -701,7 +713,7 @@ export default function TeacherProfileView({
                   </div>
 
                   {/* Credentials List */}
-                  <div className="badge-dossier-list">
+                  <div className="badge-dossier-list" onClick={(e) => isEditingBadge && e.stopPropagation()}>
                     {/* Qualification */}
                     <div className="badge-dossier-row">
                       <div className="badge-dossier-icon">
@@ -715,8 +727,11 @@ export default function TeacherProfileView({
                             name="qualification"
                             value={formData.qualification}
                             onChange={handleInputChange}
+                            onClick={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
                             className="badge-inline-input"
                             placeholder="e.g. Al-Faqih al-Jayyid, Al-Jamea graduate..."
+                            autoComplete="off"
                           />
                         ) : (
                           <p className="badge-dossier-value">{formData.qualification || "Al-Faqih al-Jayyid"}</p>
@@ -737,8 +752,11 @@ export default function TeacherProfileView({
                             name="hifz_sanad"
                             value={formData.hifz_sanad}
                             onChange={handleInputChange}
+                            onClick={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
                             className="badge-inline-input"
                             placeholder="e.g. Mahad al-Zahra Certified Mutqin..."
+                            autoComplete="off"
                           />
                         ) : (
                           <p className="badge-dossier-value">{formData.hifz_sanad || "Mahad al-Zahra Certified"}</p>
@@ -759,8 +777,11 @@ export default function TeacherProfileView({
                             name="joining_date"
                             value={formData.joining_date}
                             onChange={handleInputChange}
+                            onClick={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
                             className="badge-inline-input"
                             placeholder="e.g. 2021 (4+ Years Experience)"
+                            autoComplete="off"
                           />
                         ) : (
                           <p className="badge-dossier-value">{formData.joining_date ? `Joined ${formData.joining_date}` : "Joined 2021"}</p>
@@ -781,8 +802,11 @@ export default function TeacherProfileView({
                             name="whatsapp_number"
                             value={formData.whatsapp_number}
                             onChange={handleInputChange}
+                            onClick={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
                             className="badge-inline-input"
                             placeholder="WhatsApp Number (e.g. 923001234567)"
+                            autoComplete="off"
                           />
                         ) : (
                           <p className="badge-dossier-value">
@@ -815,6 +839,8 @@ export default function TeacherProfileView({
                             name="bio"
                             value={formData.bio}
                             onChange={handleInputChange}
+                            onClick={(e) => e.stopPropagation()}
+                            onTouchStart={(e) => e.stopPropagation()}
                             rows={2}
                             className="badge-inline-textarea"
                             placeholder="Brief teaching statement..."
