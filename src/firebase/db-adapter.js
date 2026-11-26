@@ -87,6 +87,62 @@ async function callFunction(name, data) {
     }
   }
 
+  // Direct Vercel Serverless route for password reset to bypass any Cloud Run billing suspensions
+  if (name === "resetUserPassword" || name === "reset-user-password") {
+    try {
+      const unwrappedData =
+        data &&
+        typeof data === "object" &&
+        data.body &&
+        typeof data.body === "object" &&
+        !Array.isArray(data.body)
+          ? { ...data, ...data.body }
+          : data || {};
+
+      const endpoints = [
+        "https://mouze-tahfeez-atfal.vercel.app/api/reset-password",
+      ];
+      if (
+        typeof window !== "undefined" &&
+        window.location &&
+        window.location.origin
+      ) {
+        const origin = window.location.origin;
+        if (
+          !origin.includes("localhost") &&
+          !origin.startsWith("capacitor://") &&
+          !origin.startsWith("ionic://") &&
+          !origin.startsWith("file://")
+        ) {
+          endpoints.unshift(`${origin}/api/reset-password`);
+        } else {
+          endpoints.unshift("/api/reset-password");
+        }
+      }
+
+      for (const endpoint of endpoints) {
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(unwrappedData),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            return { data: json, error: null };
+          }
+        } catch (fetchErr) {
+          console.warn(`[ResetPassword] Fetch note for ${endpoint}:`, fetchErr);
+        }
+      }
+    } catch (routeErr) {
+      console.warn(
+        "[ResetPassword] Serverless route error, trying callable fallback:",
+        routeErr
+      );
+    }
+  }
+
   if (!callableCache.has(name)) {
     callableCache.set(name, httpsCallable(functions, name));
   }

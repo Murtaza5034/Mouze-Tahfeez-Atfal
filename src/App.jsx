@@ -51427,6 +51427,15 @@ export default function App() {
       return;
     }
 
+    if (isAlreadyRegistered && payload.password) {
+      try {
+        await supabase.rpc("reset_user_password", {
+          target_email: targetEmail,
+          new_password: payload.password,
+        });
+      } catch (_) {}
+    }
+
     let createdUserId = authData?.user?.id || null;
 
     if (!createdUserId) {

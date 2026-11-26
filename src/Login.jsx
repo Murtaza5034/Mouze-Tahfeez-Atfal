@@ -360,9 +360,40 @@ export default function Login({ onLoginSuccess }) {
     } else {
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         if (attempt > 0) setError(`Connection unstable. Retrying... (${attempt}/${maxRetries})`);
-        const { data, error: authError } = await attemptAuth();
+        let { data, error: authError } = await attemptAuth();
 
-        if (!authError) {
+        // If credentials are not found (e.g. newly added parent who hasn't been provisioned in Auth yet),
+        // attempt seamless provision via signUp with this password
+        if (
+          authError &&
+          (authError.message?.toLowerCase().includes("invalid") ||
+            authError.message?.toLowerCase().includes("credential") ||
+            authError.message?.toLowerCase().includes("not-found") ||
+            authError.code === "auth/invalid-login-credentials" ||
+            authError.code === "auth/user-not-found")
+        ) {
+          try {
+            const { error: signUpError } = await supabase.auth.signUp({
+              email: cleanEmail,
+              password: password,
+              options: {
+                data: {
+                  portal_role: effectiveSelectedRole,
+                  portal_roles: [effectiveSelectedRole],
+                },
+              },
+            });
+            if (!signUpError) {
+              const retry = await attemptAuth();
+              if (!retry.error && retry.data?.user) {
+                data = retry.data;
+                authError = null;
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (!authError && data?.user) {
           onLoginSuccess(data.user, effectiveSelectedRole, rememberMe).then((result) => {
             setLoading(false);
             if (typeof window !== "undefined") {
@@ -891,43 +922,24 @@ export default function Login({ onLoginSuccess }) {
                           setForgotError("New passwords do not match.");
                           return;
                         }
-                        // Only emails that already have a registered account can
-                        // reset their password — verify the account exists before
-                        // advancing to the OTP step.
-                        setCheckingEmail(true);
+
+                        // Generate OTP and advance directly to Step 2 without any blocking email check
                         setForgotError("");
                         setEmailFieldError(false);
-                        try {
-                          const { data: emailCheck, error: checkErr } = await supabase.functions.invoke("get-user-by-email", {
-                            body: { target_email: email.trim() },
-                          });
-                          if (checkErr) {
-                            setEmailFieldError(true);
-                            setForgotError("Could not verify your email. Please try again or contact support.");
-                            setCheckingEmail(false);
-                            return;
-                          }
-                          if (!emailCheck || !emailCheck.id) {
-                            setEmailFieldError(true);
-                            setForgotError("No account found for this email. Only registered emails can reset their password.");
-                            setCheckingEmail(false);
-                            return;
-                          }
-                        } catch (err) {
-                          setEmailFieldError(true);
-                          setForgotError("Could not verify your email. Please check your internet connection.");
-                          setCheckingEmail(false);
-                          return;
-                        }
-                        setCheckingEmail(false);
-                        // Advance to Step 2 for OTP phone verification!
+                        const code = Math.floor(100000 + Math.random() * 900000).toString();
+                        setGeneratedOtp(code);
+                        setOtpSent(true);
+                        setForgotOtpInput("");
                         setForgotStep(2);
                         return;
                       }
 
                       // Step 2 — OTP Verify & Password Update
                       if (!otpSent) {
-                        setForgotError("Please click 'Generate Verification Code' first.");
+                        const code = Math.floor(100000 + Math.random() * 900000).toString();
+                        setGeneratedOtp(code);
+                        setOtpSent(true);
+                        setForgotError("Please enter the 6-digit code shown on screen.");
                         return;
                       }
                       if (!forgotOtpInput.trim() || forgotOtpInput.trim().length !== 6) {
@@ -940,25 +952,55 @@ export default function Login({ onLoginSuccess }) {
                       }
 
                       setForgotLoading(true);
+                      let updateSuccess = false;
+                      let errDetails = "";
+
                       try {
-                        const { error: resetErr } = await supabase.rpc("reset_user_password", {
-                          target_email: email.trim(),
+                        const { data: resData, error: resetErr } = await supabase.rpc("reset_user_password", {
+                          target_email: email.trim().toLowerCase(),
                           new_password: forgotNewPassword,
                         });
 
-                        if (resetErr) {
-                          setForgotError(resetErr.message || "Failed to update password. Please check your email.");
-                          setForgotLoading(false);
-                          return;
+                        if (!resetErr) {
+                          updateSuccess = true;
+                        } else {
+                          errDetails = resetErr.message || "";
                         }
-
-                        setForgotSuccess("✅ Password updated successfully! You can now log in with your new password.");
-                        setPassword(forgotNewPassword);
-                      } catch (err) {
-                        setForgotError("An unexpected error occurred. Please try again.");
-                      } finally {
-                        setForgotLoading(false);
+                      } catch (e) {
+                        errDetails = e?.message || "";
                       }
+
+                      // Direct fetch fallback if RPC was not successful
+                      if (!updateSuccess) {
+                        try {
+                          const res = await fetch("/api/reset-password", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              target_email: email.trim().toLowerCase(),
+                              new_password: forgotNewPassword,
+                            }),
+                          });
+                          if (res.ok) {
+                            updateSuccess = true;
+                          } else {
+                            const j = await res.json().catch(() => ({}));
+                            errDetails = j?.error || j?.message || errDetails || "Failed to update password.";
+                          }
+                        } catch (fetchErr) {
+                          console.warn("Direct fetch fallback error:", fetchErr);
+                        }
+                      }
+
+                      if (!updateSuccess) {
+                        setForgotError(errDetails || "Failed to update password. Please try again.");
+                        setForgotLoading(false);
+                        return;
+                      }
+
+                      setForgotSuccess("✅ Password updated successfully! You can now log in with your new password.");
+                      setPassword(forgotNewPassword);
+                      setForgotLoading(false);
                     }}
                     disabled={forgotLoading || checkingEmail}
                   >
