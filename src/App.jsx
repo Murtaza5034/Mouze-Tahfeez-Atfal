@@ -13546,80 +13546,6 @@ function ParentPortal({
     }
   }, [activePage, studentProfile, weeklyResult, reportSettingsObject]);
 
-  // Sync Parent's active child Today's Jadwal & Result Summary to Android Home Screen Widgets
-  useEffect(() => {
-    const sid = studentProfile?.student_id || studentProfile?.id;
-    const uid = user?.id || studentProfile?.user_id || studentProfile?.parent_user_id;
-    if (!sid || !uid) return;
-
-    const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
-    const todayKey = dayNames[new Date().getDay()] || "MONDAY";
-    const row = readJadwalData?.[todayKey] || {};
-    const cleanStr = (v) => String(v ?? "").trim();
-    const juz1 = cleanStr(row.juz1);
-    const juz2 = cleanStr(row.juz2);
-    const juz3 = cleanStr(row.juz3);
-    const juz4 = cleanStr(row.juz4);
-    const murajah = cleanStr(row.murajah);
-    const jadeed = cleanStr(row.jadeed);
-    const juzhali = cleanStr(row.juzhali);
-    const star = cleanStr(row.star);
-    const isJadwalFilled = Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star);
-
-    const effRes = weeklyResult || studentProfile?.latestResult || null;
-    const marhalaInfo = getParentMarhalaRank(studentProfile, effRes);
-    const overallRankVal = effRes?.computedRank || effRes?.weeklyRank || studentProfile?.latestResult?.computedRank || null;
-    const pagesRaw = cleanStr(effRes?.total_jadeed_pages);
-    const unitRaw = cleanStr(effRes?.total_jadeed_unit);
-    const unitLabel = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
-    const totalJadeedDisplay = pagesRaw ? `${pagesRaw} ${unitLabel}` : "—";
-    const weeklyScoreVal = effRes
-      ? Number(
-          effRes.total_score ??
-            (Number(effRes.murajazah) || 0) +
-              (Number(effRes.juz_hali) || 0) +
-              (Number(effRes.takhteet) || 0) +
-              (Number(effRes.jadeed) || 0),
-        )
-      : 0;
-
-    syncParentDataToNativeWidgets({
-      studentId: String(sid),
-      userId: String(uid),
-      studentName: studentProfile?.name || studentProfile?.full_name || studentProfile?.student_name || "Student",
-      section: studentProfile?.is_kibar || studentProfile?.section === "kibar" ? "kibar" : "atfal",
-      todayJadwal: {
-        dayKey: todayKey,
-        mode: readJadwalMode || "juz-wise",
-        filled: isJadwalFilled,
-        juz1,
-        juz2,
-        juz3,
-        juz4,
-        murajah,
-        jadeed,
-        juzhali,
-        star,
-      },
-      resultSummary: {
-        hasResult: Boolean(effRes),
-        weekDate: cleanStr(effRes?.week_date),
-        weeklyScore: weeklyScoreVal,
-        maxScore: 100,
-        murajazah: Number(effRes?.murajazah) || 0,
-        juzHali: Number(effRes?.juz_hali) || 0,
-        takhteet: Number(effRes?.takhteet) || 0,
-        jadeed: Number(effRes?.jadeed) || 0,
-        totalJadeedPages: pagesRaw,
-        totalJadeedUnit: unitLabel,
-        totalJadeedDisplay,
-        marhalaRank: marhalaInfo?.rank ?? null,
-        marhalaName: marhalaInfo?.marhala || "",
-        overallRank: overallRankVal ? Number(overallRankVal) : null,
-      },
-    });
-  }, [studentProfile, user?.id, readJadwalData, readJadwalMode, weeklyResult, getParentMarhalaRank]);
-
   // Track Child switch
   const prevStudentTrackIdRef = useRef(studentProfile?.student_id || studentProfile?.id);
   useEffect(() => {
@@ -13691,6 +13617,82 @@ function ParentPortal({
     },
     [schoolData, allProfiles, parentData, parentMarhalaCache],
   );
+
+  // Sync Parent's active child Today's Jadwal & Result Summary to Android Home Screen Widgets
+  useEffect(() => {
+    try {
+      const sid = studentProfile?.student_id || studentProfile?.id;
+      const uid = user?.id || studentProfile?.user_id || studentProfile?.parent_user_id;
+      if (!sid || !uid) return;
+
+      const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+      const todayKey = dayNames[new Date().getDay()] || "MONDAY";
+      const row = readJadwalData?.[todayKey] || {};
+      const cleanStr = (v) => String(v ?? "").trim();
+      const juz1 = cleanStr(row.juz1);
+      const juz2 = cleanStr(row.juz2);
+      const juz3 = cleanStr(row.juz3);
+      const juz4 = cleanStr(row.juz4);
+      const murajah = cleanStr(row.murajah);
+      const jadeed = cleanStr(row.jadeed);
+      const juzhali = cleanStr(row.juzhali);
+      const star = cleanStr(row.star);
+      const isJadwalFilled = Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star);
+
+      const effRes = weeklyResult || studentProfile?.latestResult || null;
+      const marhalaInfo = getParentMarhalaRank(studentProfile, effRes);
+      const overallRankVal = effRes?.computedRank || effRes?.weeklyRank || studentProfile?.latestResult?.computedRank || null;
+      const pagesRaw = cleanStr(effRes?.total_jadeed_pages);
+      const unitRaw = cleanStr(effRes?.total_jadeed_unit);
+      const unitLabel = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
+      const totalJadeedDisplay = pagesRaw ? `${pagesRaw} ${unitLabel}` : "—";
+      const weeklyScoreVal = effRes
+        ? Number(
+            effRes.total_score ??
+              (Number(effRes.murajazah) || 0) +
+                (Number(effRes.juz_hali) || 0) +
+                (Number(effRes.takhteet) || 0) +
+                (Number(effRes.jadeed) || 0),
+          )
+        : 0;
+
+      syncParentDataToNativeWidgets({
+        studentId: String(sid),
+        userId: String(uid),
+        studentName: studentProfile?.name || studentProfile?.full_name || studentProfile?.student_name || "Student",
+        section: studentProfile?.is_kibar || studentProfile?.section === "kibar" ? "kibar" : "atfal",
+        todayJadwal: {
+          dayKey: todayKey,
+          mode: readJadwalMode || "juz-wise",
+          filled: isJadwalFilled,
+          juz1,
+          juz2,
+          juz3,
+          juz4,
+          murajah,
+          jadeed,
+          juzhali,
+          star,
+        },
+        resultSummary: {
+          hasResult: Boolean(effRes),
+          weekDate: cleanStr(effRes?.week_date),
+          weeklyScore: weeklyScoreVal,
+          maxScore: 100,
+          murajazah: Number(effRes?.murajazah) || 0,
+          juzHali: Number(effRes?.juz_hali) || 0,
+          takhteet: Number(effRes?.takhteet) || 0,
+          jadeed: Number(effRes?.jadeed) || 0,
+          totalJadeedPages: pagesRaw,
+          totalJadeedUnit: unitLabel,
+          totalJadeedDisplay,
+          marhalaRank: marhalaInfo?.rank ?? null,
+          marhalaName: marhalaInfo?.marhala || "",
+          overallRank: overallRankVal ? Number(overallRankVal) : null,
+        },
+      });
+    } catch (_) {}
+  }, [studentProfile, user?.id, readJadwalData, readJadwalMode, weeklyResult, getParentMarhalaRank]);
 
   // Auto-select chat when navigating directly to Online Tahfeez (e.g. from FCM push click)
   useEffect(() => {
