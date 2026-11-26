@@ -20578,6 +20578,635 @@ function ReportSettingsSavedModal({ open, onClose }) {
   );
 }
 
+const PORTAL_MODAL_STARS = [
+  { top: "8%", left: "12%", size: 4, delay: 0.2, duration: 3.5, type: "gold" },
+  { top: "15%", left: "85%", size: 3, delay: 1.1, duration: 4.2, type: "white" },
+  { top: "22%", left: "28%", size: 5, delay: 0.7, duration: 3.8, type: "shimmer" },
+  { top: "35%", left: "92%", size: 3, delay: 2.3, duration: 4.0, type: "gold" },
+  { top: "45%", left: "8%", size: 4, delay: 1.6, duration: 3.6, type: "white" },
+  { top: "58%", left: "20%", size: 5, delay: 0.4, duration: 4.5, type: "shimmer" },
+  { top: "68%", left: "88%", size: 4, delay: 2.8, duration: 3.9, type: "gold" },
+  { top: "80%", left: "14%", size: 3, delay: 1.9, duration: 4.1, type: "white" },
+  { top: "88%", left: "80%", size: 5, delay: 0.9, duration: 3.7, type: "gold" },
+  { top: "12%", left: "50%", size: 3, delay: 1.4, duration: 4.3, type: "white" },
+  { top: "25%", left: "70%", size: 4, delay: 2.1, duration: 3.4, type: "shimmer" },
+  { top: "38%", left: "38%", size: 3, delay: 0.5, duration: 4.6, type: "gold" },
+  { top: "52%", left: "62%", size: 5, delay: 2.5, duration: 3.9, type: "white" },
+  { top: "72%", left: "45%", size: 4, delay: 1.2, duration: 4.4, type: "shimmer" },
+  { top: "82%", left: "60%", size: 3, delay: 0.8, duration: 3.8, type: "gold" },
+  { top: "5%", left: "35%", size: 4, delay: 2.7, duration: 4.2, type: "white" },
+  { top: "18%", left: "6%", size: 3, delay: 1.8, duration: 3.6, type: "gold" },
+  { top: "30%", left: "80%", size: 5, delay: 0.3, duration: 4.5, type: "shimmer" },
+  { top: "62%", left: "95%", size: 4, delay: 2.2, duration: 3.7, type: "white" },
+  { top: "75%", left: "5%", size: 3, delay: 1.5, duration: 4.0, type: "gold" },
+  { top: "92%", left: "30%", size: 4, delay: 0.6, duration: 4.3, type: "shimmer" },
+  { top: "95%", left: "70%", size: 3, delay: 2.4, duration: 3.5, type: "white" },
+  { top: "42%", left: "18%", size: 4, delay: 1.7, duration: 4.1, type: "gold" },
+  { top: "65%", left: "32%", size: 3, delay: 2.9, duration: 3.8, type: "shimmer" },
+];
+
+function AdminPortalAccess({
+  portalAccessList = [],
+  isKibarAdmin = false,
+  adminForms,
+  onAdminFormChange,
+  onCreatePortalAccess,
+  onDeleteRecord,
+  kibarTeacherOptions = [],
+  students = [],
+  showPortalPassword,
+  setShowPortalPassword,
+  setAdminForms,
+}) {
+  const [roleTab, setRoleTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("latest");
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const normalizeRole = useCallback((role) => {
+    const r = String(role || "").toLowerCase().trim();
+    if (r === "admin" || r === "kibar-admin") return "admin";
+    if (r === "teacher" || r === "kibar-teacher") return "teacher";
+    if (r === "parents" || r === "parent" || r === "kibar-student" || r === "student") return "parents";
+    return "other";
+  }, []);
+
+  const getRoleMeta = useCallback((role) => {
+    const norm = normalizeRole(role);
+    if (norm === "admin") {
+      return {
+        label: isKibarAdmin ? "Kibar Admin" : "Admin Portal",
+        shortLabel: "Admin",
+        gradient: "linear-gradient(135deg, #dc2626 0%, #b45309 100%)",
+        bgColor: "#fef2f2",
+        borderColor: "#fecaca",
+        textColor: "#991b1b",
+        dotColor: "#ef4444",
+      };
+    }
+    if (norm === "teacher") {
+      return {
+        label: isKibarAdmin ? "Kibar Teacher" : "Teacher Portal",
+        shortLabel: "Teacher",
+        gradient: "linear-gradient(135deg, #059669 0%, #0d9488 100%)",
+        bgColor: "#ecfdf5",
+        borderColor: "#a7f3d0",
+        textColor: "#065f46",
+        dotColor: "#10b981",
+      };
+    }
+    return {
+      label: isKibarAdmin ? "Kibar Student" : "Parents Portal",
+      shortLabel: isKibarAdmin ? "Student" : "Parents",
+      gradient: "linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)",
+      bgColor: "#eff6ff",
+      borderColor: "#bfdbfe",
+      textColor: "#1e40af",
+      dotColor: "#3b82f6",
+    };
+  }, [normalizeRole, isKibarAdmin]);
+
+  const counts = useMemo(() => {
+    let all = (portalAccessList || []).length;
+    let admin = 0;
+    let teacher = 0;
+    let parents = 0;
+    for (const item of (portalAccessList || [])) {
+      const nr = normalizeRole(item.portal_role);
+      if (nr === "admin") admin++;
+      else if (nr === "teacher") teacher++;
+      else if (nr === "parents") parents++;
+    }
+    return { all, admin, teacher, parents };
+  }, [portalAccessList, normalizeRole]);
+
+  const formatAccessDate = useCallback((dateVal) => {
+    if (!dateVal) return null;
+    try {
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return null;
+      return d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const filteredAndSortedList = useMemo(() => {
+    let list = [...(portalAccessList || [])];
+
+    if (roleTab !== "all") {
+      list = list.filter((item) => normalizeRole(item.portal_role) === roleTab);
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter((item) => {
+        const name = (item.full_name || item.name || item.displayName || "").toLowerCase();
+        const email = (item.email || item.user_email || "").toLowerCase();
+        const role = String(item.portal_role || "").toLowerCase();
+        const uid = String(item.user_id || item.id || "").toLowerCase();
+        return name.includes(q) || email.includes(q) || role.includes(q) || uid.includes(q);
+      });
+    }
+
+    list.sort((a, b) => {
+      if (sortBy === "latest") {
+        const dateA = a.created_at || a.updated_at ? new Date(a.created_at || a.updated_at).getTime() : 0;
+        const dateB = b.created_at || b.updated_at ? new Date(b.created_at || b.updated_at).getTime() : 0;
+        if (dateB !== dateA) return dateB - dateA;
+        return String(b.id || "").localeCompare(String(a.id || ""));
+      }
+      if (sortBy === "oldest") {
+        const dateA = a.created_at || a.updated_at ? new Date(a.created_at || a.updated_at).getTime() : 0;
+        const dateB = b.created_at || b.updated_at ? new Date(b.created_at || b.updated_at).getTime() : 0;
+        if (dateA !== dateB) return dateA - dateB;
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      }
+      if (sortBy === "name_asc") {
+        const nameA = (a.full_name || a.name || a.displayName || a.email || "").toLowerCase();
+        const nameB = (b.full_name || b.name || b.displayName || b.email || "").toLowerCase();
+        return nameA.localeCompare(nameB);
+      }
+      if (sortBy === "name_desc") {
+        const nameA = (a.full_name || a.name || a.displayName || a.email || "").toLowerCase();
+        const nameB = (b.full_name || b.name || b.displayName || b.email || "").toLowerCase();
+        return nameB.localeCompare(nameA);
+      }
+      return 0;
+    });
+
+    return list;
+  }, [portalAccessList, roleTab, searchQuery, sortBy, normalizeRole]);
+
+  const handleFormSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await onCreatePortalAccess(e);
+      setIsAddModalOpen(false);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRemoveAccess = (deleteId, nameDisplay, roleDisplay) => {
+    const ok = window.confirm(
+      `Revoke Portal Access?\n\nUser: ${nameDisplay}\nRole: ${roleDisplay}\n\nAre you sure you want to permanently remove this user's portal access?`
+    );
+    if (!ok) return;
+    onDeleteRecord(
+      isKibarAdmin ? "kibar_user_portal_access" : "user_portal_access",
+      "id"
+    )(deleteId);
+  };
+
+  const studentMap = useMemo(() => {
+    const map = new Map();
+    (students || []).forEach((s) => {
+      if (s.student_id) map.set(String(s.student_id), s.name);
+    });
+    return map;
+  }, [students]);
+
+  return (
+    <div className="portal-access-premium-container">
+      {/* Header Banner */}
+      <div className="portal-access-header-card">
+        <div className="portal-access-header-left">
+          <div className="portal-access-header-icon">
+            <ShieldCheck size={26} />
+          </div>
+          <div className="portal-access-header-titles">
+            <h2>
+              <span>{isKibarAdmin ? "Kibar Portal Access" : "Portal Access Management"}</span>
+              <span className="portal-access-count-badge">
+                {counts.all} Active {counts.all === 1 ? "User" : "Users"}
+              </span>
+            </h2>
+            <p>
+              Manage role credentials, active user logins, and portal permissions
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="portal-btn-add-access"
+          onClick={() => setIsAddModalOpen(true)}
+        >
+          <Sparkles size={18} />
+          <span>+ Add New Access</span>
+        </button>
+      </div>
+
+      {/* Toolbar: Role Filter Tabs + Search & Sorting */}
+      <div className="portal-access-toolbar">
+        {/* Role Tabs */}
+        <div className="portal-role-tabs">
+          <button
+            type="button"
+            className={`portal-role-tab ${roleTab === "all" ? "active" : ""}`}
+            onClick={() => setRoleTab("all")}
+          >
+            <Users size={15} />
+            <span>All</span>
+            <span className="portal-tab-pill">{counts.all}</span>
+          </button>
+          <button
+            type="button"
+            className={`portal-role-tab ${roleTab === "parents" ? "active" : ""}`}
+            onClick={() => setRoleTab("parents")}
+          >
+            <User size={15} />
+            <span>{isKibarAdmin ? "Students" : "Parents"}</span>
+            <span className="portal-tab-pill">{counts.parents}</span>
+          </button>
+          <button
+            type="button"
+            className={`portal-role-tab ${roleTab === "teacher" ? "active" : ""}`}
+            onClick={() => setRoleTab("teacher")}
+          >
+            <GraduationCap size={15} />
+            <span>Teachers</span>
+            <span className="portal-tab-pill">{counts.teacher}</span>
+          </button>
+          <button
+            type="button"
+            className={`portal-role-tab ${roleTab === "admin" ? "active" : ""}`}
+            onClick={() => setRoleTab("admin")}
+          >
+            <ShieldCheck size={15} />
+            <span>Admins</span>
+            <span className="portal-tab-pill">{counts.admin}</span>
+          </button>
+        </div>
+
+        {/* Search & Sort Controls */}
+        <div className="portal-access-controls-right">
+          <div className="portal-search-wrapper">
+            <Search size={16} className="portal-search-icon" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, email, UUID…"
+              className="portal-search-input"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="portal-search-clear"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="portal-sort-wrapper">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="portal-sort-select"
+            >
+              <option value="latest">Latest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="name_asc">Name (A → Z)</option>
+              <option value="name_desc">Name (Z → A)</option>
+            </select>
+            <ChevronDown size={14} className="portal-sort-chevron" />
+          </div>
+        </div>
+      </div>
+
+      {/* User Cards List */}
+      <div className="portal-users-stack">
+        {filteredAndSortedList.map((access, idx) => {
+          const nameDisplay =
+            access.full_name ||
+            access.name ||
+            access.displayName ||
+            (access.email ? access.email.split("@")[0] : "") ||
+            "No Name";
+          const emailDisplay = access.email || access.user_email || "No Email";
+          const roleDisplay = access.portal_role || (isKibarAdmin ? "kibar-student" : "parents");
+          const idDisplay = access.user_id || access.id || "NOT LINKED";
+          const deleteId = access.id || access.user_id;
+          const meta = getRoleMeta(roleDisplay);
+          const dateStr = formatAccessDate(access.created_at || access.updated_at);
+          const initial = (nameDisplay.charAt(0) || "U").toUpperCase();
+          const linkedStudentName = access.student_id ? studentMap.get(String(access.student_id)) : null;
+
+          return (
+            <div key={deleteId || idx} className="portal-user-card card-appear">
+              {/* User Avatar & Info */}
+              <div className="portal-card-user-info">
+                <div
+                  className="portal-avatar-ring"
+                  style={{ background: meta.gradient }}
+                >
+                  {initial}
+                </div>
+
+                <div className="portal-user-details">
+                  <div className="portal-user-name-row">
+                    <span className="portal-user-name">{nameDisplay}</span>
+                  </div>
+
+                  <div className="portal-user-email-row">
+                    <Mail size={13} />
+                    <span>{emailDisplay}</span>
+                  </div>
+
+                  <div className="portal-user-meta-sub">
+                    {dateStr && (
+                      <span className="portal-user-meta-date">
+                        <Clock size={11} style={{ verticalAlign: "-1px", marginRight: "3px" }} />
+                        {dateStr}
+                      </span>
+                    )}
+                    {linkedStudentName && (
+                      <span className="portal-user-meta-tag">
+                        Child: {linkedStudentName}
+                      </span>
+                    )}
+                    {access.teacher_name && (
+                      <span className="portal-user-meta-tag">
+                        Teacher: {access.teacher_name}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Role Badge & UUID */}
+              <div className="portal-card-role-col">
+                <span
+                  className="portal-role-pill"
+                  style={{
+                    background: meta.bgColor,
+                    borderColor: meta.borderColor,
+                    color: meta.textColor,
+                  }}
+                >
+                  <span
+                    className="portal-role-dot"
+                    style={{ background: meta.dotColor }}
+                  />
+                  <span>{meta.label}</span>
+                </span>
+                <span className="portal-uuid-badge" title={idDisplay}>
+                  UUID: {idDisplay.length > 14 ? `${idDisplay.slice(0, 12)}…` : idDisplay}
+                </span>
+              </div>
+
+              {/* Action Button */}
+              <div className="portal-card-actions">
+                <button
+                  type="button"
+                  className="portal-btn-remove-access"
+                  onClick={() => handleRemoveAccess(deleteId, nameDisplay, meta.label)}
+                >
+                  <Trash2 size={14} />
+                  <span>Remove Access</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {filteredAndSortedList.length === 0 && (
+          <div className="empty-state" style={{ padding: "48px 20px", background: "#ffffff", borderRadius: "18px", border: "1px dashed rgba(139, 92, 42, 0.2)" }}>
+            <Users size={44} style={{ opacity: 0.25, color: "#d97706", marginBottom: "10px" }} />
+            <h4 style={{ margin: "0 0 6px 0", color: "#451a03", fontWeight: 700 }}>No portal users found</h4>
+            <p style={{ margin: 0, fontSize: "0.86rem", color: "#78716c" }}>
+              {searchQuery
+                ? `No results match "${searchQuery}". Try clearing your search.`
+                : `No users in the "${roleTab}" category yet. Click "+ Add New Access" to grant access.`}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Centered Popup Modal with Sparkling Stars Flowing in Background */}
+      {isAddModalOpen && (
+        <div
+          className="portal-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddModalOpen(false);
+          }}
+        >
+          {/* Animated Sparkling Stars */}
+          <div className="portal-stars-cosmos" aria-hidden="true">
+            {PORTAL_MODAL_STARS.map((star, idx) => (
+              <div
+                key={idx}
+                className={`portal-star-particle portal-star-${star.type}`}
+                style={{
+                  top: star.top,
+                  left: star.left,
+                  width: `${star.size}px`,
+                  height: `${star.size}px`,
+                  animationDelay: `${star.delay}s`,
+                  animationDuration: `${star.duration}s`,
+                }}
+              />
+            ))}
+          </div>
+
+          {/* Modal Dialog Card */}
+          <div className="portal-modal-card" role="dialog" aria-modal="true">
+            <div className="portal-modal-header">
+              <div className="portal-modal-header-left">
+                <div className="portal-modal-icon-badge">
+                  <UserPlus size={20} />
+                </div>
+                <div className="portal-modal-header-text">
+                  <h3>Grant Portal Access</h3>
+                  <p>Assign credentials and permissions for new portal user</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="portal-modal-close-btn"
+                onClick={() => setIsAddModalOpen(false)}
+                aria-label="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="portal-modal-body">
+              <form className="stack-form" onSubmit={handleFormSubmit}>
+                <div className="form-grid">
+                  <label>
+                    <span>User Email *</span>
+                    <input
+                      type="email"
+                      name="email"
+                      value={adminForms.portalAccess.email}
+                      onChange={onAdminFormChange("portalAccess")}
+                      placeholder="user@example.com"
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span>Full Name *</span>
+                    <input
+                      type="text"
+                      name="full_name"
+                      value={adminForms.portalAccess.full_name}
+                      onChange={onAdminFormChange("portalAccess")}
+                      placeholder="Enter full name"
+                      required
+                    />
+                  </label>
+                </div>
+
+                <div className="form-grid">
+                  <label>
+                    <span>Portal Role *</span>
+                    <select
+                      name="portal_role"
+                      value={
+                        isKibarAdmin &&
+                        (!adminForms.portalAccess.portal_role ||
+                          !adminForms.portalAccess.portal_role.startsWith("kibar-"))
+                          ? "kibar-student"
+                          : adminForms.portalAccess.portal_role
+                      }
+                      onChange={onAdminFormChange("portalAccess")}
+                      required
+                    >
+                      {isKibarAdmin ? (
+                        <>
+                          <option value="kibar-teacher">Kibar Teacher Portal</option>
+                          <option value="kibar-student">Kibar Student Portal</option>
+                          <option value="kibar-admin">Kibar Admin Portal</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="parents">Parents Portal</option>
+                          <option value="teacher">Teacher Portal</option>
+                          <option value="admin">Admin Portal</option>
+                        </>
+                      )}
+                    </select>
+                  </label>
+
+                  <label>
+                    <span>Account Password *</span>
+                    <div className="password-input-wrapper has-left-icon">
+                      <Lock size={16} className="password-left-icon" />
+                      <input
+                        type={showPortalPassword ? "text" : "password"}
+                        name="password"
+                        value={adminForms.portalAccess.password || ""}
+                        onChange={onAdminFormChange("portalAccess")}
+                        placeholder="Min 6 characters"
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="portal-password-toggle-btn"
+                        onClick={() => setShowPortalPassword((prev) => !prev)}
+                        tabIndex={-1}
+                        aria-label={showPortalPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPortalPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="form-grid">
+                  <label>
+                    <span>{isKibarAdmin ? "Assign Teacher" : "Link to Student (Parents only)"}</span>
+                    {isKibarAdmin ? (
+                      <SearchableSelect
+                        name="teacher_id"
+                        options={kibarTeacherOptions}
+                        value={adminForms.portalAccess.teacher_id || ""}
+                        onChange={(v) => {
+                          const found = kibarTeacherOptions.find((t) => String(t.value) === String(v));
+                          setAdminForms((curr) => ({
+                            ...curr,
+                            portalAccess: {
+                              ...curr.portalAccess,
+                              teacher_id: v,
+                              teacher_name: found ? found.teacher_name : (v || ""),
+                            },
+                          }));
+                        }}
+                        placeholder="-- Select Teacher to Assign --"
+                        emptyValue="-- Select Teacher to Assign --"
+                        searchPlaceholder="Search teacher by name…"
+                      />
+                    ) : (
+                      <SearchableSelect
+                        name="student_id"
+                        options={students.map((s) => ({
+                          value: s.student_id,
+                          label: s.name,
+                          sub: `(${s.groupName})`,
+                          allIds: s.allIds,
+                        }))}
+                        value={adminForms.portalAccess.student_id || ""}
+                        onChange={(v) =>
+                          setAdminForms((curr) => ({
+                            ...curr,
+                            portalAccess: {
+                              ...curr.portalAccess,
+                              student_id: v,
+                            },
+                          }))
+                        }
+                        placeholder="-- No Student Linked --"
+                        emptyValue="-- No Student Linked --"
+                        searchPlaceholder="Search student by name…"
+                      />
+                    )}
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="portal-modal-submit-btn"
+                  disabled={isSubmitting}
+                >
+                  <Sparkles size={17} />
+                  <span>{isSubmitting ? "Granting Access…" : "Grant Portal Access"}</span>
+                </button>
+
+                <p
+                  className="hint-text"
+                  style={{
+                    marginTop: "12px",
+                    fontSize: "13px",
+                    color: "var(--text-secondary)",
+                    textAlign: "center",
+                  }}
+                >
+                  The user can immediately log in to the app with this email & password.
+                </p>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AdminPortal({
   activePage,
   actionMessage,
@@ -32107,253 +32736,19 @@ function AdminPortal({
           ) : null}
 
           {activePage === "Portal Access" ? (
-            <div className="management-grid two-columns">
-              <section className="form-card">
-                <div className="card-headline">
-                  <ShieldCheck size={18} />
-                  <h3>Grant Portal Access</h3>
-                </div>
-                <form className="stack-form" onSubmit={onCreatePortalAccess}>
-                  <div className="form-grid">
-                    <label>
-                      <span>User Email</span>
-                      <input
-                        type="email"
-                        name="email"
-                        value={adminForms.portalAccess.email}
-                        onChange={onAdminFormChange("portalAccess")}
-                        placeholder="user@example.com"
-                        required
-                      />
-                    </label>
-                    <label>
-                      <span>Full Name</span>
-                      <input
-                        type="text"
-                        name="full_name"
-                        value={adminForms.portalAccess.full_name}
-                        onChange={onAdminFormChange("portalAccess")}
-                        placeholder="Enter name"
-                        required
-                      />
-                    </label>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      <span>Portal Role</span>
-                      <select
-                        name="portal_role"
-                        value={
-                          isKibarAdmin &&
-                            (!adminForms.portalAccess.portal_role ||
-                              !adminForms.portalAccess.portal_role.startsWith("kibar-"))
-                            ? "kibar-student"
-                            : adminForms.portalAccess.portal_role
-                        }
-                        onChange={onAdminFormChange("portalAccess")}
-                        required
-                      >
-                        {isKibarAdmin ? (
-                          <>
-                            <option value="kibar-teacher">
-                              Kibar Teacher Portal
-                            </option>
-                            <option value="kibar-student">
-                              Kibar Student Portal
-                            </option>
-                            <option value="kibar-admin">
-                              Kibar Admin Portal
-                            </option>
-                          </>
-                        ) : (
-                          <>
-                            <option value="parents">Parents Portal</option>
-                            <option value="teacher">Teacher Portal</option>
-                            <option value="admin">Admin Portal</option>
-                          </>
-                        )}
-                      </select>
-                    </label>
-                    <label>
-                      <span>Account Password</span>
-                      <div className="password-input-wrapper has-left-icon">
-                        <Lock size={16} className="password-left-icon" />
-                        <input
-                          type={showPortalPassword ? "text" : "password"}
-                          name="password"
-                          value={adminForms.portalAccess.password || ""}
-                          onChange={onAdminFormChange("portalAccess")}
-                          placeholder="Min 6 characters"
-                          required
-                        />
-                        <button
-                          type="button"
-                          className="portal-password-toggle-btn"
-                          onClick={() => setShowPortalPassword((prev) => !prev)}
-                          tabIndex={-1}
-                          aria-label={
-                            showPortalPassword
-                              ? "Hide password"
-                              : "Show password"
-                          }
-                        >
-                          {showPortalPassword ? (
-                            <EyeOff size={16} />
-                          ) : (
-                            <Eye size={16} />
-                          )}
-                        </button>
-                      </div>
-                    </label>
-                  </div>
-                  <div className="form-grid">
-                    <label>
-                      <span>{isKibarAdmin ? "Assign Teacher" : "Link to Student (Parents only)"}</span>
-                      {isKibarAdmin ? (
-                        <SearchableSelect
-                          name="teacher_id"
-                          options={kibarTeacherOptions}
-                          value={adminForms.portalAccess.teacher_id || ""}
-                          onChange={(v) => {
-                            const found = kibarTeacherOptions.find((t) => String(t.value) === String(v));
-                            setAdminForms((curr) => ({
-                              ...curr,
-                              portalAccess: {
-                                ...curr.portalAccess,
-                                teacher_id: v,
-                                teacher_name: found ? found.teacher_name : (v || ""),
-                              },
-                            }));
-                          }}
-                          placeholder="-- Select Teacher to Assign --"
-                          emptyValue="-- Select Teacher to Assign --"
-                          searchPlaceholder="Search teacher by name…"
-                        />
-                      ) : (
-                        <SearchableSelect
-                          name="student_id"
-                          options={students.map((s) => ({
-                            value: s.student_id,
-                            label: s.name,
-                            sub: `(${s.groupName})`,
-                            allIds: s.allIds,
-                          }))}
-                          value={adminForms.portalAccess.student_id || ""}
-                          onChange={(v) =>
-                            setAdminForms((curr) => ({
-                              ...curr,
-                              portalAccess: {
-                                ...curr.portalAccess,
-                                student_id: v,
-                              },
-                            }))
-                          }
-                          placeholder="-- No Student Linked --"
-                          emptyValue="-- No Student Linked --"
-                          searchPlaceholder="Search student by name…"
-                        />
-                      )}
-                    </label>
-                  </div>
-
-                  <button type="submit" className="action-button">
-                    Grant Access
-                  </button>
-                  <p
-                    className="hint-text"
-                    style={{
-                      marginTop: "12px",
-                      fontSize: "14px",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    The user must first create an account with this email in the
-                    app before you can grant them access.
-                  </p>
-                </form>
-              </section>
-
-              <section
-                className="data-card card-appear"
-                style={{ gridColumn: "1 / -1", marginTop: "30px" }}
-              >
-                <div className="card-headline">
-                  <ShieldCheck size={18} />
-                  <h3>{isKibarAdmin ? "Kibar Portal Users Audit" : "System Portal Audit"} ({portalAccessList?.length || 0})</h3>
-                </div>
-                <div className="portal-access-responsive-container">
-                  <div className="portal-audit-grid header-row hide-mobile">
-                    <div className="audit-col">Name</div>
-                    <div className="audit-col">Email</div>
-                    <div className="audit-col">Role</div>
-                    <div className="audit-col">UUID (user_id)</div>
-                    <div className="audit-col">Action</div>
-                  </div>
-                  <div className="portal-audit-list">
-                    {portalAccessList &&
-                      portalAccessList.map((access, idx) => {
-                        const nameDisplay =
-                          access.full_name ||
-                          access.name ||
-                          access.displayName ||
-                          (access.email ? access.email.split("@")[0] : "") ||
-                          "No Name";
-                        const emailDisplay = access.email || access.user_email || "No Email";
-                        const roleDisplay = access.portal_role || (isKibarAdmin ? "kibar-student" : "No Role");
-                        const idDisplay = access.user_id || access.id || "NOT LINKED";
-                        const deleteId = access.id || access.user_id;
-
-                        return (
-                          <div
-                            key={deleteId || idx}
-                            className="portal-audit-item card-appear"
-                          >
-                            <div className="audit-col name-col">
-                              <span className="mobile-label">Name:</span>
-                              <strong>{nameDisplay}</strong>
-                            </div>
-                            <div className="audit-col">
-                              <span className="mobile-label">Email:</span>
-                              {emailDisplay}
-                            </div>
-                            <div className="audit-col">
-                              <span className="mobile-label">Role:</span>
-                              <span className={`badge ${roleDisplay}`}>
-                                {roleDisplay}
-                              </span>
-                            </div>
-                            <div className="audit-col uuid-col">
-                              <span className="mobile-label">UUID:</span>
-                              <code>{idDisplay}</code>
-                            </div>
-                            <div className="audit-col action-col">
-                              <button
-                                className="btn-text-only red"
-                                onClick={() =>
-                                  onDeleteRecord(
-                                    isKibarAdmin
-                                      ? "kibar_user_portal_access"
-                                      : "user_portal_access",
-                                    "id",
-                                  )(deleteId)
-                                }
-                              >
-                                Remove Access
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    {(!portalAccessList || portalAccessList.length === 0) && (
-                      <div className="empty-state">
-                        No access records found in the database. Try "Grant
-                        Access" above.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-            </div>
+            <AdminPortalAccess
+              portalAccessList={portalAccessList}
+              isKibarAdmin={isKibarAdmin}
+              adminForms={adminForms}
+              onAdminFormChange={onAdminFormChange}
+              onCreatePortalAccess={onCreatePortalAccess}
+              onDeleteRecord={onDeleteRecord}
+              kibarTeacherOptions={kibarTeacherOptions}
+              students={students}
+              showPortalPassword={showPortalPassword}
+              setShowPortalPassword={setShowPortalPassword}
+              setAdminForms={setAdminForms}
+            />
           ) : null}
 
           {/* Rendering zone for report generation - kept off-screen but 'visible' for capture */}
