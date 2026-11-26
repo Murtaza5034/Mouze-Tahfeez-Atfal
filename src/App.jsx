@@ -11852,6 +11852,271 @@ const resolveRedirectPage = (page, role) => {
   return target || "Home";
 };
 
+function getNotificationBadgeType(notif) {
+  if (!notif) {
+    return {
+      letter: "G",
+      label: "General",
+      color: "#2563eb",
+      bg: "rgba(37, 99, 235, 0.12)",
+      border: "#bfdbfe",
+      glow: "rgba(37, 99, 235, 0.35)",
+    };
+  }
+
+  const title = String(notif.title || "").toLowerCase();
+  const body = String(notif.body || "").toLowerCase();
+  const rawStatus = String(notif.data?.status || "").toLowerCase();
+  const rawType = String(notif.data?.type || notif.type || "").toLowerCase();
+
+  // 1. Approved Leave by Admin (A - Green)
+  if (
+    rawStatus === "approved" ||
+    (rawType.includes("leave") && (title.includes("approved") || body.includes("approved"))) ||
+    title.includes("leave approved") ||
+    body.includes("leave application approved") ||
+    body.includes("leave has been approved")
+  ) {
+    return {
+      letter: "A",
+      label: "Leave Approved",
+      color: "#059669",
+      bg: "rgba(16, 185, 129, 0.14)",
+      border: "#a7f3d0",
+      glow: "rgba(16, 185, 129, 0.45)",
+    };
+  }
+
+  // 2. Rejected Leave by Admin (R - Red)
+  if (
+    rawStatus === "rejected" ||
+    (rawType.includes("leave") && (title.includes("rejected") || body.includes("rejected"))) ||
+    title.includes("leave rejected") ||
+    body.includes("leave application rejected") ||
+    body.includes("leave has been rejected")
+  ) {
+    return {
+      letter: "R",
+      label: "Leave Rejected",
+      color: "#dc2626",
+      bg: "rgba(239, 68, 68, 0.14)",
+      border: "#fecaca",
+      glow: "rgba(239, 68, 68, 0.45)",
+    };
+  }
+
+  // 3. Absent Marked by Teacher (AB - Red/Amber)
+  if (
+    rawStatus === "absent" ||
+    title.includes("absent") ||
+    body.includes("marked absent") ||
+    body.includes("is absent") ||
+    (rawType.includes("attendance") && (title.includes("absent") || body.includes("absent")))
+  ) {
+    return {
+      letter: "AB",
+      label: "Absent Marked",
+      color: "#d97706",
+      bg: "rgba(245, 158, 11, 0.16)",
+      border: "#fde68a",
+      glow: "rgba(245, 158, 11, 0.45)",
+    };
+  }
+
+  // 4. Present Marked by Teacher (P - Green)
+  if (
+    rawStatus === "present" ||
+    title.includes("present") ||
+    body.includes("marked present") ||
+    body.includes("is present") ||
+    (rawType.includes("attendance") && (title.includes("present") || body.includes("present")))
+  ) {
+    return {
+      letter: "P",
+      label: "Present Marked",
+      color: "#10b981",
+      bg: "rgba(16, 185, 129, 0.14)",
+      border: "#a7f3d0",
+      glow: "rgba(16, 185, 129, 0.45)",
+    };
+  }
+
+  // 5. General Notification (G - Blue)
+  return {
+    letter: "G",
+    label: "General Notice",
+    color: "#2563eb",
+    bg: "rgba(37, 99, 235, 0.12)",
+    border: "#bfdbfe",
+    glow: "rgba(37, 99, 235, 0.35)",
+  };
+}
+
+function formatNotifRelativeTime(dateInput) {
+  if (!dateInput) return "Recently";
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return "Recently";
+
+  const diffMs = Date.now() - date.getTime();
+  const mins = Math.floor(diffMs / 60000);
+  const hrs = Math.floor(mins / 60);
+  const days = Math.floor(hrs / 24);
+
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (hrs < 24) return `${hrs}h ago`;
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function ParentNotificationDrawer({
+  isOpen,
+  onClose,
+  unreadNotifs = [],
+  unreadCount = 0,
+  viewedNotifIds = [],
+  onNotificationClick,
+  onMarkAllRead,
+  onViewInbox,
+}) {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="parent-notif-drawer-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="parent-notif-drawer-panel" role="dialog" aria-modal="true">
+        {/* Drawer Header */}
+        <div className="parent-notif-drawer-header">
+          <div className="parent-notif-drawer-header-left">
+            <div className="parent-notif-header-icon-wrap">
+              <Bell size={20} />
+            </div>
+            <div>
+              <h3 className="parent-notif-drawer-title">Notifications</h3>
+              <span className="parent-notif-drawer-sub">
+                {unreadCount > 0
+                  ? `${unreadCount} unread update${unreadCount > 1 ? "s" : ""}`
+                  : "All caught up"}
+              </span>
+            </div>
+          </div>
+
+          <div className="parent-notif-drawer-header-right">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                className="parent-notif-mark-read-btn"
+                onClick={onMarkAllRead}
+                title="Mark all as viewed"
+              >
+                <CheckCheck size={16} />
+                <span>Mark all viewed</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="parent-notif-drawer-close-btn"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* Drawer Body: Notification Items */}
+        <div className="parent-notif-drawer-body">
+          {unreadNotifs.length > 0 ? (
+            <div className="parent-notif-items-list">
+              {unreadNotifs.map((n) => {
+                const meta = getNotificationBadgeType(n);
+                const isViewed = viewedNotifIds.includes(n.id);
+                return (
+                  <div
+                    key={n.id}
+                    className={`parent-notif-item ${isViewed ? "viewed" : "unread"}`}
+                    onClick={() => onNotificationClick(n)}
+                  >
+                    <div
+                      className="parent-notif-letter-avatar"
+                      style={{
+                        background: meta.bg,
+                        color: meta.color,
+                        border: `1.5px solid ${meta.border}`,
+                      }}
+                    >
+                      <span>{meta.letter}</span>
+                    </div>
+
+                    <div className="parent-notif-item-content">
+                      <div className="parent-notif-item-top">
+                        <span
+                          className="parent-notif-type-tag"
+                          style={{
+                            background: meta.bg,
+                            color: meta.color,
+                            borderColor: meta.border,
+                          }}
+                        >
+                          {meta.label}
+                        </span>
+                        <span className="parent-notif-time">
+                          {formatNotifRelativeTime(n.created_at)}
+                        </span>
+                      </div>
+
+                      <h4 className="parent-notif-item-title">{n.title}</h4>
+                      <p className="parent-notif-item-body">{n.body}</p>
+
+                      <div className="parent-notif-item-footer">
+                        <span className="parent-notif-click-hint">
+                          Click to open in Inbox →
+                        </span>
+                        {!isViewed && (
+                          <span className="parent-notif-unread-dot" />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="parent-notif-empty-state">
+              <Bell
+                size={42}
+                style={{
+                  opacity: 0.25,
+                  color: "#d97706",
+                  marginBottom: "8px",
+                }}
+              />
+              <h4>No unread notifications</h4>
+              <p>You're all caught up! You can review previous alerts anytime in your Inbox.</p>
+            </div>
+          )}
+        </div>
+
+        {/* Drawer Footer */}
+        <div className="parent-notif-drawer-footer">
+          <button
+            type="button"
+            className="parent-notif-view-inbox-btn"
+            onClick={onViewInbox}
+          >
+            <span>View All in Inbox</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ParentPortal({
   activePage,
   parentData,
@@ -11939,6 +12204,78 @@ function ParentPortal({
   const [parentArchiveMonth, setParentArchiveMonth] = useState("");
   const [parentArchiveLoading, setParentArchiveLoading] = useState(false);
   const [showHomeSupportBot, setShowHomeSupportBot] = useState(false);
+  const [isNotifDrawerOpen, setIsNotifDrawerOpen] = useState(false);
+  const [viewedNotifIds, setViewedNotifIds] = useState(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("mauze-parent-viewed-notifs") || "[]",
+      );
+    } catch {
+      return [];
+    }
+  });
+
+  const markNotifAsViewed = useCallback((id) => {
+    if (!id) return;
+    setViewedNotifIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        localStorage.setItem(
+          "mauze-parent-viewed-notifs",
+          JSON.stringify(next),
+        );
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const unreadNotifs = useMemo(() => {
+    return (notifications || [])
+      .filter((n) => n && n.id && !dismissedNotifs.includes(n.id))
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0) - new Date(a.created_at || 0),
+      );
+  }, [notifications, dismissedNotifs]);
+
+  const unreadCount = unreadNotifs.length;
+  const latestNotif = unreadNotifs[0] || null;
+  const latestBadge = useMemo(
+    () => getNotificationBadgeType(latestNotif),
+    [latestNotif],
+  );
+
+  const handleNotificationItemClick = useCallback(
+    (notif) => {
+      setIsNotifDrawerOpen(false);
+      markNotifAsViewed(notif.id);
+      setActivePage("Inbox");
+      setMenuOpen && setMenuOpen(false);
+      if (setSelectedNotification) {
+        setSelectedNotification(notif);
+      }
+    },
+    [markNotifAsViewed, setActivePage, setMenuOpen, setSelectedNotification],
+  );
+
+  const handleMarkAllRead = useCallback(() => {
+    const ids = unreadNotifs.map((n) => n.id);
+    setViewedNotifIds((prev) => {
+      const next = [...new Set([...prev, ...ids])];
+      try {
+        localStorage.setItem(
+          "mauze-parent-viewed-notifs",
+          JSON.stringify(next),
+        );
+      } catch {}
+      return next;
+    });
+    if (onClearAllNotifs && ids.length > 0) {
+      onClearAllNotifs(ids);
+    }
+  }, [unreadNotifs, onClearAllNotifs]);
+
   const [activeCall, setActiveCall] = useState(null);
   const [activeSessions, setActiveSessions] = useState({});
   const [onlineTahfeezAssignments, setOnlineTahfeezAssignments] = useState({});
@@ -13700,6 +14037,36 @@ function ParentPortal({
 
           <div className="topbar-actions-group">
             <button
+              type="button"
+              className={`topbar-notif-btn ${unreadCount > 0 ? "has-unread" : ""}`}
+              onClick={() => setIsNotifDrawerOpen(true)}
+              title={
+                unreadCount > 0
+                  ? `${unreadCount} unread update${unreadCount > 1 ? "s" : ""} (${latestBadge.label})`
+                  : "Notifications"
+              }
+              aria-label="Notifications"
+            >
+              <Bell size={21} />
+              {unreadCount > 0 && (
+                <div className="topbar-notif-badge-cluster">
+                  <span
+                    className="topbar-notif-letter-pill"
+                    style={{
+                      background: latestBadge.color,
+                      boxShadow: `0 0 8px ${latestBadge.glow}`,
+                    }}
+                  >
+                    {latestBadge.letter}
+                  </span>
+                  <span className="topbar-notif-count-pill">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                </div>
+              )}
+            </button>
+
+            <button
               className={`topbar-refresh-btn ${isRefreshing ? "refreshing" : ""}`}
               onClick={onRefresh}
               title="Refresh App & Data"
@@ -13993,64 +14360,6 @@ function ParentPortal({
                 }}
               />
             )}
-
-            <div style={{ width: "100%", marginBottom: "18px" }}>
-              <ActiveNotificationsSection
-                notifications={notifications}
-                dismissedNotifs={dismissedNotifs}
-                dismissedHomeNotifs={dismissedHomeNotifs}
-                onDismissHomeNotif={onDismissHomeNotif}
-                onOpenInbox={() => {
-                  setActivePage("Inbox");
-                  setMenuOpen && setMenuOpen(false);
-                }}
-                onRedirect={(notif) => {
-                  const rawRedirect =
-                    notif.redirect_page ||
-                    notif.redirectPage ||
-                    notif.data?.redirectPage ||
-                    notif.url ||
-                    ((notif.title &&
-                      notif.title.toLowerCase().includes("tahfeez")) ||
-                      (notif.body &&
-                        notif.body.toLowerCase().includes("joined"))
-                      ? "Online Tahfeez"
-                      : "");
-                  if (!rawRedirect) return;
-                  let targetPage = rawRedirect;
-                  if (targetPage.includes("redirectPage=")) {
-                    try {
-                      targetPage = decodeURIComponent(
-                        targetPage.split("redirectPage=")[1].split("&")[0],
-                      );
-                    } catch (_) { }
-                  }
-                  targetPage = targetPage.replace(/^\/+/, "").trim();
-                  if (targetPage.startsWith("Jadwal")) {
-                    const parts = targetPage.split(":");
-                    if (parts[1]) {
-                      onSelectChild && onSelectChild(parts[1]);
-                    }
-                    targetPage = "Jadwal";
-                  }
-                  if (
-                    notif.student_id ||
-                    notif.studentId ||
-                    notif.data?.student_id
-                  ) {
-                    onSelectChild &&
-                      onSelectChild(
-                        notif.student_id ||
-                        notif.studentId ||
-                        notif.data?.student_id,
-                      );
-                  }
-                  const resolved = resolveRedirectPage(targetPage, "parents");
-                  setActivePage(resolved);
-                  setMenuOpen && setMenuOpen(false);
-                }}
-              />
-            </div>
 
             {/* Direct Access Quran Premium Card */}
             {pageVisibility["Quran Ikhtebar"] !== false && (
@@ -17048,6 +17357,20 @@ function ParentPortal({
           onClose={handleCallClose}
         />
       )}
+      <ParentNotificationDrawer
+        isOpen={isNotifDrawerOpen}
+        onClose={() => setIsNotifDrawerOpen(false)}
+        unreadNotifs={unreadNotifs}
+        unreadCount={unreadCount}
+        viewedNotifIds={viewedNotifIds}
+        onNotificationClick={handleNotificationItemClick}
+        onMarkAllRead={handleMarkAllRead}
+        onViewInbox={() => {
+          setIsNotifDrawerOpen(false);
+          setActivePage("Inbox");
+          setMenuOpen && setMenuOpen(false);
+        }}
+      />
     </div>
   );
 }
