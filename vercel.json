@@ -10,6 +10,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/image-proxy",
+      "destination": "/api/atfal-db?imageProxy=1"
+    },
+    {
       "source": "/api/atfal-media",
       "destination": "/api/atfal-db?media=1"
     },

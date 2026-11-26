@@ -135,4 +135,57 @@ public class MauzeWidgetBridge {
         }
         return false;
     }
+
+    @JavascriptInterface
+    public void syncParentWidgetData(String jsonString) {
+        if (jsonString == null || jsonString.isEmpty()) return;
+        try {
+            JSONObject data = new JSONObject(jsonString);
+            String studentId = data.optString("studentId", "");
+            String userId = data.optString("userId", "");
+            String studentName = data.optString("studentName", "Student");
+            String section = data.optString("section", "atfal");
+            String apiBase = data.optString("apiBase", WidgetDataStore.DEFAULT_API_BASE);
+            WidgetDataStore.saveParentContext(context, studentId, userId, studentName, section, apiBase);
+
+            JSONObject todayJadwal = data.optJSONObject("todayJadwal");
+            if (todayJadwal != null) {
+                WidgetDataStore.saveParentJadwalJson(context, todayJadwal.toString());
+            }
+
+            JSONObject resultSummary = data.optJSONObject("resultSummary");
+            if (resultSummary != null) {
+                WidgetDataStore.saveParentResultJson(context, resultSummary.toString());
+            }
+
+            WidgetDataStore.notifyParentJadwalWidget(context);
+            WidgetDataStore.notifyParentResultWidget(context);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to parse parent widget sync payload", e);
+        }
+    }
+
+    @JavascriptInterface
+    public boolean requestPinParentJadwalWidget() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AppWidgetManager appWidgetManager = context.getSystemService(AppWidgetManager.class);
+            if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported()) {
+                ComponentName provider = new ComponentName(context, ParentJadwalWidgetProvider.class);
+                return appWidgetManager.requestPinAppWidget(provider, null, null);
+            }
+        }
+        return false;
+    }
+
+    @JavascriptInterface
+    public boolean requestPinParentResultWidget() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            AppWidgetManager appWidgetManager = context.getSystemService(AppWidgetManager.class);
+            if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported()) {
+                ComponentName provider = new ComponentName(context, ParentResultSummaryWidgetProvider.class);
+                return appWidgetManager.requestPinAppWidget(provider, null, null);
+            }
+        }
+        return false;
+    }
 }

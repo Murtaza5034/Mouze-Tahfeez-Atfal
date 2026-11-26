@@ -155,7 +155,7 @@ import AsbaaqAttendanceHistoryCard from "./components/AsbaaqAttendanceHistoryCar
 import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
 import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
-import { syncDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
+import { syncDataToNativeWidgets, syncParentDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
 import AdminTeacherAttendanceManager from "./components/AdminTeacherAttendanceManager";
 import AdminTeacherAttendanceSettings from "./components/AdminTeacherAttendanceSettings";
 import AdminTeacherRankingGraphCard from "./components/AdminTeacherRankingCard";
@@ -12039,7 +12039,10 @@ function ParentNotificationDrawer({
                   <div
                     key={n.id}
                     className={`parent-notif-item ${isViewed ? "viewed" : "unread"}`}
-                    onClick={() => onNotificationClick(n)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNotificationClick && onNotificationClick(n);
+                    }}
                   >
                     <div
                       className="parent-notif-letter-avatar"
@@ -12115,6 +12118,525 @@ function ParentNotificationDrawer({
       </div>
     </div>
   );
+}
+
+function PremiumInboxPage({
+  notifications = [],
+  dismissedNotifs = [],
+  onDismissNotif,
+  onClearAllNotifs,
+  onOpenDetail,
+  onRedirect,
+  title = "Notifications Inbox",
+  subtitle = "Stay updated with your latest alerts and notifications",
+}) {
+  const [filterTab, setFilterTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const activeList = useMemo(() => {
+    return (notifications || [])
+      .filter((n) => n && n.id && !dismissedNotifs.includes(n.id))
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  }, [notifications, dismissedNotifs]);
+
+  const counts = useMemo(() => {
+    let leave = 0;
+    let attendance = 0;
+    let general = 0;
+    activeList.forEach((n) => {
+      const b = getNotificationBadgeType(n);
+      if (b.letter === "A" || b.letter === "R") leave++;
+      else if (b.letter === "P" || b.letter === "AB") attendance++;
+      else general++;
+    });
+    return {
+      all: activeList.length,
+      leave,
+      attendance,
+      general,
+    };
+  }, [activeList]);
+
+  const filteredItems = useMemo(() => {
+    return activeList.filter((notif) => {
+      const b = getNotificationBadgeType(notif);
+      if (filterTab === "leave" && b.letter !== "A" && b.letter !== "R") return false;
+      if (filterTab === "attendance" && b.letter !== "P" && b.letter !== "AB") return false;
+      if (filterTab === "general" && b.letter !== "G") return false;
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const titleMatch = (notif.title || "").toLowerCase().includes(q);
+        const bodyMatch = (notif.body || "").toLowerCase().includes(q);
+        if (!titleMatch && !bodyMatch) return false;
+      }
+      return true;
+    });
+  }, [activeList, filterTab, searchQuery]);
+
+  return (
+    <div className="inbox-container fade-in">
+      {/* Premium Header */}
+      <div className="premium-inbox-header">
+        <div className="premium-inbox-header-left">
+          <div className="premium-inbox-icon-wrap">
+            <Bell size={24} />
+          </div>
+          <div>
+            <h2 className="premium-inbox-title">
+              {title}{" "}
+              <span className="premium-inbox-count-chip">
+                {activeList.length}
+              </span>
+            </h2>
+            <p className="premium-inbox-sub">{subtitle}</p>
+          </div>
+        </div>
+
+        {activeList.length > 0 && onClearAllNotifs && (
+          <button
+            type="button"
+            className="premium-inbox-clear-all-btn"
+            onClick={() => onClearAllNotifs(activeList.map((n) => n.id))}
+          >
+            <Trash2 size={16} />
+            <span>Clear All</span>
+          </button>
+        )}
+      </div>
+
+      {/* Toolbar with Filter Tabs and Search */}
+      <div className="premium-inbox-toolbar">
+        <div className="premium-inbox-tabs">
+          <button
+            type="button"
+            className={`premium-inbox-tab ${filterTab === "all" ? "active" : ""}`}
+            onClick={() => setFilterTab("all")}
+          >
+            <span>All</span>
+            <span className="premium-tab-badge">{counts.all}</span>
+          </button>
+          <button
+            type="button"
+            className={`premium-inbox-tab ${filterTab === "leave" ? "active" : ""}`}
+            onClick={() => setFilterTab("leave")}
+          >
+            <span className="tab-dot" style={{ background: "#059669" }} />
+            <span>Leaves (A/R)</span>
+            <span className="premium-tab-badge">{counts.leave}</span>
+          </button>
+          <button
+            type="button"
+            className={`premium-inbox-tab ${filterTab === "attendance" ? "active" : ""}`}
+            onClick={() => setFilterTab("attendance")}
+          >
+            <span className="tab-dot" style={{ background: "#10b981" }} />
+            <span>Attendance (P/AB)</span>
+            <span className="premium-tab-badge">{counts.attendance}</span>
+          </button>
+          <button
+            type="button"
+            className={`premium-inbox-tab ${filterTab === "general" ? "active" : ""}`}
+            onClick={() => setFilterTab("general")}
+          >
+            <span className="tab-dot" style={{ background: "#2563eb" }} />
+            <span>General (G)</span>
+            <span className="premium-tab-badge">{counts.general}</span>
+          </button>
+        </div>
+
+        <div className="premium-inbox-search">
+          <Search size={16} className="inbox-search-icon" />
+          <input
+            className="inbox-search-input"
+            type="text"
+            placeholder="Search notifications..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="inbox-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* List */}
+      {filteredItems.length > 0 ? (
+        <div className="premium-inbox-list">
+          {filteredItems.map((n, i) => {
+            const badge = getNotificationBadgeType(n);
+            const formattedDate = n.created_at
+              ? new Date(n.created_at).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "";
+            const rawRedirect =
+              n.redirect_page ||
+              n.redirectPage ||
+              n.data?.redirectPage ||
+              n.url ||
+              ((n.title && n.title.toLowerCase().includes("tahfeez")) ||
+              (n.body && n.body.toLowerCase().includes("joined"))
+                ? "Online Tahfeez"
+                : "");
+
+            return (
+              <div
+                key={n.id || i}
+                className="premium-inbox-card card-appear"
+                style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}
+              >
+                {onDismissNotif && (
+                  <button
+                    type="button"
+                    className="inbox-card-dismiss"
+                    onClick={() => onDismissNotif(n.id)}
+                    title="Clear from view"
+                    aria-label="Dismiss notification"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+
+                <div
+                  className="inbox-letter-avatar"
+                  style={{
+                    backgroundColor: badge.bg,
+                    color: badge.color,
+                    borderColor: badge.border,
+                  }}
+                  title={badge.tooltip}
+                >
+                  {badge.letter}
+                </div>
+
+                <div className="inbox-card-main">
+                  <div className="inbox-card-top-row">
+                    <span
+                      className="inbox-card-category-badge"
+                      style={{
+                        color: badge.color,
+                        backgroundColor: badge.bg,
+                        borderColor: badge.border,
+                      }}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className="inbox-card-date">{formattedDate}</span>
+                  </div>
+
+                  <h4 className="inbox-card-title">
+                    {n.title || "Notification"}
+                  </h4>
+                  <p className="inbox-card-snippet">{n.body}</p>
+
+                  {n.file_url && (
+                    <div className="inbox-card-attachment-pill">
+                      <Paperclip size={12} /> Attachment Included
+                    </div>
+                  )}
+
+                  <div className="inbox-card-actions">
+                    <button
+                      type="button"
+                      className="inbox-btn-details"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onOpenDetail && onOpenDetail(e, n);
+                      }}
+                      title="View full notification details"
+                    >
+                      <span>View Details</span>
+                      <ChevronRight size={14} />
+                    </button>
+                    {rawRedirect && onRedirect && (
+                      <button
+                        type="button"
+                        className="inbox-btn-redirect"
+                        onClick={(e) => onRedirect(e, n, rawRedirect)}
+                        title="Open page"
+                      >
+                        <span>Open Page</span>
+                        <ChevronRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <div className="empty-icon-ring">
+            <Bell size={40} />
+          </div>
+          <h3>{searchQuery ? "No matching notifications" : "Inbox is empty"}</h3>
+          <p>
+            {searchQuery
+              ? "Try adjusting your search query or clear the filter."
+              : "All caught up! System alerts and messages will appear here."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function renderHighlightedNotificationText(text) {
+  if (!text) return null;
+  const str = String(text);
+
+  const regex = /(\b(?:Approved|Rejected|Present|Absent|Pending|Holidays?|Tahfeez|Murajah|Jadwal|Juz|Jadeed|Ikhtebar|Sabaq|Atfal|Kibar|Alert|Notice|Important|Verified|Joined|Leave|Marks|Score|Exam|Admin|Teacher|Student)\b|\b\d{1,2}:\d{2}(?:\s?[AP]M)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}\b)/gi;
+
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(str)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(str.substring(lastIndex, match.index));
+    }
+    const matchedText = match[0];
+    const lower = matchedText.toLowerCase();
+
+    let highlightClass = "notif-highlight-neutral";
+    if (lower.includes("approv") || lower === "present" || lower === "verified") {
+      highlightClass = "notif-highlight-success";
+    } else if (lower.includes("reject") || lower === "absent") {
+      highlightClass = "notif-highlight-danger";
+    } else if (lower.includes("leave") || lower.includes("pending") || lower.includes("alert") || lower.includes("holiday")) {
+      highlightClass = "notif-highlight-warning";
+    } else if (lower.includes("tahfeez") || lower.includes("jadwal") || lower.includes("juz") || lower.includes("jadeed") || lower.includes("ikhtebar") || lower.includes("murajah")) {
+      highlightClass = "notif-highlight-primary";
+    }
+
+    parts.push(
+      <span key={`${match.index}-${matchedText}`} className={`notif-highlight-badge ${highlightClass}`}>
+        {matchedText}
+      </span>
+    );
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < str.length) {
+    parts.push(str.substring(lastIndex));
+  }
+
+  return parts;
+}
+
+function NotificationDetailModal({
+  notification,
+  onClose,
+  onRedirect,
+}) {
+  if (!notification) return null;
+
+  // Protect against auto-closing race conditions:
+  // Backdrop dismiss is locked for the first 500ms after opening.
+  const [canCloseOnBackdrop, setCanCloseOnBackdrop] = useState(false);
+  const pointerDownOnBackdropRef = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setCanCloseOnBackdrop(true);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const badge = getNotificationBadgeType(notification);
+  const formattedDate = notification.created_at
+    ? new Date(notification.created_at).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "";
+
+  const rawRedirect =
+    notification.redirect_page ||
+    notification.redirectPage ||
+    notification.data?.redirectPage ||
+    notification.url ||
+    ((notification.title &&
+      notification.title.toLowerCase().includes("tahfeez")) ||
+      (notification.body &&
+        notification.body.toLowerCase().includes("joined"))
+      ? "Online Tahfeez"
+      : "");
+
+  const handleBackdropPointerDown = (e) => {
+    if (e.target === e.currentTarget) {
+      pointerDownOnBackdropRef.current = true;
+    } else {
+      pointerDownOnBackdropRef.current = false;
+    }
+  };
+
+  const handleBackdropClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canCloseOnBackdrop) return;
+    if (e.target === e.currentTarget && pointerDownOnBackdropRef.current) {
+      pointerDownOnBackdropRef.current = false;
+      onClose && onClose();
+    }
+    pointerDownOnBackdropRef.current = false;
+  };
+
+  const modalContent = (
+    <div
+      className="notif-overlay-backdrop fade-in"
+      role="presentation"
+      onPointerDown={handleBackdropPointerDown}
+      onClick={handleBackdropClick}
+    >
+      <div
+        className="notif-overlay-card"
+        role="dialog"
+        aria-modal="true"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          pointerDownOnBackdropRef.current = false;
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          pointerDownOnBackdropRef.current = false;
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          pointerDownOnBackdropRef.current = false;
+        }}
+      >
+        {/* Perfectly fitted close button at the top-right corner */}
+        <button
+          type="button"
+          className="notif-modal-corner-close"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose && onClose();
+          }}
+          aria-label="Close notification"
+          title="Close"
+        >
+          <X size={18} />
+        </button>
+
+        {/* Modal Header Banner */}
+        <div className="notif-modal-banner">
+          <div className="notif-modal-banner-top">
+            <span
+              className="notif-modal-type-badge"
+              style={{
+                backgroundColor: badge.bg,
+                color: badge.color,
+                borderColor: badge.border,
+              }}
+            >
+              <span className="notif-modal-badge-letter">{badge.letter}</span>
+              <span>{badge.label}</span>
+            </span>
+
+            {formattedDate && (
+              <span className="notif-modal-timestamp">
+                <Clock size={12} />
+                {formattedDate}
+              </span>
+            )}
+          </div>
+
+          <h2 className="notif-modal-title">
+            {notification.title || "Notification Detail"}
+          </h2>
+        </div>
+
+        {/* Modal Body */}
+        <div className="notif-modal-body">
+          <div className="notif-modal-text-content">
+            {renderHighlightedNotificationText(notification.body)}
+          </div>
+
+          {/* Attachment (if present) */}
+          {notification.file_url && (
+            <div className="notif-modal-attachment-box">
+              <div className="notif-attachment-header">
+                <Paperclip size={15} />
+                <span>Attached File</span>
+              </div>
+
+              {isImageFile(notification.file_url) ? (
+                <div className="notif-image-preview-wrap">
+                  <img
+                    src={notification.file_url}
+                    alt="Attachment Preview"
+                    className="notif-image-preview"
+                  />
+                </div>
+              ) : (
+                <div className="notif-file-info-row">
+                  <div className="file-icon-square">
+                    <FileArchive size={22} />
+                  </div>
+                  <span className="file-name-text">
+                    {getFileNameFromUrl(notification.file_url)}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="notif-download-btn"
+                onClick={() =>
+                  downloadFile(
+                    notification.file_url,
+                    getFileNameFromUrl(notification.file_url),
+                  )
+                }
+              >
+                <Download size={15} />
+                <span>Download Attachment</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Footer: ONLY Open Page button (NO Understood / Close button) */}
+        {rawRedirect && onRedirect && (
+          <div className="notif-modal-footer">
+            <button
+              type="button"
+              className="notif-modal-action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRedirect(e, notification, rawRedirect);
+                onClose && onClose();
+              }}
+            >
+              <span>Open Page</span>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
 
 function ParentPortal({
@@ -12249,14 +12771,12 @@ function ParentPortal({
   const handleNotificationItemClick = useCallback(
     (notif) => {
       setIsNotifDrawerOpen(false);
-      markNotifAsViewed(notif.id);
-      setActivePage("Inbox");
-      setMenuOpen && setMenuOpen(false);
-      if (setSelectedNotification) {
-        setSelectedNotification(notif);
+      markNotifAsViewed(notif?.id);
+      if (setSelectedNotification && notif) {
+        setSelectedNotification({ ...notif });
       }
     },
-    [markNotifAsViewed, setActivePage, setMenuOpen, setSelectedNotification],
+    [markNotifAsViewed, setSelectedNotification],
   );
 
   const handleMarkAllRead = useCallback(() => {
@@ -12861,6 +13381,42 @@ function ParentPortal({
     setSelectedNotification(null);
   };
 
+  const handleParentRedirect = useCallback(
+    (e, notif, rawRedirect) => {
+      e?.stopPropagation?.();
+      let targetPage = rawRedirect;
+      if (targetPage.includes("redirectPage=")) {
+        try {
+          targetPage = decodeURIComponent(
+            targetPage.split("redirectPage=")[1].split("&")[0],
+          );
+        } catch (_) {}
+      }
+      targetPage = targetPage.replace(/^\/+/, "").trim();
+      if (targetPage.startsWith("Jadwal")) {
+        const parts = targetPage.split(":");
+        if (parts[1]) {
+          onSelectChild && onSelectChild(parts[1]);
+        }
+        targetPage = "Jadwal";
+      }
+      if (
+        notif.student_id ||
+        notif.studentId ||
+        notif.data?.student_id
+      ) {
+        onSelectChild &&
+          onSelectChild(
+            notif.student_id ||
+              notif.studentId ||
+              notif.data?.student_id,
+          );
+      }
+      setActivePage(resolveRedirectPage(targetPage, "parents"));
+    },
+    [onSelectChild, setActivePage],
+  );
+
   const handleNotificationBackdropPointerDown = (event) => {
     backdropMouseDownRef.current = event.target === event.currentTarget;
   };
@@ -12989,6 +13545,80 @@ function ParentPortal({
       });
     }
   }, [activePage, studentProfile, weeklyResult, reportSettingsObject]);
+
+  // Sync Parent's active child Today's Jadwal & Result Summary to Android Home Screen Widgets
+  useEffect(() => {
+    const sid = studentProfile?.student_id || studentProfile?.id;
+    const uid = user?.id || studentProfile?.user_id || studentProfile?.parent_user_id;
+    if (!sid || !uid) return;
+
+    const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const todayKey = dayNames[new Date().getDay()] || "MONDAY";
+    const row = readJadwalData?.[todayKey] || {};
+    const cleanStr = (v) => String(v ?? "").trim();
+    const juz1 = cleanStr(row.juz1);
+    const juz2 = cleanStr(row.juz2);
+    const juz3 = cleanStr(row.juz3);
+    const juz4 = cleanStr(row.juz4);
+    const murajah = cleanStr(row.murajah);
+    const jadeed = cleanStr(row.jadeed);
+    const juzhali = cleanStr(row.juzhali);
+    const star = cleanStr(row.star);
+    const isJadwalFilled = Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star);
+
+    const effRes = weeklyResult || studentProfile?.latestResult || null;
+    const marhalaInfo = getParentMarhalaRank(studentProfile, effRes);
+    const overallRankVal = effRes?.computedRank || effRes?.weeklyRank || studentProfile?.latestResult?.computedRank || null;
+    const pagesRaw = cleanStr(effRes?.total_jadeed_pages);
+    const unitRaw = cleanStr(effRes?.total_jadeed_unit);
+    const unitLabel = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
+    const totalJadeedDisplay = pagesRaw ? `${pagesRaw} ${unitLabel}` : "—";
+    const weeklyScoreVal = effRes
+      ? Number(
+          effRes.total_score ??
+            (Number(effRes.murajazah) || 0) +
+              (Number(effRes.juz_hali) || 0) +
+              (Number(effRes.takhteet) || 0) +
+              (Number(effRes.jadeed) || 0),
+        )
+      : 0;
+
+    syncParentDataToNativeWidgets({
+      studentId: String(sid),
+      userId: String(uid),
+      studentName: studentProfile?.name || studentProfile?.full_name || studentProfile?.student_name || "Student",
+      section: studentProfile?.is_kibar || studentProfile?.section === "kibar" ? "kibar" : "atfal",
+      todayJadwal: {
+        dayKey: todayKey,
+        mode: readJadwalMode || "juz-wise",
+        filled: isJadwalFilled,
+        juz1,
+        juz2,
+        juz3,
+        juz4,
+        murajah,
+        jadeed,
+        juzhali,
+        star,
+      },
+      resultSummary: {
+        hasResult: Boolean(effRes),
+        weekDate: cleanStr(effRes?.week_date),
+        weeklyScore: weeklyScoreVal,
+        maxScore: 100,
+        murajazah: Number(effRes?.murajazah) || 0,
+        juzHali: Number(effRes?.juz_hali) || 0,
+        takhteet: Number(effRes?.takhteet) || 0,
+        jadeed: Number(effRes?.jadeed) || 0,
+        totalJadeedPages: pagesRaw,
+        totalJadeedUnit: unitLabel,
+        totalJadeedDisplay,
+        marhalaRank: marhalaInfo?.rank ?? null,
+        marhalaName: marhalaInfo?.marhala || "",
+        overallRank: overallRankVal ? Number(overallRankVal) : null,
+      },
+    });
+  }, [studentProfile, user?.id, readJadwalData, readJadwalMode, weeklyResult, getParentMarhalaRank]);
 
   // Track Child switch
   const prevStudentTrackIdRef = useRef(studentProfile?.student_id || studentProfile?.id);
@@ -16175,431 +16805,26 @@ function ParentPortal({
         ) : null}
 
         {activePage === "Inbox" && (
-          <div className="inbox-container fade-in mauze-premium-notifications">
-            <div
-              className="section-title-block"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <h2 className="page-title">Notifications</h2>
-                <p className="page-eyebrow">
-                  Stay updated with the latest news
-                </p>
-              </div>
-              {notifications.filter((n) => !dismissedNotifs.includes(n.id))
-                .length > 0 && (
-                  <button
-                    className="clear-history-btn"
-                    onClick={() =>
-                      onClearAllNotifs(
-                        notifications
-                          .filter((n) => !dismissedNotifs.includes(n.id))
-                          .map((n) => n.id),
-                      )
-                    }
-                  >
-                    <Trash2 size={16} /> Clear All
-                  </button>
-                )}
-            </div>
-
-            {notifications.filter((n) => !dismissedNotifs.includes(n.id))
-              .length > 0 ? (
-              <div className="premium-notifications-list">
-                {notifications
-                  .filter((n) => !dismissedNotifs.includes(n.id))
-                  .map((n, i) => (
-                    <div
-                      key={n.id || i}
-                      className="premium-notif-card card-appear"
-                      style={{ animationDelay: `${i * 0.1}s` }}
-                    >
-                      <button
-                        className="card-dismiss-btn"
-                        onClick={() => onDismissNotif(n.id)}
-                        title="Clear from view"
-                      >
-                        <X size={14} />
-                      </button>
-                      <div className="notif-card-icon">
-                        <Bell size={20} />
-                      </div>
-                      <div className="notif-card-content">
-                        <div className="notif-card-header">
-                          <span className="notif-date">
-                            {new Date(n.created_at).toLocaleDateString(
-                              undefined,
-                              { month: "short", day: "numeric" },
-                            )}
-                          </span>
-                          <h3>{n.title}</h3>
-                        </div>
-                        <p className="notif-excerpt">
-                          {n.body.length > 80
-                            ? n.body.substring(0, 80) + "..."
-                            : n.body}
-                        </p>
-                        {n.file_url && (
-                          <div
-                            className="notif-attachment-pill"
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              fontSize: "11px",
-                              color: "#d4af37",
-                              background: "rgba(212, 175, 55, 0.08)",
-                              padding: "4px 8px",
-                              borderRadius: "6px",
-                              marginTop: "6px",
-                              marginBottom: "8px",
-                              fontWeight: "bold",
-                            }}
-                          >
-                            <Paperclip size={12} /> Attachment Included
-                          </div>
-                        )}
-                        <div style={{ display: "flex", gap: "8px" }}>
-                          <button
-                            className="notif-view-btn"
-                            onClick={(e) => openNotificationDetail(e, n)}
-                          >
-                            VIEW <ChevronRight size={14} />
-                          </button>
-                          {(() => {
-                            const rawRedirect =
-                              n.redirect_page ||
-                              n.redirectPage ||
-                              n.data?.redirectPage ||
-                              n.url ||
-                              ((n.title &&
-                                n.title.toLowerCase().includes("tahfeez")) ||
-                                (n.body &&
-                                  n.body.toLowerCase().includes("joined"))
-                                ? "Online Tahfeez"
-                                : "");
-                            if (!rawRedirect) return null;
-                            return (
-                              <button
-                                className="notif-view-btn gold"
-                                style={{
-                                  border: "1px solid var(--primary-gold)",
-                                  color: "var(--primary-gold)",
-                                }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  let targetPage = rawRedirect;
-                                  if (targetPage.includes("redirectPage=")) {
-                                    try {
-                                      targetPage = decodeURIComponent(
-                                        targetPage
-                                          .split("redirectPage=")[1]
-                                          .split("&")[0],
-                                      );
-                                    } catch (_) { }
-                                  }
-                                  targetPage = targetPage
-                                    .replace(/^\/+/, "")
-                                    .trim();
-                                  if (targetPage.startsWith("Jadwal")) {
-                                    const parts = targetPage.split(":");
-                                    if (parts[1]) {
-                                      onSelectChild && onSelectChild(parts[1]);
-                                    }
-                                    targetPage = "Jadwal";
-                                  }
-                                  if (
-                                    n.student_id ||
-                                    n.studentId ||
-                                    n.data?.student_id
-                                  ) {
-                                    onSelectChild &&
-                                      onSelectChild(
-                                        n.student_id ||
-                                        n.studentId ||
-                                        n.data?.student_id,
-                                      );
-                                  }
-                                  setActivePage(
-                                    resolveRedirectPage(targetPage, "parents"),
-                                  );
-                                }}
-                              >
-                                GO TO PAGE <ChevronRight size={14} />
-                              </button>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <div className="empty-icon-ring">
-                  <Bell size={40} />
-                </div>
-                <h3>Inbox is empty</h3>
-                <p>Personal alerts and messages will appear here.</p>
-              </div>
-            )}
-          </div>
+          <PremiumInboxPage
+            notifications={notifications}
+            dismissedNotifs={dismissedNotifs}
+            onDismissNotif={onDismissNotif}
+            onClearAllNotifs={onClearAllNotifs}
+            onOpenDetail={openNotificationDetail}
+            onRedirect={handleParentRedirect}
+            title="Notifications"
+            subtitle="Stay updated with the latest news"
+          />
         )}
 
         {selectedNotification && (
-          <div
-            className="notif-overlay-backdrop fade-in mauze-notif-detail-modal"
-            role="presentation"
-            onPointerDown={handleNotificationBackdropPointerDown}
-            onClick={handleNotificationBackdropClick}
-          >
-            <div
-              className="notif-overlay-card card-appear mauze-notif-detail-card"
-              role="dialog"
-              aria-modal="true"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                className="notif-overlay-close"
-                onClick={closeNotificationDetail}
-                aria-label="Close notification detail"
-              >
-                <X size={20} />
-              </button>
-              <div className="notif-overlay-header">
-                <div className="notif-badge">New Update</div>
-                <span className="notif-full-date">
-                  {new Date(selectedNotification.created_at).toLocaleString()}
-                </span>
-                <h2>{selectedNotification.title}</h2>
-              </div>
-              <div className="notif-overlay-body">
-                <p
-                  style={{
-                    whiteSpace: "pre-wrap",
-                    lineHeight: "1.6",
-                    color: "var(--deep-brown)",
-                  }}
-                >
-                  {selectedNotification.body}
-                </p>
-
-                {selectedNotification.file_url && (
-                  <div
-                    className="notif-attachment-box"
-                    style={{
-                      marginTop: "20px",
-                      padding: "16px",
-                      borderRadius: "12px",
-                      background: "rgba(212, 175, 55, 0.05)",
-                      border: "1px dashed var(--primary-gold)",
-                    }}
-                  >
-                    <h4
-                      style={{
-                        margin: "0 0 12px 0",
-                        color: "var(--deep-brown)",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        fontSize: "14px",
-                        fontWeight: "bold",
-                      }}
-                    >
-                      <Paperclip
-                        size={16}
-                        style={{ color: "var(--primary-gold)" }}
-                      />{" "}
-                      Attached File
-                    </h4>
-                    {isImageFile(selectedNotification.file_url) ? (
-                      <div
-                        className="notif-image-preview-container"
-                        style={{
-                          borderRadius: "8px",
-                          overflow: "hidden",
-                          border: "1px solid var(--glass-border)",
-                          background: "white",
-                          display: "flex",
-                          justifyContent: "center",
-                          padding: "8px",
-                        }}
-                      >
-                        <img
-                          src={selectedNotification.file_url}
-                          alt="Attachment Preview"
-                          style={{
-                            maxWidth: "100%",
-                            maxHeight: "250px",
-                            objectFit: "contain",
-                            borderRadius: "6px",
-                          }}
-                        />
-                      </div>
-                    ) : (
-                      <div
-                        className="notif-file-info"
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "12px",
-                          background: "white",
-                          padding: "12px",
-                          borderRadius: "8px",
-                          border: "1px solid var(--glass-border)",
-                        }}
-                      >
-                        <div
-                          className="file-icon-square"
-                          style={{
-                            background: "#fcfaf5",
-                            padding: "10px",
-                            borderRadius: "8px",
-                            color: "var(--primary-gold)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <FileArchive size={24} />
-                        </div>
-                        <div
-                          style={{
-                            flex: 1,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontWeight: "600",
-                              display: "block",
-                              fontSize: "13px",
-                              color: "var(--deep-brown)",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            {getFileNameFromUrl(selectedNotification.file_url)}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <button
-                      onClick={() =>
-                        downloadFile(
-                          selectedNotification.file_url,
-                          getFileNameFromUrl(selectedNotification.file_url),
-                        )
-                      }
-                      className="premium-btn gold"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: "8px",
-                        marginTop: "12px",
-                        textDecoration: "none",
-                        width: "100%",
-                        boxSizing: "border-box",
-                        border: "none",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <Download size={16} /> Download File
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div
-                className="notif-overlay-footer"
-                style={{
-                  display: "flex",
-                  gap: "10px",
-                  justifyContent: "flex-end",
-                }}
-              >
-                {(() => {
-                  const rawRedirect =
-                    selectedNotification.redirect_page ||
-                    selectedNotification.redirectPage ||
-                    selectedNotification.data?.redirectPage ||
-                    selectedNotification.url ||
-                    ((selectedNotification.title &&
-                      selectedNotification.title
-                        .toLowerCase()
-                        .includes("tahfeez")) ||
-                      (selectedNotification.body &&
-                        selectedNotification.body
-                          .toLowerCase()
-                          .includes("joined"))
-                      ? "Online Tahfeez"
-                      : "");
-                  if (!rawRedirect) return null;
-                  return (
-                    <button
-                      className="premium-btn gold"
-                      onClick={() => {
-                        let targetPage = rawRedirect;
-                        if (targetPage.includes("redirectPage=")) {
-                          try {
-                            targetPage = decodeURIComponent(
-                              targetPage
-                                .split("redirectPage=")[1]
-                                .split("&")[0],
-                            );
-                          } catch (_) { }
-                        }
-                        targetPage = targetPage.replace(/^\/+/, "").trim();
-                        if (targetPage.startsWith("Jadwal")) {
-                          const parts = targetPage.split(":");
-                          if (parts[1]) {
-                            onSelectChild && onSelectChild(parts[1]);
-                          }
-                          targetPage = "Jadwal";
-                        }
-                        if (
-                          selectedNotification.student_id ||
-                          selectedNotification.studentId ||
-                          selectedNotification.data?.student_id
-                        ) {
-                          onSelectChild &&
-                            onSelectChild(
-                              selectedNotification.student_id ||
-                              selectedNotification.studentId ||
-                              selectedNotification.data?.student_id,
-                            );
-                        }
-                        setActivePage(
-                          resolveRedirectPage(targetPage, "parents"),
-                        );
-                        closeNotificationDetail();
-                      }}
-                    >
-                      Go to Page
-                    </button>
-                  );
-                })()}
-                <button
-                  className="premium-btn secondary"
-                  style={{
-                    background: "#f5f5f5",
-                    border: "1px solid #ccc",
-                    color: "#333",
-                  }}
-                  onClick={closeNotificationDetail}
-                >
-                  Understood
-                </button>
-              </div>
-            </div>
-          </div>
+          <NotificationDetailModal
+            notification={selectedNotification}
+            onClose={closeNotificationDetail}
+            onRedirect={handleParentRedirect}
+            backdropMouseDownRef={backdropMouseDownRef}
+            notificationOpenedAtRef={notificationOpenedAtRef}
+          />
         )}
 
         {activePage === "Results Archive" ? (
@@ -37552,6 +37777,73 @@ function TeacherPortal({
     });
   }, [notifications, filteredStudents, teacherIdentity, portalAccess, user, isKibarTeacher]);
 
+  const [isNotifDrawerOpen, setIsNotifDrawerOpen] = useState(false);
+  const [viewedNotifIds, setViewedNotifIds] = useState(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("mauze-teacher-viewed-notifs") || "[]",
+      );
+    } catch {
+      return [];
+    }
+  });
+
+  const markNotifAsViewed = useCallback((id) => {
+    if (!id) return;
+    setViewedNotifIds((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        localStorage.setItem(
+          "mauze-teacher-viewed-notifs",
+          JSON.stringify(next),
+        );
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const unreadNotifs = useMemo(() => {
+    return (teacherFilteredNotifications || [])
+      .filter((n) => n && n.id && !dismissedNotifs.includes(n.id))
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0) - new Date(a.created_at || 0),
+      );
+  }, [teacherFilteredNotifications, dismissedNotifs]);
+
+  const unreadCount = unreadNotifs.length;
+  const latestNotif = unreadNotifs[0] || null;
+  const latestBadge = useMemo(
+    () => getNotificationBadgeType(latestNotif),
+    [latestNotif],
+  );
+
+  const handleNotificationItemClick = useCallback(
+    (notif) => {
+      setIsNotifDrawerOpen(false);
+      markNotifAsViewed(notif?.id);
+      if (setSelectedNotification && notif) {
+        setSelectedNotification({ ...notif });
+      }
+    },
+    [markNotifAsViewed, setSelectedNotification],
+  );
+
+  const handleMarkAllRead = useCallback(() => {
+    const ids = unreadNotifs.map((n) => n.id);
+    setViewedNotifIds((prev) => {
+      const next = [...new Set([...prev, ...ids])];
+      try {
+        localStorage.setItem(
+          "mauze-teacher-viewed-notifs",
+          JSON.stringify(next),
+        );
+      } catch {}
+      return next;
+    });
+  }, [unreadNotifs]);
+
   const [showFatemiCalPicker, setShowFatemiCalPicker] = useState(false);
   const fatemiCal = useMemo(() => getFatemiCalendarMap(), []);
 
@@ -39983,6 +40275,42 @@ function TeacherPortal({
     setSelectedNotification(null);
   };
 
+  const handleTeacherRedirect = useCallback(
+    (e, notif, rawRedirect) => {
+      e?.stopPropagation?.();
+      let targetPage = rawRedirect;
+      if (targetPage.includes("redirectPage=")) {
+        try {
+          targetPage = decodeURIComponent(
+            targetPage.split("redirectPage=")[1].split("&")[0],
+          );
+        } catch (_) {}
+      }
+      targetPage = targetPage.replace(/^\/+/, "").trim();
+      if (targetPage.startsWith("Jadwal")) {
+        const parts = targetPage.split(":");
+        if (parts[1]) {
+          setActiveStudentId && setActiveStudentId(parts[1]);
+        }
+        targetPage = "Jadwal";
+      }
+      if (
+        notif.student_id ||
+        notif.studentId ||
+        notif.data?.student_id
+      ) {
+        setActiveStudentId &&
+          setActiveStudentId(
+            notif.student_id ||
+              notif.studentId ||
+              notif.data?.student_id,
+          );
+      }
+      setActivePage(resolveRedirectPage(targetPage, "teacher"));
+    },
+    [setActiveStudentId, setActivePage],
+  );
+
   const handleNotificationBackdropPointerDown = (event) => {
     backdropMouseDownRef.current = event.target === event.currentTarget;
   };
@@ -41117,6 +41445,36 @@ function TeacherPortal({
 
             <div className="topbar-actions-group">
               <button
+                type="button"
+                className={`topbar-notif-btn ${unreadCount > 0 ? "has-unread" : ""}`}
+                onClick={() => setIsNotifDrawerOpen(true)}
+                title={
+                  unreadCount > 0
+                    ? `${unreadCount} unread update${unreadCount > 1 ? "s" : ""} (${latestBadge.label})`
+                    : "Notifications"
+                }
+                aria-label="Notifications"
+              >
+                <Bell size={21} />
+                {unreadCount > 0 && (
+                  <div className="topbar-notif-badge-cluster">
+                    <span
+                      className="topbar-notif-letter-pill"
+                      style={{
+                        background: latestBadge.color,
+                        boxShadow: `0 0 8px ${latestBadge.glow}`,
+                      }}
+                    >
+                      {latestBadge.letter}
+                    </span>
+                    <span className="topbar-notif-count-pill">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  </div>
+                )}
+              </button>
+
+              <button
                 className={`topbar-refresh-btn ${isRefreshing ? "refreshing" : ""}`}
                 onClick={onRefresh}
                 title="Refresh App & Data"
@@ -41311,70 +41669,6 @@ function TeacherPortal({
                     />
                   );
                 })}
-              </div>
-
-              <div
-                style={{
-                  width: "100%",
-                  marginTop: "20px",
-                  marginBottom: "16px",
-                }}
-              >
-                <ActiveNotificationsSection
-                  notifications={teacherFilteredNotifications}
-                  dismissedNotifs={dismissedNotifs}
-                  dismissedHomeNotifs={dismissedHomeNotifs}
-                  onDismissHomeNotif={onDismissHomeNotif}
-                  onOpenInbox={() => {
-                    setActivePage("Inbox");
-                    setMenuOpen && setMenuOpen(false);
-                  }}
-                  onRedirect={(notif) => {
-                    const rawRedirect =
-                      notif.redirect_page ||
-                      notif.redirectPage ||
-                      notif.data?.redirectPage ||
-                      notif.url ||
-                      ((notif.title &&
-                        notif.title.toLowerCase().includes("tahfeez")) ||
-                        (notif.body &&
-                          notif.body.toLowerCase().includes("joined"))
-                        ? "Online Tahfeez"
-                        : "");
-                    if (!rawRedirect) return;
-                    let targetPage = rawRedirect;
-                    if (targetPage.includes("redirectPage=")) {
-                      try {
-                        targetPage = decodeURIComponent(
-                          targetPage.split("redirectPage=")[1].split("&")[0],
-                        );
-                      } catch (_) { }
-                    }
-                    targetPage = targetPage.replace(/^\/+/, "").trim();
-                    if (targetPage.startsWith("Jadwal")) {
-                      const parts = targetPage.split(":");
-                      if (parts[1]) {
-                        setActiveStudentId && setActiveStudentId(parts[1]);
-                      }
-                      targetPage = "Jadwal";
-                    }
-                    if (
-                      notif.student_id ||
-                      notif.studentId ||
-                      notif.data?.student_id
-                    ) {
-                      setActiveStudentId &&
-                        setActiveStudentId(
-                          notif.student_id ||
-                          notif.studentId ||
-                          notif.data?.student_id,
-                        );
-                    }
-                    const resolved = resolveRedirectPage(targetPage, "teacher");
-                    setActivePage(resolved);
-                    setMenuOpen && setMenuOpen(false);
-                  }}
-                />
               </div>
 
               {/* Teacher Geofenced Self Attendance & Weekly History Card (Burhani Masjid, Galiakot) */}
@@ -46602,433 +46896,27 @@ function TeacherPortal({
               )}
             </div>
           ) : activePage === "Inbox" ? (
-            <div className="inbox-container fade-in mauze-premium-notifications">
-              <div
-                className="admin-header"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <h2>Notifications Inbox</h2>
-                  <p>Track all system and direct alerts</p>
-                </div>
-                {teacherFilteredNotifications.filter((n) => !dismissedNotifs.includes(n.id))
-                  .length > 0 && (
-                    <button
-                      className="clear-history-btn"
-                      onClick={() =>
-                        onClearAllNotifs(
-                          teacherFilteredNotifications
-                            .filter((n) => !dismissedNotifs.includes(n.id))
-                            .map((n) => n.id),
-                        )
-                      }
-                    >
-                      <Trash2 size={16} /> Clear All
-                    </button>
-                  )}
-              </div>
-
-              {teacherFilteredNotifications.filter((n) => !dismissedNotifs.includes(n.id))
-                .length > 0 ? (
-                <div className="premium-notifications-list">
-                  {teacherFilteredNotifications
-                    .filter((n) => !dismissedNotifs.includes(n.id))
-                    .map((n, i) => (
-                      <div
-                        key={n.id || i}
-                        className="premium-notif-card card-appear"
-                        style={{ animationDelay: `${i * 0.1}s` }}
-                      >
-                        <button
-                          className="card-dismiss-btn"
-                          onClick={() => onDismissNotif(n.id)}
-                          title="Clear from view"
-                        >
-                          <X size={14} />
-                        </button>
-                        <div className="notif-card-icon">
-                          <Bell size={20} />
-                        </div>
-                        <div className="notif-card-content">
-                          <div className="notif-card-header">
-                            <span className="notif-date">
-                              {new Date(n.created_at).toLocaleDateString(
-                                undefined,
-                                { month: "short", day: "numeric" },
-                              )}
-                            </span>
-                            <h3>{n.title}</h3>
-                          </div>
-                          <p className="notif-excerpt">
-                            {n.body.length > 80
-                              ? n.body.substring(0, 80) + "..."
-                              : n.body}
-                          </p>
-                          {n.file_url && (
-                            <div
-                              className="notif-attachment-pill"
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "4px",
-                                fontSize: "11px",
-                                color: "#d4af37",
-                                background: "rgba(212, 175, 55, 0.08)",
-                                padding: "4px 8px",
-                                borderRadius: "6px",
-                                marginTop: "6px",
-                                marginBottom: "8px",
-                                fontWeight: "bold",
-                              }}
-                            >
-                              <Paperclip size={12} /> Attachment Included
-                            </div>
-                          )}
-                          <div style={{ display: "flex", gap: "8px" }}>
-                            <button
-                              className="notif-view-btn"
-                              onClick={(e) => openNotificationDetail(e, n)}
-                            >
-                              VIEW <ChevronRight size={14} />
-                            </button>
-                            {(() => {
-                              const rawRedirect =
-                                n.redirect_page ||
-                                n.redirectPage ||
-                                n.data?.redirectPage ||
-                                n.url ||
-                                ((n.title &&
-                                  n.title.toLowerCase().includes("tahfeez")) ||
-                                  (n.body &&
-                                    n.body.toLowerCase().includes("joined"))
-                                  ? "Online Tahfeez"
-                                  : "");
-                              if (!rawRedirect) return null;
-                              return (
-                                <button
-                                  className="notif-view-btn gold"
-                                  style={{
-                                    border: "1px solid var(--primary-gold)",
-                                    color: "var(--primary-gold)",
-                                  }}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    let targetPage = rawRedirect;
-                                    if (targetPage.includes("redirectPage=")) {
-                                      try {
-                                        targetPage = decodeURIComponent(
-                                          targetPage
-                                            .split("redirectPage=")[1]
-                                            .split("&")[0],
-                                        );
-                                      } catch (_) { }
-                                    }
-                                    targetPage = targetPage
-                                      .replace(/^\/+/, "")
-                                      .trim();
-                                    if (targetPage.startsWith("Jadwal")) {
-                                      const parts = targetPage.split(":");
-                                      if (parts[1]) {
-                                        setActiveStudentId(parts[1]);
-                                      }
-                                      targetPage = "Jadwal";
-                                    }
-                                    if (
-                                      n.student_id ||
-                                      n.studentId ||
-                                      n.data?.student_id
-                                    ) {
-                                      setActiveStudentId(
-                                        n.student_id ||
-                                        n.studentId ||
-                                        n.data?.student_id,
-                                      );
-                                    }
-                                    setActivePage(
-                                      resolveRedirectPage(
-                                        targetPage,
-                                        "teacher",
-                                      ),
-                                    );
-                                  }}
-                                >
-                                  GO TO PAGE <ChevronRight size={14} />
-                                </button>
-                              );
-                            })()}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <div className="empty-icon-ring">
-                    <Bell size={40} />
-                  </div>
-                  <h3>Inbox is empty</h3>
-                  <p>System alerts and messages will appear here.</p>
-                </div>
-              )}
-            </div>
+            <PremiumInboxPage
+              notifications={teacherFilteredNotifications}
+              dismissedNotifs={dismissedNotifs}
+              onDismissNotif={onDismissNotif}
+              onClearAllNotifs={onClearAllNotifs}
+              onOpenDetail={openNotificationDetail}
+              onRedirect={handleTeacherRedirect}
+              title="Notifications Inbox"
+              subtitle="Track all system and direct alerts"
+            />
           ) : null}
 
-          {selectedNotification && (
-            <div
-              className="notif-overlay-backdrop fade-in mauze-notif-detail-modal"
-              role="presentation"
-              onPointerDown={handleNotificationBackdropPointerDown}
-              onClick={handleNotificationBackdropClick}
-            >
-              <div
-                className="notif-overlay-card card-appear mauze-notif-detail-card"
-                role="dialog"
-                aria-modal="true"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  className="notif-overlay-close"
-                  onClick={closeNotificationDetail}
-                  aria-label="Close notification detail"
-                >
-                  <X size={20} />
-                </button>
-                <div className="notif-overlay-header">
-                  <div className="notif-badge">Notification Detail</div>
-                  <span className="notif-full-date">
-                    {new Date(selectedNotification.created_at).toLocaleString()}
-                  </span>
-                  <h2>{selectedNotification.title}</h2>
-                </div>
-                <div className="notif-overlay-body">
-                  <p
-                    style={{
-                      whiteSpace: "pre-wrap",
-                      lineHeight: "1.6",
-                      color: "var(--deep-brown)",
-                    }}
-                  >
-                    {selectedNotification.body}
-                  </p>
-
-                  {selectedNotification.file_url && (
-                    <div
-                      className="notif-attachment-box"
-                      style={{
-                        marginTop: "20px",
-                        padding: "16px",
-                        borderRadius: "12px",
-                        background: "rgba(212, 175, 55, 0.05)",
-                        border: "1px dashed var(--primary-gold)",
-                      }}
-                    >
-                      <h4
-                        style={{
-                          margin: "0 0 12px 0",
-                          color: "var(--deep-brown)",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          fontSize: "14px",
-                          fontWeight: "bold",
-                        }}
-                      >
-                        <Paperclip
-                          size={16}
-                          style={{ color: "var(--primary-gold)" }}
-                        />{" "}
-                        Attached File
-                      </h4>
-                      {isImageFile(selectedNotification.file_url) ? (
-                        <div
-                          className="notif-image-preview-container"
-                          style={{
-                            borderRadius: "8px",
-                            overflow: "hidden",
-                            border: "1px solid var(--glass-border)",
-                            background: "white",
-                            display: "flex",
-                            justifyContent: "center",
-                            padding: "8px",
-                          }}
-                        >
-                          <img
-                            src={selectedNotification.file_url}
-                            alt="Attachment Preview"
-                            style={{
-                              maxWidth: "100%",
-                              maxHeight: "250px",
-                              objectFit: "contain",
-                              borderRadius: "6px",
-                            }}
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          className="notif-file-info"
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "12px",
-                            background: "white",
-                            padding: "12px",
-                            borderRadius: "8px",
-                            border: "1px solid var(--glass-border)",
-                          }}
-                        >
-                          <div
-                            className="file-icon-square"
-                            style={{
-                              background: "#fcfaf5",
-                              padding: "10px",
-                              borderRadius: "8px",
-                              color: "var(--primary-gold)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                            }}
-                          >
-                            <FileArchive size={24} />
-                          </div>
-                          <div
-                            style={{
-                              flex: 1,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontWeight: "600",
-                                display: "block",
-                                fontSize: "13px",
-                                color: "var(--deep-brown)",
-                                whiteSpace: "nowrap",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {getFileNameFromUrl(
-                                selectedNotification.file_url,
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                      <button
-                        onClick={() =>
-                          downloadFile(
-                            selectedNotification.file_url,
-                            getFileNameFromUrl(selectedNotification.file_url),
-                          )
-                        }
-                        className="premium-btn gold"
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: "8px",
-                          marginTop: "12px",
-                          textDecoration: "none",
-                          width: "100%",
-                          boxSizing: "border-box",
-                          border: "none",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <Download size={16} /> Download File
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div
-                  className="notif-overlay-footer"
-                  style={{
-                    display: "flex",
-                    gap: "10px",
-                    justifyContent: "flex-end",
-                  }}
-                >
-                  {(() => {
-                    const rawRedirect =
-                      selectedNotification.redirect_page ||
-                      selectedNotification.redirectPage ||
-                      selectedNotification.data?.redirectPage ||
-                      selectedNotification.url ||
-                      ((selectedNotification.title &&
-                        selectedNotification.title
-                          .toLowerCase()
-                          .includes("tahfeez")) ||
-                        (selectedNotification.body &&
-                          selectedNotification.body
-                            .toLowerCase()
-                            .includes("joined"))
-                        ? "Online Tahfeez"
-                        : "");
-                    if (!rawRedirect) return null;
-                    return (
-                      <button
-                        className="premium-btn gold"
-                        onClick={() => {
-                          let targetPage = rawRedirect;
-                          if (targetPage.includes("redirectPage=")) {
-                            try {
-                              targetPage = decodeURIComponent(
-                                targetPage
-                                  .split("redirectPage=")[1]
-                                  .split("&")[0],
-                              );
-                            } catch (_) { }
-                          }
-                          targetPage = targetPage.replace(/^\/+/, "").trim();
-                          if (targetPage.startsWith("Jadwal")) {
-                            const parts = targetPage.split(":");
-                            if (parts[1]) {
-                              setActiveStudentId(parts[1]);
-                            }
-                            targetPage = "Jadwal";
-                          }
-                          if (
-                            selectedNotification.student_id ||
-                            selectedNotification.studentId ||
-                            selectedNotification.data?.student_id
-                          ) {
-                            setActiveStudentId(
-                              selectedNotification.student_id ||
-                              selectedNotification.studentId ||
-                              selectedNotification.data?.student_id,
-                            );
-                          }
-                          setActivePage(
-                            resolveRedirectPage(targetPage, "teacher"),
-                          );
-                          closeNotificationDetail();
-                        }}
-                      >
-                        Go to Page
-                      </button>
-                    );
-                  })()}
-                  <button
-                    className="premium-btn secondary"
-                    style={{
-                      background: "#f5f5f5",
-                      border: "1px solid #ccc",
-                      color: "#333",
-                    }}
-                    onClick={closeNotificationDetail}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+        {selectedNotification && (
+          <NotificationDetailModal
+            notification={selectedNotification}
+            onClose={closeNotificationDetail}
+            onRedirect={handleTeacherRedirect}
+            backdropMouseDownRef={backdropMouseDownRef}
+            notificationOpenedAtRef={notificationOpenedAtRef}
+          />
+        )}
 
           {activePage === "Settings" ? (
             <>
@@ -48104,6 +47992,21 @@ function TeacherPortal({
         onSelect={(pageId) => {
           setActivePage(pageId);
           setMenuOpen(false);
+        }}
+      />
+
+      <ParentNotificationDrawer
+        isOpen={isNotifDrawerOpen}
+        onClose={() => setIsNotifDrawerOpen(false)}
+        unreadNotifs={unreadNotifs}
+        unreadCount={unreadCount}
+        viewedNotifIds={viewedNotifIds}
+        onNotificationClick={handleNotificationItemClick}
+        onMarkAllRead={handleMarkAllRead}
+        onViewInbox={() => {
+          setIsNotifDrawerOpen(false);
+          setActivePage("Inbox");
+          setMenuOpen && setMenuOpen(false);
         }}
       />
     </div>

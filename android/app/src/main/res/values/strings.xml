@@ -10,4 +10,8 @@
     <string name="widget_teacher_self_desc">1-Tap GPS-verified teacher self attendance widget</string>
     <string name="widget_student_title">Student Attendance</string>
     <string name="widget_student_desc">Quick-mark student attendance directly from home screen</string>
+    <string name="widget_parent_jadwal_title">Today\'s Jadwal</string>
+    <string name="widget_parent_jadwal_desc">Shows your child\'s today jadwal filled by teacher</string>
+    <string name="widget_parent_result_title">Result Summary</string>
+    <string name="widget_parent_result_desc">Weekly score infographic, Total Jadeed, Marhal &amp; Overall Rank</string>
 </resources>

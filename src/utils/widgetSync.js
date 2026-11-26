@@ -14,14 +14,22 @@ export function isWidgetBridgeAvailable() {
  */
 export function flushCachedWidgetSync() {
   if (!isWidgetBridgeAvailable()) return false;
+  let flushed = false;
   try {
     const raw = typeof window !== "undefined" && localStorage.getItem("mauze_cached_widget_payload");
     if (raw) {
       window.MauzeWidgetBridge.syncWidgetData(raw);
-      return true;
+      flushed = true;
     }
   } catch (_) {}
-  return false;
+  try {
+    const rawParent = typeof window !== "undefined" && localStorage.getItem("mauze_cached_parent_widget_payload");
+    if (rawParent && typeof window.MauzeWidgetBridge.syncParentWidgetData === "function") {
+      window.MauzeWidgetBridge.syncParentWidgetData(rawParent);
+      flushed = true;
+    }
+  } catch (_) {}
+  return flushed;
 }
 
 // Auto-flush cached widget data whenever the app window gains focus or resumes
@@ -173,6 +181,87 @@ export function requestPinStudentAttendanceWidget() {
     }
   } catch (err) {
     console.warn("[WidgetSync] Pin student widget error:", err);
+  }
+  return false;
+}
+
+/**
+ * Push latest parent child context, today's jadwal, and weekly result summary
+ * to Android Parent Home Screen Widgets.
+ */
+export function syncParentDataToNativeWidgets({
+  studentId = "",
+  userId = "",
+  studentName = "Student",
+  section = "atfal",
+  todayJadwal = null,
+  resultSummary = null,
+  apiBase = "https://mouze-tahfeez-atfal.vercel.app",
+} = {}) {
+  try {
+    if (!studentId || !userId) return false;
+
+    const payload = {
+      studentId: String(studentId),
+      userId: String(userId),
+      studentName: String(studentName || "Student"),
+      section: String(section || "atfal"),
+      apiBase: String(apiBase || "https://mouze-tahfeez-atfal.vercel.app"),
+      todayJadwal: todayJadwal || { filled: false },
+      resultSummary: resultSummary || { hasResult: false },
+    };
+
+    const jsonString = JSON.stringify(payload);
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem("mauze_cached_parent_widget_payload", jsonString);
+      }
+    } catch (_) {}
+
+    if (!isWidgetBridgeAvailable()) {
+      if (typeof window !== "undefined") {
+        setTimeout(() => {
+          if (isWidgetBridgeAvailable() && typeof window.MauzeWidgetBridge.syncParentWidgetData === "function") {
+            try {
+              window.MauzeWidgetBridge.syncParentWidgetData(jsonString);
+            } catch (_) {}
+          }
+        }, 600);
+      }
+      return false;
+    }
+
+    if (typeof window.MauzeWidgetBridge.syncParentWidgetData === "function") {
+      window.MauzeWidgetBridge.syncParentWidgetData(jsonString);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    console.warn("[WidgetSync] Error syncing parent data to native widgets:", err);
+    return false;
+  }
+}
+
+export function requestPinParentJadwalWidget() {
+  if (!isWidgetBridgeAvailable()) return false;
+  try {
+    if (typeof window.MauzeWidgetBridge.requestPinParentJadwalWidget === "function") {
+      return window.MauzeWidgetBridge.requestPinParentJadwalWidget();
+    }
+  } catch (err) {
+    console.warn("[WidgetSync] Pin parent jadwal widget error:", err);
+  }
+  return false;
+}
+
+export function requestPinParentResultWidget() {
+  if (!isWidgetBridgeAvailable()) return false;
+  try {
+    if (typeof window.MauzeWidgetBridge.requestPinParentResultWidget === "function") {
+      return window.MauzeWidgetBridge.requestPinParentResultWidget();
+    }
+  } catch (err) {
+    console.warn("[WidgetSync] Pin parent result widget error:", err);
   }
   return false;
 }

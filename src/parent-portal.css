@@ -4572,45 +4572,28 @@ button:active:not(:disabled),
 .notif-overlay-card {
   background: white;
   width: 100%;
-  max-width: 540px;
-  border-radius: 32px;
-  padding: 48px;
+  max-width: 520px;
+  border-radius: 26px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
   position: relative;
-  box-shadow: 0 40px 100px -20px rgba(44, 24, 16, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  animation: modalPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 35px 80px -15px rgba(44, 24, 16, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  opacity: 1 !important;
+  animation: modalPop 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
 }
 
 @keyframes modalPop {
-  from { opacity: 0; transform: scale(0.9) translateY(20px); }
+  from { opacity: 0; transform: scale(0.92) translateY(18px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 .dark-mode .notif-overlay-card {
-  background: linear-gradient(145deg, #ffffff, #f9f6f0);
+  background: #1e293b !important;
 }
 
 .notif-overlay-close {
-  position: absolute;
-  top: 32px;
-  right: 32px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: var(--cream-bg);
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.notif-overlay-close:hover {
-  background: #fee2e2;
-  color: #ef4444;
-  transform: rotate(90deg) scale(1.1);
+  display: none !important;
 }
 
 .notif-overlay-header {

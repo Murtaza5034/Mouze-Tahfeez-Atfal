@@ -127,6 +127,48 @@
             </intent-filter>
         </receiver>
 
+        <!-- ============================================================= -->
+        <!-- Mauze Tahfeez Home Screen Widgets for Parents                    -->
+        <!-- ============================================================= -->
+
+        <!-- 3. Parent Today's Jadwal Widget -->
+        <receiver
+            android:name=".ParentJadwalWidgetProvider"
+            android:label="@string/widget_parent_jadwal_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_UPDATE_PARENT_JADWAL" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_parent_jadwal_info" />
+        </receiver>
+
+        <!-- 4. Parent Result Summary Widget -->
+        <receiver
+            android:name=".ParentResultSummaryWidgetProvider"
+            android:label="@string/widget_parent_result_title"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_UPDATE_PARENT_RESULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_parent_result_summary_info" />
+        </receiver>
+
+        <!-- Receiver for Parent Widget Refresh Actions -->
+        <receiver
+            android:name=".ParentWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mauzetahfeez.myapp.ACTION_REFRESH_PARENT_JADWAL" />
+                <action android:name="com.mauzetahfeez.myapp.ACTION_REFRESH_PARENT_RESULT" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
     <!-- Core Permissions -->

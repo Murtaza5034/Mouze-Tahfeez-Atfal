@@ -320,6 +320,239 @@ function validationError(msg) {
   return err;
 }
 
+const PW_MARHALA_ORDER = [
+  "Marhala Ula",
+  "Marhala Saniyah",
+  "Marhala Salesah",
+  "Marhala Rabeah",
+  "Marhala Khamesah",
+  "Marhala Sadesah",
+  "Marhala Sabeah",
+  "Marhala Saminah",
+];
+
+const PW_MARHALA_JUZ_BUCKETS = [
+  { marhala: "Marhala Ula", juz: [30] },
+  { marhala: "Marhala Saniyah", juz: [28, 29, 30] },
+  { marhala: "Marhala Salesah", juz: [26, 27, 28, 29, 30] },
+  { marhala: "Marhala Rabeah", juz: [1, 2, 3, 4, 5, 26, 27, 28, 29, 30] },
+  { marhala: "Marhala Khamesah", juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 26, 27, 28, 29, 30] },
+  { marhala: "Marhala Sadesah", juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 26, 27, 28, 29, 30] },
+  { marhala: "Marhala Sabeah", juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26, 27, 28, 29, 30] },
+  { marhala: "Marhala Saminah", juz: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] },
+];
+
+function pwEffectiveScore(r) {
+  if (!r) return 0;
+  if (r.total_score !== undefined && r.total_score !== null && r.total_score !== "") {
+    const n = Number(r.total_score);
+    if (!Number.isNaN(n)) return n;
+  }
+  return (Number(r.murajazah) || 0) + (Number(r.juz_hali) || 0) + (Number(r.takhteet) || 0) + (Number(r.jadeed) || 0);
+}
+
+function pwJadeedPages(r) {
+  return Number(String(r?.total_jadeed_pages ?? "").replace(/[^0-9.]/g, "")) || 0;
+}
+
+function pwGetStudentMarhala(student, weeklyResult) {
+  const explicit = String(student?.marhala || weeklyResult?.marhala || "").trim();
+  if (explicit) {
+    const hit = PW_MARHALA_ORDER.find((m) => m.toLowerCase() === explicit.toLowerCase());
+    return hit || explicit;
+  }
+  const juz = Number(String(weeklyResult?.wusool_juz ?? student?.hifz?.juz ?? student?.juz ?? "").trim());
+  if (juz && !Number.isNaN(juz)) {
+    const b = PW_MARHALA_JUZ_BUCKETS.find((x) => x.juz.includes(juz));
+    if (b) return b.marhala;
+  }
+  return "General";
+}
+
+function pwComputeRank(sortedList, targetStudentId) {
+  let prevRank = 1;
+  for (let i = 0; i < sortedList.length; i++) {
+    const item = sortedList[i];
+    let rank = i + 1;
+    if (i > 0) {
+      const prev = sortedList[i - 1];
+      if (
+        pwEffectiveScore(item) === pwEffectiveScore(prev) &&
+        (Number(item.jadeed) || 0) === (Number(prev.jadeed) || 0) &&
+        pwJadeedPages(item) === pwJadeedPages(prev)
+      ) {
+        rank = prevRank;
+      }
+    }
+    prevRank = rank;
+    if (String(item.student_id) === String(targetStudentId)) return rank;
+  }
+  return null;
+}
+
+async function handleParentWidgetGet(req, res, url, prisma) {
+  const studentId = String(url.searchParams.get("student_id") || "").trim();
+  const userId = String(url.searchParams.get("user_id") || "").trim();
+  const dayParam = String(url.searchParams.get("day") || "").trim().toUpperCase();
+  const validDays = new Set(["SATURDAY", "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]);
+  const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+  const ist = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const dayKey = validDays.has(dayParam) ? dayParam : (days[ist.getUTCDay()] || "MONDAY");
+
+  if (!studentId || !userId) {
+    return res.status(400).json({ error: "Missing student_id or user_id" });
+  }
+
+  const [profileRows, resultRows, archiveRows, jadwalRows] = await Promise.all([
+    prisma.atfalRecord.findMany({ where: { table_name: "child_profiles" } }),
+    prisma.atfalRecord.findMany({ where: { table_name: "weekly_results" } }),
+    prisma.atfalRecord.findMany({ where: { table_name: "weekly_results_archive" } }),
+    prisma.atfalRecord.findMany({ where: { table_name: "self_jadwal" } }),
+  ]);
+
+  const profiles = profileRows.map(rowFromDb);
+  const student = profiles.find((p) => String(p.student_id || p.id || "").trim() === studentId);
+  if (!student) {
+    return res.status(404).json({ error: "Student not found" });
+  }
+
+  const allowedOwnerIds = [student.user_id, student.parent_user_id, student.student_id, student.id]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  if (!allowedOwnerIds.includes(userId.toLowerCase())) {
+    return res.status(403).json({ error: "Unauthorized student access" });
+  }
+
+  const cleanField = (v) => String(v ?? "").trim();
+
+  // 1. Today's Jadwal
+  const candidateIds = new Set(
+    [student.user_id, student.id, student.student_id, student.parent_user_id, userId]
+      .filter(Boolean)
+      .map((v) => String(v).trim())
+  );
+  const latestJadwal =
+    jadwalRows
+      .map(rowFromDb)
+      .filter(
+        (j) =>
+          candidateIds.has(String(j.user_id || "").trim()) ||
+          candidateIds.has(String(j.student_id || "").trim()) ||
+          candidateIds.has(String(j.id || "").trim())
+      )
+      .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))[0] || null;
+
+  const scheduleData = latestJadwal?.schedule_data || null;
+  const dayRow = scheduleData?.[dayKey] || null;
+  const juz1 = cleanField(dayRow?.juz1);
+  const juz2 = cleanField(dayRow?.juz2);
+  const juz3 = cleanField(dayRow?.juz3);
+  const juz4 = cleanField(dayRow?.juz4);
+  const murajah = cleanField(dayRow?.murajah);
+  const jadeed = cleanField(dayRow?.jadeed);
+  const juzhali = cleanField(dayRow?.juzhali);
+  const star = cleanField(dayRow?.star);
+
+  const todayJadwal = {
+    dayKey,
+    mode: scheduleData?._mode || "juz-wise",
+    filled: Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star),
+    juz1,
+    juz2,
+    juz3,
+    juz4,
+    murajah,
+    jadeed,
+    juzhali,
+    star,
+    updatedAt: latestJadwal?.updated_at || "",
+  };
+
+  // 2. Weekly Result Summary
+  const seenResultIds = new Set();
+  const weeklyResults = [];
+  [...resultRows.map(rowFromDb), ...archiveRows.map(rowFromDb)].forEach((r) => {
+    const key = String(r.id || `${r.student_id}_${r.week_date}`);
+    if (!seenResultIds.has(key)) {
+      seenResultIds.add(key);
+      weeklyResults.push(r);
+    }
+  });
+
+  const latestResult =
+    weeklyResults
+      .filter((r) => String(r.student_id || "").trim() === studentId)
+      .sort((a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0))[0] || null;
+
+  const marhalaName = pwGetStudentMarhala(student, latestResult);
+  let overallRank = null;
+  let marhalaRank = null;
+
+  if (latestResult?.week_date) {
+    const targetWeek = String(latestResult.week_date).trim();
+    const activeProfileMap = new Map();
+    profiles.forEach((p) => {
+      const sid = String(p.student_id || p.id || "").trim();
+      const nm = String(p.full_name || p.name || "").toLowerCase();
+      if (sid && !nm.includes("demo student")) activeProfileMap.set(sid, p);
+    });
+
+    const weekByStudent = new Map();
+    weeklyResults.forEach((r) => {
+      const sid = String(r.student_id || "").trim();
+      if (sid && activeProfileMap.has(sid) && String(r.week_date || "").trim() === targetWeek) {
+        weekByStudent.set(sid, r);
+      }
+    });
+
+    const weekList = Array.from(weekByStudent.values()).sort((a, b) => {
+      const sd = pwEffectiveScore(b) - pwEffectiveScore(a);
+      if (sd !== 0) return sd;
+      const jd = (Number(b.jadeed) || 0) - (Number(a.jadeed) || 0);
+      if (jd !== 0) return jd;
+      return pwJadeedPages(b) - pwJadeedPages(a);
+    });
+
+    overallRank = pwComputeRank(weekList, studentId);
+    const marhalaList = weekList.filter((r) => {
+      const prof = activeProfileMap.get(String(r.student_id || "").trim());
+      return pwGetStudentMarhala(prof, r).toLowerCase() === marhalaName.toLowerCase();
+    });
+    marhalaRank = pwComputeRank(marhalaList, studentId);
+  }
+
+  const totalJadeedPages = cleanField(latestResult?.total_jadeed_pages);
+  const unitRaw = cleanField(latestResult?.total_jadeed_unit);
+  const totalJadeedUnit = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
+
+  return res.status(200).json({
+    ok: true,
+    student: {
+      id: studentId,
+      name: student.full_name || student.name || student.student_name || "Student",
+      marhala: marhalaName,
+      section: "atfal",
+    },
+    todayJadwal,
+    resultSummary: {
+      hasResult: Boolean(latestResult),
+      weekDate: cleanField(latestResult?.week_date),
+      weeklyScore: latestResult ? pwEffectiveScore(latestResult) : 0,
+      maxScore: 100,
+      murajazah: Number(latestResult?.murajazah) || 0,
+      juzHali: Number(latestResult?.juz_hali) || 0,
+      takhteet: Number(latestResult?.takhteet) || 0,
+      jadeed: Number(latestResult?.jadeed) || 0,
+      totalJadeedPages,
+      totalJadeedUnit,
+      totalJadeedDisplay: totalJadeedPages ? `${totalJadeedPages} ${totalJadeedUnit}` : "—",
+      marhalaRank: marhalaRank ?? null,
+      marhalaName,
+      overallRank: overallRank ?? null,
+    },
+  });
+}
+
 export default async function handler(req, res) {
   setSecurityAndCorsHeaders(req, res);
 
@@ -341,6 +574,26 @@ export default async function handler(req, res) {
       if (url.searchParams.get("health") === "1") {
         await prisma.$queryRaw`SELECT 1`;
         return res.status(200).json({ ok: true, backend: "prisma-postgresql" });
+      }
+      if (url.searchParams.get("parentWidget") === "1") {
+        return await handleParentWidgetGet(req, res, url, prisma);
+      }
+      if (url.searchParams.get("imageProxy") === "1") {
+        const targetUrl = req.query?.url || url.searchParams.get("url");
+        if (!targetUrl) {
+          return res.status(400).json({ error: "Missing url query parameter" });
+        }
+        const upstream = await fetch(targetUrl);
+        if (!upstream.ok) {
+          return res.status(upstream.status).json({ error: `Upstream HTTP ${upstream.status}` });
+        }
+        const contentType = upstream.headers.get("content-type") || "image/jpeg";
+        const arrayBuffer = await upstream.arrayBuffer();
+        const dataUrl = `data:${contentType};base64,${Buffer.from(arrayBuffer).toString("base64")}`;
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        return res.status(200).json({ dataUrl });
       }
     }
 

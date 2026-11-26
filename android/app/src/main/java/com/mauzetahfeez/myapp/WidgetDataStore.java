@@ -44,6 +44,16 @@ public class WidgetDataStore {
     public static final String KEY_PENDING_QUEUE = "pending_attendance_queue";
     public static final String KEY_AUTH_TOKEN = "auth_token";
 
+    // Parent Widget Keys
+    public static final String KEY_PARENT_STUDENT_ID = "parent_student_id";
+    public static final String KEY_PARENT_USER_ID = "parent_user_id";
+    public static final String KEY_PARENT_STUDENT_NAME = "parent_student_name";
+    public static final String KEY_PARENT_SECTION = "parent_section";
+    public static final String KEY_PARENT_JADWAL_JSON = "parent_jadwal_json";
+    public static final String KEY_PARENT_RESULT_JSON = "parent_result_json";
+    public static final String KEY_PARENT_API_BASE = "parent_api_base";
+    public static final String DEFAULT_API_BASE = "https://mouze-tahfeez-atfal.vercel.app";
+
     // Defaults for Burhani Masjid, Galiakot
     public static final double DEFAULT_LAT = 23.535805;
     public static final double DEFAULT_LNG = 74.008432;
@@ -357,8 +367,103 @@ public class WidgetDataStore {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Parent Widgets Data
+    // -------------------------------------------------------------------------
+    public static void saveParentContext(Context context, String studentId, String userId, String studentName, String section, String apiBase) {
+        SharedPreferences.Editor ed = getPrefs(context).edit();
+        if (studentId != null && !studentId.isEmpty()) ed.putString(KEY_PARENT_STUDENT_ID, studentId);
+        if (userId != null && !userId.isEmpty()) ed.putString(KEY_PARENT_USER_ID, userId);
+        if (studentName != null && !studentName.isEmpty()) ed.putString(KEY_PARENT_STUDENT_NAME, studentName);
+        if (section != null && !section.isEmpty()) ed.putString(KEY_PARENT_SECTION, section);
+        if (apiBase != null && !apiBase.isEmpty()) ed.putString(KEY_PARENT_API_BASE, apiBase);
+        ed.apply();
+    }
+
+    public static void saveParentJadwalJson(Context context, String jadwalJson) {
+        getPrefs(context).edit()
+                .putString(KEY_PARENT_JADWAL_JSON, jadwalJson != null ? jadwalJson : "{}")
+                .apply();
+    }
+
+    public static void saveParentResultJson(Context context, String resultJson) {
+        getPrefs(context).edit()
+                .putString(KEY_PARENT_RESULT_JSON, resultJson != null ? resultJson : "{}")
+                .apply();
+    }
+
+    public static String getParentStudentId(Context context) {
+        return getPrefs(context).getString(KEY_PARENT_STUDENT_ID, "");
+    }
+
+    public static String getParentUserId(Context context) {
+        return getPrefs(context).getString(KEY_PARENT_USER_ID, "");
+    }
+
+    public static String getParentStudentName(Context context) {
+        return getPrefs(context).getString(KEY_PARENT_STUDENT_NAME, "Student");
+    }
+
+    public static String getParentSection(Context context) {
+        return getPrefs(context).getString(KEY_PARENT_SECTION, "atfal");
+    }
+
+    public static String getParentApiBase(Context context) {
+        return getPrefs(context).getString(KEY_PARENT_API_BASE, DEFAULT_API_BASE);
+    }
+
+    public static JSONObject getParentJadwalJson(Context context) {
+        String raw = getPrefs(context).getString(KEY_PARENT_JADWAL_JSON, "{}");
+        try {
+            return new JSONObject(raw);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    public static JSONObject getParentResultJson(Context context) {
+        String raw = getPrefs(context).getString(KEY_PARENT_RESULT_JSON, "{}");
+        try {
+            return new JSONObject(raw);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    public static void notifyParentJadwalWidget(Context context) {
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            ComponentName name = new ComponentName(context, ParentJadwalWidgetProvider.class);
+            int[] ids = manager.getAppWidgetIds(name);
+            if (ids != null && ids.length > 0) {
+                for (int id : ids) {
+                    ParentJadwalWidgetProvider.updateAppWidget(context, manager, id);
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error updating parent jadwal widget", e);
+        }
+    }
+
+    public static void notifyParentResultWidget(Context context) {
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            ComponentName name = new ComponentName(context, ParentResultSummaryWidgetProvider.class);
+            int[] ids = manager.getAppWidgetIds(name);
+            if (ids != null && ids.length > 0) {
+                for (int id : ids) {
+                    ParentResultSummaryWidgetProvider.updateAppWidget(context, manager, id);
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error updating parent result widget", e);
+        }
+    }
+
     public static void notifyAllWidgets(Context context) {
         notifySelfWidget(context);
         notifyStudentWidget(context);
+        notifyParentJadwalWidget(context);
+        notifyParentResultWidget(context);
     }
 }
