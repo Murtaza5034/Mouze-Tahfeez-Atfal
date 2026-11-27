@@ -729,6 +729,16 @@
   color: #FFFFFF;
 }
 
+.hm-ctrl-btn:disabled,
+.hm-ctrl-btn.tick-blocked {
+  opacity: 0.38;
+  cursor: not-allowed;
+  background: #F5F5F4;
+  border-color: #D6D3D1;
+  color: #A8A29E;
+  pointer-events: none;
+}
+
 .hm-dots-container {
   margin-top: 10px;
   min-height: 40px;
@@ -746,16 +756,25 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
+  transition: transform 0.15s ease, background 0.2s ease;
 }
 
-.hm-eval-dot.tanbeeh {
-  background: linear-gradient(135deg, #FBBF24, #D97706);
-  box-shadow: 0 0 0 2px #FDE68A;
+/* 1-2 dots: Blue gel-pen color */
+.hm-eval-dot.dot-blue {
+  background: linear-gradient(135deg, #2563EB, #1D4ED8);
+  box-shadow: 0 0 0 2px #BFDBFE;
 }
 
-.hm-eval-dot.talqeen {
-  background: linear-gradient(135deg, #FB7185, #BE123C);
-  box-shadow: 0 0 0 2px #FECDD3;
+/* 3-5 dots: Yellow color */
+.hm-eval-dot.dot-yellow {
+  background: linear-gradient(135deg, #FACC15, #CA8A04);
+  box-shadow: 0 0 0 2px #FEF08A;
+}
+
+/* Above 5 dots (6+): Red color */
+.hm-eval-dot.dot-red {
+  background: linear-gradient(135deg, #EF4444, #DC2626);
+  box-shadow: 0 0 0 2px #FECACA;
 }
 
 .hm-fullpage-btn {
@@ -771,6 +790,14 @@
   cursor: pointer;
   text-align: left;
   transition: all 0.18s ease;
+}
+
+.hm-fullpage-btn:disabled,
+.hm-fullpage-btn.blocked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-color: #D6D3D1;
+  background: #F5F5F4;
 }
 
 .hm-fullpage-btn.complete {

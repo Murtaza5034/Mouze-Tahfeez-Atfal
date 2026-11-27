@@ -406,6 +406,14 @@ export default function HifzMarkingDashboard({
       opt.category.toLowerCase().includes(ahkaamSearch.toLowerCase())
   );
 
+  const getDotColorClass = (count) => {
+    if (count > 5) return "dot-red";
+    if (count >= 3) return "dot-yellow";
+    return "dot-blue";
+  };
+
+  const isFullPageBlocked = currentEval.tanbeeh > 0 || currentEval.talqeen > 0;
+
   return (
     <div className="hm-root">
       {toastMessage && (
@@ -793,7 +801,17 @@ export default function HifzMarkingDashboard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateCurrentEval((prev) => ({ ...prev, tanbeeh: prev.tanbeeh + 1 }))}
+                    onClick={() =>
+                      updateCurrentEval((prev) => {
+                        const nextCount = prev.tanbeeh + 1;
+                        return {
+                          ...prev,
+                          tanbeeh: nextCount,
+                          tanbeehVerified: nextCount >= 1 ? false : prev.tanbeehVerified,
+                          fullPageComplete: nextCount >= 1 ? false : prev.fullPageComplete,
+                        };
+                      })
+                    }
                     aria-label="Increase Tanbeeh"
                     className="hm-ctrl-btn plus-amber"
                   >
@@ -801,9 +819,19 @@ export default function HifzMarkingDashboard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateCurrentEval((prev) => ({ ...prev, tanbeehVerified: !prev.tanbeehVerified }))}
-                    title="Verify Tanbeeh Count"
-                    className={`hm-ctrl-btn ${currentEval.tanbeehVerified ? "tick-verified" : ""}`}
+                    disabled={currentEval.tanbeeh >= 1}
+                    onClick={() => {
+                      if (currentEval.tanbeeh >= 1) return;
+                      updateCurrentEval((prev) => ({ ...prev, tanbeehVerified: !prev.tanbeehVerified }));
+                    }}
+                    title={currentEval.tanbeeh >= 1 ? "Blocked while Tanbeeh has 1 or more dots" : "Verify Tanbeeh Count"}
+                    className={`hm-ctrl-btn ${
+                      currentEval.tanbeeh >= 1
+                        ? "tick-blocked"
+                        : currentEval.tanbeehVerified
+                          ? "tick-verified"
+                          : ""
+                    }`}
                   >
                     <Check size={18} strokeWidth={2.5} />
                   </button>
@@ -816,7 +844,11 @@ export default function HifzMarkingDashboard({
                   </span>
                 ) : (
                   Array.from({ length: currentEval.tanbeeh }).map((_, idx) => (
-                    <span key={idx} className="hm-eval-dot tanbeeh" title={`Tanbeeh #${idx + 1}`} />
+                    <span
+                      key={idx}
+                      className={`hm-eval-dot ${getDotColorClass(currentEval.tanbeeh)}`}
+                      title={`Tanbeeh #${idx + 1}`}
+                    />
                   ))
                 )}
               </div>
@@ -841,7 +873,17 @@ export default function HifzMarkingDashboard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateCurrentEval((prev) => ({ ...prev, talqeen: prev.talqeen + 1 }))}
+                    onClick={() =>
+                      updateCurrentEval((prev) => {
+                        const nextCount = prev.talqeen + 1;
+                        return {
+                          ...prev,
+                          talqeen: nextCount,
+                          talqeenVerified: nextCount >= 1 ? false : prev.talqeenVerified,
+                          fullPageComplete: nextCount >= 1 ? false : prev.fullPageComplete,
+                        };
+                      })
+                    }
                     aria-label="Increase Talqeen"
                     className="hm-ctrl-btn plus-rose"
                   >
@@ -849,9 +891,19 @@ export default function HifzMarkingDashboard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateCurrentEval((prev) => ({ ...prev, talqeenVerified: !prev.talqeenVerified }))}
-                    title="Verify Talqeen Count"
-                    className={`hm-ctrl-btn ${currentEval.talqeenVerified ? "tick-verified" : ""}`}
+                    disabled={currentEval.talqeen >= 1}
+                    onClick={() => {
+                      if (currentEval.talqeen >= 1) return;
+                      updateCurrentEval((prev) => ({ ...prev, talqeenVerified: !prev.talqeenVerified }));
+                    }}
+                    title={currentEval.talqeen >= 1 ? "Blocked while Talqeen has 1 or more dots" : "Verify Talqeen Count"}
+                    className={`hm-ctrl-btn ${
+                      currentEval.talqeen >= 1
+                        ? "tick-blocked"
+                        : currentEval.talqeenVerified
+                          ? "tick-verified"
+                          : ""
+                    }`}
                   >
                     <Check size={18} strokeWidth={2.5} />
                   </button>
@@ -864,7 +916,11 @@ export default function HifzMarkingDashboard({
                   </span>
                 ) : (
                   Array.from({ length: currentEval.talqeen }).map((_, idx) => (
-                    <span key={idx} className="hm-eval-dot talqeen" title={`Talqeen #${idx + 1}`} />
+                    <span
+                      key={idx}
+                      className={`hm-eval-dot ${getDotColorClass(currentEval.talqeen)}`}
+                      title={`Talqeen #${idx + 1}`}
+                    />
                   ))
                 )}
               </div>
@@ -873,23 +929,33 @@ export default function HifzMarkingDashboard({
             {/* FULL PAGE COMPLETE */}
             <button
               type="button"
+              disabled={isFullPageBlocked}
               onClick={() => {
+                if (isFullPageBlocked) return;
                 const nextVal = !currentEval.fullPageComplete;
                 updateCurrentEval({ fullPageComplete: nextVal });
                 showToast(
                   nextVal ? `Page ${currentPage} marked as Full Page Passed ✓` : `Page ${currentPage} unmarked`
                 );
               }}
-              className={`hm-fullpage-btn ${currentEval.fullPageComplete ? "complete" : ""}`}
+              className={`hm-fullpage-btn ${
+                isFullPageBlocked
+                  ? "blocked"
+                  : currentEval.fullPageComplete
+                    ? "complete"
+                    : ""
+              }`}
             >
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "#3E2723" }}>
                   Full Page Recitation Passed
                 </div>
                 <div style={{ fontSize: 11.5, color: "#6D4C41" }}>
-                  {currentEval.fullPageComplete
-                    ? `Verified complete for Mushaf Page ${currentPage}`
-                    : "Click right tick icon to approve full page"}
+                  {isFullPageBlocked
+                    ? "Blocked: clear Tanbeeh & Talqeen dots (0) to approve full page"
+                    : currentEval.fullPageComplete
+                      ? `Verified complete for Mushaf Page ${currentPage}`
+                      : "Click right tick icon to approve full page"}
                 </div>
               </div>
               <div className="hm-fullpage-icon">
