@@ -531,7 +531,8 @@ export default function HifzMarkingDashboard({
     }
   };
 
-  const handleWordClick = (ayahNumber, wordIndex, rawWord) => {
+  const handleWordClick = (ayah, wordIndex, rawWord) => {
+    const ayahNumber = ayah.number;
     const wordKey = `${currentPage}-${ayahNumber}-${wordIndex}`;
     setMistakeWordInput(rawWord);
 
@@ -539,21 +540,53 @@ export default function HifzMarkingDashboard({
       navigator.clipboard.writeText(rawWord).catch(() => {});
     }
 
+    const surahMeta = SURAH_LIST.find((s) => s.number === ayah?.surah?.number);
+    const modeObj = MARKING_MODES.find((m) => m.id === markingMode);
+
+    const existingMark = markedWords[wordKey];
+    const shouldRemove = activeBrush === "erase" || existingMark?.color === activeBrush;
+
     setMarkedWords((prev) => {
       const next = { ...prev };
-      if (activeBrush === "erase") {
+      if (shouldRemove) {
         delete next[wordKey];
-        showToast(`Cleared mark on "${rawWord}"`);
-      } else if (next[wordKey]?.color === activeBrush) {
-        delete next[wordKey];
-        showToast(`Copied "${rawWord}" & removed highlight`);
       } else {
         next[wordKey] = { color: activeBrush, word: rawWord };
-        setMistakeCategory(activeBrush);
-        showToast(`Marked "${rawWord}" (${activeBrush === "tanbeeh" ? "Tanbeeh" : "Talqeen"})`);
       }
       return next;
     });
+
+    if (shouldRemove) {
+      setMistakeLogs((prev) => prev.filter((item) => item.wordKey !== wordKey));
+      showToast(
+        activeBrush === "erase"
+          ? `Cleared mark & removed "${rawWord}"`
+          : `Unselected "${rawWord}" & removed from mistakes`
+      );
+    } else {
+      setMistakeCategory(activeBrush);
+      const newEntry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        wordKey,
+        page: currentPage,
+        mode: markingMode,
+        modeLabel: modeObj?.labelEn || markingMode,
+        juz: activeJuz,
+        surahNumber: ayah?.surah?.number || jadeedSurah,
+        surahNameEn: surahMeta?.nameEn || ayah?.surah?.englishName || "",
+        surahNameAr: surahMeta?.nameAr || ayah?.surah?.name || "",
+        ayahNumber: ayah?.numberInSurah || jadeedAyat,
+        date: studentInfo.date,
+        word: rawWord,
+        type: activeBrush,
+        ahkaam: selectedAhkaam.length > 0 ? [...selectedAhkaam] : ["General Recitation"],
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      setMistakeLogs((prev) => [newEntry, ...prev.filter((item) => item.wordKey !== wordKey)]);
+      showToast(
+        `Auto-added "${rawWord}" (${activeBrush === "tanbeeh" ? "Tanbeeh" : "Talqeen"})`
+      );
+    }
   };
 
   const toggleAhkaamOption = (label) => {
@@ -571,12 +604,17 @@ export default function HifzMarkingDashboard({
     }
 
     const modeObj = MARKING_MODES.find((m) => m.id === markingMode);
+    const surahMeta = SURAH_LIST.find((s) => s.number === Number(jadeedSurah));
     const newEntry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       page: currentPage,
       mode: markingMode,
       modeLabel: modeObj?.labelEn || markingMode,
       juz: activeJuz,
+      surahNumber: markingMode === "jadeed" ? Number(jadeedSurah) : undefined,
+      surahNameEn: markingMode === "jadeed" ? surahMeta?.nameEn : undefined,
+      surahNameAr: markingMode === "jadeed" ? surahMeta?.nameAr : undefined,
+      ayahNumber: markingMode === "jadeed" ? Number(jadeedAyat) : undefined,
       date: studentInfo.date,
       word: trimmedWord,
       type: mistakeCategory,
@@ -590,7 +628,17 @@ export default function HifzMarkingDashboard({
   };
 
   const handleRemoveMistakeEntry = (id) => {
-    setMistakeLogs((prev) => prev.filter((item) => item.id !== id));
+    setMistakeLogs((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.wordKey) {
+        setMarkedWords((mw) => {
+          const next = { ...mw };
+          delete next[target.wordKey];
+          return next;
+        });
+      }
+      return prev.filter((item) => item.id !== id);
+    });
   };
 
   // Save current session (creates new or updates active continued session)
@@ -775,8 +823,8 @@ export default function HifzMarkingDashboard({
 
   const getDotColorClass = (count) => {
     if (count > 5) return "dot-red";
-    if (count >= 3) return "dot-yellow";
-    return "dot-blue";
+    if (count > 1) return "dot-blue";
+    return "dot-yellow";
   };
 
   const isFullPageBlocked = currentEval.tanbeeh > 0 || currentEval.talqeen > 0;
@@ -1042,8 +1090,8 @@ export default function HifzMarkingDashboard({
                                 return (
                                   <React.Fragment key={wordKey}>
                                     <span
-                                      onClick={() => handleWordClick(ayah.number, wIdx, word)}
-                                      title="Click to highlight & copy word to Mistake Box"
+                                      onClick={() => handleWordClick(ayah, wIdx, word)}
+                                      title="Click to highlight & auto-log word"
                                       className={`hm-word ${mark?.color || ""}`}
                                       style={
                                         isTargetJadeedAyah && !mark
@@ -1874,17 +1922,17 @@ export default function HifzMarkingDashboard({
                     ))
                   )}
 
-                  <div style={{ textAlign: "center", fontSize: 11, color: "#64748B", marginTop: 8, marginBottom: 12 }}>
-                    ● 1–2 Blue &nbsp;•&nbsp; ● 3–5 Yellow &nbsp;•&nbsp; ● 6+ Red &nbsp;&nbsp;|&nbsp;&nbsp; ✓ = Verified / Full Page Passed
+                  <div style={{ textAlign: "center", fontSize: 11, color: "#795548", marginTop: 8, marginBottom: 12, fontWeight: 600 }}>
+                    ● 1 Yellow &nbsp;•&nbsp; ● 2–5 Blue &nbsp;•&nbsp; ● 6+ Red &nbsp;&nbsp;|&nbsp;&nbsp; ✓ = Verified / Full Page Passed
                   </div>
 
                   {/* PAGE-WISE MISTAKES & MULTI-SELECTED AHKAAM TABLE */}
                   <div style={{ marginTop: 14 }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: "#1E293B", textTransform: "uppercase", marginBottom: 4 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "#3E2723", textTransform: "uppercase", marginBottom: 4 }}>
                       Page-Wise Mistakes &amp; Tajweed Ahkaam ({mistakeLogs.length})
                     </div>
                     {mistakeLogs.length === 0 ? (
-                      <div style={{ fontSize: 12, color: "#64748B", fontStyle: "italic", padding: "8px 0" }}>
+                      <div style={{ fontSize: 12, color: "#795548", fontStyle: "italic", padding: "8px 0" }}>
                         No word mistakes logged in this session.
                       </div>
                     ) : (
@@ -1894,6 +1942,7 @@ export default function HifzMarkingDashboard({
                             <tr>
                               <th>Date</th>
                               <th>Mode / Juz</th>
+                              <th>Surah &amp; Ayat</th>
                               <th>Page</th>
                               <th>Mistake Word</th>
                               <th>Type</th>
@@ -1906,6 +1955,13 @@ export default function HifzMarkingDashboard({
                                 <td>{formatDisplayDate(m.date || studentInfo.date)}</td>
                                 <td>
                                   {m.modeLabel || "Hifz"} {m.juz ? `(Juz ${m.juz})` : ""}
+                                </td>
+                                <td style={{ fontWeight: 600 }}>
+                                  {m.surahNameEn
+                                    ? `Surah: ${m.surahNameEn}${m.ayahNumber ? `, Ayat: ${m.ayahNumber}` : ""}`
+                                    : m.mode === "jadeed"
+                                      ? `Surah: ${activeSurahObj.nameEn}, Ayat: ${jadeedAyat}`
+                                      : "—"}
                                 </td>
                                 <td style={{ fontWeight: 700 }}>P.{m.page}</td>
                                 <td dir="rtl" style={{ fontFamily: "'Amiri', serif", fontSize: 16, fontWeight: 700 }}>

@@ -759,16 +759,16 @@
   transition: transform 0.15s ease, background 0.2s ease;
 }
 
-/* 1-2 dots: Blue gel-pen color */
-.hm-eval-dot.dot-blue {
-  background: linear-gradient(135deg, #2563EB, #1D4ED8);
-  box-shadow: 0 0 0 2px #BFDBFE;
-}
-
-/* 3-5 dots: Yellow color */
+/* 1 dot: Yellow color */
 .hm-eval-dot.dot-yellow {
   background: linear-gradient(135deg, #FACC15, #CA8A04);
   box-shadow: 0 0 0 2px #FEF08A;
+}
+
+/* 2-5 dots: Blue gel-pen color */
+.hm-eval-dot.dot-blue {
+  background: linear-gradient(135deg, #2563EB, #1D4ED8);
+  box-shadow: 0 0 0 2px #BFDBFE;
 }
 
 /* Above 5 dots (6+): Red color */
@@ -1238,10 +1238,11 @@
 
 .hm-export-sheet {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 12px;
+  border: 1.5px solid #D4AF37;
+  border-radius: 14px;
   padding: 20px 18px;
-  color: #0F172A;
+  color: #3E2723;
+  box-shadow: 0 8px 24px -10px rgba(62, 39, 35, 0.12);
 }
 
 .hm-export-sheet-header {
@@ -1249,10 +1250,10 @@
   font-size: 17px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: #1E293B;
+  color: #3E2723;
   padding-bottom: 10px;
   margin-bottom: 14px;
-  border-bottom: 1.5px solid #E2E8F0;
+  border-bottom: 2px solid #D4AF37;
 }
 
 .hm-export-block {
@@ -1263,7 +1264,7 @@
   text-align: right;
   font-size: 13px;
   font-weight: 800;
-  color: #1E293B;
+  color: #5D4037;
   margin-bottom: 5px;
   display: flex;
   align-items: center;
@@ -1286,30 +1287,31 @@
 
 .hm-export-grid-table th,
 .hm-export-grid-table td {
-  border: 1px solid #CBD5E1;
+  border: 1px solid #E5D29A;
   text-align: center;
   vertical-align: middle;
   height: 28px;
   padding: 2px;
+  background: #FFFFFF;
 }
 
 .hm-export-grid-table th {
-  background: #F8FAFC;
+  background: #FDF8EB;
   font-weight: 800;
-  color: #1E293B;
+  color: #3E2723;
 }
 
 .hm-export-row-label {
-  width: 105px !important;
-  background: #1E293B !important;
-  color: #FFFFFF !important;
+  width: 110px !important;
+  background: linear-gradient(135deg, #3E2723 0%, #5D4037 100%) !important;
+  color: #FDE68A !important;
   font-weight: 800;
   font-size: 10.5px;
   letter-spacing: 0.03em;
 }
 
 .hm-export-cell-tinted {
-  background: #E2E8F0;
+  background: #FAF0D7 !important;
 }
 
 .hm-export-dots {
@@ -1342,12 +1344,13 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 
 .hm-export-mistakes-table th {
-  background: #1E293B;
-  color: #FFFFFF;
+  background: linear-gradient(135deg, #3E2723 0%, #5D4037 100%);
+  color: #FDE68A;
+  border: 1px solid #C59B27;
   padding: 8px 10px;
   text-align: left;
   font-size: 11px;
@@ -1356,9 +1359,14 @@
 }
 
 .hm-export-mistakes-table td {
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E5D29A;
   padding: 7px 10px;
-  color: #1E293B;
+  color: #3E2723;
+  background: #FFFFFF;
+}
+
+.hm-export-mistakes-table tbody tr:nth-child(even) td {
+  background: #FFFDF7;
 }
 
 .hm-saved-sessions-strip {
