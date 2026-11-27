@@ -64,6 +64,54 @@ public class ParentJadwalWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    private static final String[] SURAH_NAMES = {
+        "", "Al-Fatiha", "Al-Baqarah", "Aal-e-Imran", "An-Nisa", "Al-Ma'idah", "Al-An'am",
+        "Al-A'raf", "Al-Anfal", "At-Tawbah", "Yunus", "Hud", "Yusuf", "Ar-Ra'd", "Ibrahim",
+        "Al-Hijr", "An-Nahl", "Al-Isra", "Al-Kahf", "Maryam", "Ta-Ha", "Al-Anbiya",
+        "Al-Hajj", "Al-Mu'minun", "An-Nur", "Al-Furqan", "Ash-Shu'ara", "An-Naml",
+        "Al-Qasas", "Al-Ankabut", "Ar-Rum", "Luqman", "As-Sajdah", "Al-Ahzab", "Saba",
+        "Fatir", "Ya-Sin", "As-Saffat", "Sad", "Az-Zumar", "Ghafir", "Fussilat",
+        "Ash-Shura", "Az-Zukhruf", "Ad-Dukhan", "Al-Jathiyah", "Al-Ahqaf", "Muhammad",
+        "Al-Fath", "Al-Hujurat", "Qaf", "Adh-Dhariyat", "At-Tur", "An-Najm", "Al-Qamar",
+        "Ar-Rahman", "Al-Waqi'ah", "Al-Hadid", "Al-Mujadilah", "Al-Hashr", "Al-Mumtahanah",
+        "As-Saff", "Al-Jumu'ah", "Al-Munafiqun", "At-Taghabun", "At-Talaq", "At-Tahrim",
+        "Al-Mulk", "Al-Qalam", "Al-Haqqah", "Al-Ma'arij", "Nuh", "Al-Jinn", "Al-Muzzammil",
+        "Al-Muddaththir", "Al-Qiyamah", "Al-Insan", "Al-Mursalat", "An-Naba", "An-Nazi'at",
+        "Abasa", "At-Takwir", "Al-Infitar", "Al-Mutaffifin", "Al-Inshiqaq", "Al-Buruj",
+        "At-Tariq", "Al-Ala", "Al-Ghashiyah", "Al-Fajr", "Al-Balad", "Ash-Shams",
+        "Al-Layl", "Ad-Duha", "Ash-Sharh", "At-Tin", "Al-Alaq", "Al-Qadr", "Al-Bayyinah",
+        "Az-Zalzalah", "Al-Adiyat", "Al-Qari'ah", "At-Takathur", "Al-Asr", "Al-Humazah",
+        "Al-Fil", "Quraysh", "Al-Ma'un", "Al-Kawthar", "Al-Kafirun", "An-Nasr",
+        "Al-Masad", "Al-Ikhlas", "Al-Falaq", "An-Nas"
+    };
+
+    private static String formatJadeedSurahAyat(String raw) {
+        String s = clean(raw);
+        if (s.isEmpty()) return "—";
+        if (s.contains(":")) {
+            String[] parts = s.split(":", 2);
+            try {
+                int surahNum = Integer.parseInt(parts[0].trim());
+                String ayat = parts[1].trim();
+                if (surahNum >= 1 && surahNum < SURAH_NAMES.length) {
+                    String surahName = SURAH_NAMES[surahNum];
+                    if (!ayat.isEmpty()) {
+                        return "Surah: " + surahName + ", Ayat: " + ayat;
+                    }
+                    return "Surah: " + surahName;
+                }
+            } catch (NumberFormatException ignored) {}
+        } else {
+            try {
+                int surahNum = Integer.parseInt(s);
+                if (surahNum >= 1 && surahNum < SURAH_NAMES.length) {
+                    return "Surah: " + SURAH_NAMES[surahNum];
+                }
+            } catch (NumberFormatException ignored) {}
+        }
+        return s;
+    }
+
     private static String clean(String v) {
         return v == null ? "" : v.trim();
     }
@@ -128,7 +176,7 @@ public class ParentJadwalWidgetProvider extends AppWidgetProvider {
             }
 
             views.setTextViewText(R.id.jadwal_val_murajah, murajahDisplay);
-            views.setTextViewText(R.id.jadwal_val_jadeed, !jadeed.isEmpty() ? jadeed : "—");
+            views.setTextViewText(R.id.jadwal_val_jadeed, formatJadeedSurahAyat(jadeed));
             views.setTextViewText(R.id.jadwal_val_juzhali, !juzhali.isEmpty() ? juzhali : "—");
 
             views.setTextViewTextSize(R.id.jadwal_val_murajah, TypedValue.COMPLEX_UNIT_SP, isCompact ? 11f : (isTall ? 13.5f : 12f));
