@@ -1116,3 +1116,289 @@
 }
 .dark-mode .hm-surah-banner-title,
 .dark-mode .hm-bismillah { color: #fde68a; }
+
+/* ========================================================================= */
+/* 4 MARKING MODE TABS (Al-Kanz Arabic + English)                            */
+/* ========================================================================= */
+.hm-mode-tabs-card {
+  border-radius: 22px;
+  border: 1.5px solid rgba(212, 175, 55, 0.42);
+  background: linear-gradient(135deg, #FFFFFF 0%, #FDF9EE 100%);
+  padding: 14px;
+  box-shadow: 0 10px 26px -12px rgba(62, 39, 35, 0.12);
+}
+
+.hm-mode-tabs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hm-mode-tab-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(212, 175, 55, 0.35);
+  background: #FDFBF7;
+  padding: 9px 6px;
+  cursor: pointer;
+  color: #5D4037;
+  transition: all 0.18s ease;
+}
+
+.hm-mode-tab-btn:hover {
+  border-color: #C59B27;
+  background: #FFF9E8;
+}
+
+.hm-mode-tab-btn.active {
+  background: linear-gradient(135deg, #C59B27 0%, #8C6812 100%);
+  border-color: #8C6812;
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(140, 104, 18, 0.28);
+}
+
+.hm-mode-tab-ar {
+  font-family: 'Al-Kanz', 'Kanz al Marjaan', 'Amiri', serif;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.hm-mode-tab-en {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.hm-mode-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(212, 175, 55, 0.25);
+}
+
+.hm-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hm-mode-select {
+  flex: 1;
+  min-width: 140px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(212, 175, 55, 0.42);
+  background: #FFFFFF;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3E2723;
+  outline: none;
+}
+
+.hm-save-session-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1.5px solid #059669;
+  background: #059669;
+  color: #FFFFFF;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.hm-save-session-btn:hover {
+  filter: brightness(1.06);
+}
+
+/* ========================================================================= */
+/* EXPORT SHEET (20-Column Juz Page Grid + Mistakes Table)                   */
+/* ========================================================================= */
+.hm-export-modal-card {
+  width: 100%;
+  max-width: 1020px;
+  max-height: 92vh;
+  overflow-y: auto;
+  border-radius: 24px;
+  border: 2px solid #C59B27;
+  background: #FDFBF7;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+}
+
+.hm-export-sheet {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 20px 18px;
+  color: #0F172A;
+}
+
+.hm-export-sheet-header {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #1E293B;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1.5px solid #E2E8F0;
+}
+
+.hm-export-block {
+  margin-bottom: 16px;
+}
+
+.hm-export-block-title {
+  text-align: right;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1E293B;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hm-export-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.hm-export-grid-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11px;
+}
+
+.hm-export-grid-table th,
+.hm-export-grid-table td {
+  border: 1px solid #CBD5E1;
+  text-align: center;
+  vertical-align: middle;
+  height: 28px;
+  padding: 2px;
+}
+
+.hm-export-grid-table th {
+  background: #F8FAFC;
+  font-weight: 800;
+  color: #1E293B;
+}
+
+.hm-export-row-label {
+  width: 105px !important;
+  background: #1E293B !important;
+  color: #FFFFFF !important;
+  font-weight: 800;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+
+.hm-export-cell-tinted {
+  background: #E2E8F0;
+}
+
+.hm-export-dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+}
+
+.hm-export-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.hm-export-dot.dot-blue { background: #2563EB; }
+.hm-export-dot.dot-yellow { background: #EAB308; }
+.hm-export-dot.dot-red { background: #DC2626; }
+
+.hm-export-check {
+  color: #16A34A;
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.hm-export-mistakes-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 14px;
+}
+
+.hm-export-mistakes-table th {
+  background: #1E293B;
+  color: #FFFFFF;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hm-export-mistakes-table td {
+  border: 1px solid #E2E8F0;
+  padding: 7px 10px;
+  color: #1E293B;
+}
+
+.hm-saved-sessions-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.hm-saved-session-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: #FFFFFF;
+  padding: 10px 12px;
+}
+
+@media (max-width: 639px) {
+  .hm-mode-tabs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hm-export-modal-card {
+    padding: 12px;
+  }
+}
+
+.dark-mode .hm-mode-tabs-card,
+.dark-mode .hm-saved-session-row {
+  background: #0f172a;
+  border-color: rgba(197, 160, 89, 0.35);
+}
+.dark-mode .hm-mode-tab-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+.dark-mode .hm-mode-select {
+  background: #1e293b;
+  color: #f8fafc;
+}
