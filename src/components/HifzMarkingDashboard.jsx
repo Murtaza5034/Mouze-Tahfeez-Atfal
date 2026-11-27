@@ -2161,12 +2161,7 @@ export default function HifzMarkingDashboard({
                                     </td>
                                   );
                                 })}
-                                <td className="hm-export-row-label">
-                                  <div className="hm-export-row-label-inner">
-                                    <span dir="ltr">TANBIH</span>
-                                    <span dir="rtl" className="hm-export-row-ar">(تنبيه)</span>
-                                  </div>
-                                </td>
+                                <td className="hm-export-row-label">TANBIH</td>
                               </tr>
 
                               {/* TALQEEN ROW */}
@@ -2189,12 +2184,7 @@ export default function HifzMarkingDashboard({
                                     </td>
                                   );
                                 })}
-                                <td className="hm-export-row-label">
-                                  <div className="hm-export-row-label-inner">
-                                    <span dir="ltr">TALQEEN</span>
-                                    <span dir="rtl" className="hm-export-row-ar">(تلقين)</span>
-                                  </div>
-                                </td>
+                                <td className="hm-export-row-label">TALQEEN</td>
                               </tr>
                             </tbody>
                           </table>

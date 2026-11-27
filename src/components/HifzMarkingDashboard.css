@@ -1302,14 +1302,15 @@
 }
 
 .hm-export-row-label {
-  width: 126px !important;
+  width: 92px !important;
   background: linear-gradient(135deg, #3E2723 0%, #5D4037 100%) !important;
   color: #FDE68A !important;
   font-weight: 800;
-  font-size: 10px;
-  letter-spacing: 0.03em;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
   padding: 2px 6px !important;
   white-space: nowrap;
+  text-align: center;
 }
 
 .hm-export-row-label-inner {
