@@ -1319,14 +1319,17 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2.5px;
+  gap: 1.5px;
+  max-width: 100%;
+  line-height: 1;
 }
 
 .hm-export-dot {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .hm-export-dot.dot-blue { background: #2563EB; }
