@@ -155,6 +155,7 @@ import AsbaaqAttendanceHistoryCard from "./components/AsbaaqAttendanceHistoryCar
 import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
 import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
+import ParentHomeScreenWidgetsCard from "./components/ParentHomeScreenWidgetsCard";
 import { syncDataToNativeWidgets, syncParentDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
 import AdminTeacherAttendanceManager from "./components/AdminTeacherAttendanceManager";
 import AdminTeacherAttendanceSettings from "./components/AdminTeacherAttendanceSettings";
@@ -7701,6 +7702,7 @@ function SettingsPage({
   selectedGroup = "",
   teacherIdentity = "",
   isKibarTeacher = false,
+  parentWidgetSummary = null,
 }) {
   const [showAppLockSetup, setShowAppLockSetup] = useState(false);
   const [activeTab, setActiveTab] = useState("Dark mode");
@@ -7710,7 +7712,7 @@ function SettingsPage({
     "App themes",
     "Notifications",
     "Animations",
-    ...(role === "teacher" ? ["Widgets"] : []),
+    ...(role === "teacher" || role === "parents" || role === "kibar-student" ? ["Widgets"] : []),
     "Security",
     "Support",
     "About",
@@ -7904,7 +7906,10 @@ function SettingsPage({
     Widgets: {
       icon: LayoutGrid,
       title: "Widgets",
-      desc: "Configure Android home screen widgets for student & teacher attendance.",
+      desc:
+        role === "teacher"
+          ? "Configure Android home screen widgets for student & teacher attendance."
+          : "Configure Android home screen widgets for Today's Jadwal & Result Summary.",
     },
     Security: {
       icon: Lock,
@@ -8081,8 +8086,9 @@ function SettingsPage({
                 <>
                   <h3>Home Screen Widgets</h3>
                   <p>
-                    Configure quick-access Android widgets for student & teacher
-                    attendance.
+                    {role === "teacher"
+                      ? "Configure quick-access Android widgets for student & teacher attendance."
+                      : "Configure quick-access Android widgets for Today's Jadwal & Weekly Result Summary."}
                   </p>
                 </>
               )}
@@ -8436,16 +8442,25 @@ function SettingsPage({
             )}
             {activeTab === "Widgets" && (
               <div className="settings-tab-pane">
-                <TeacherHomeScreenWidgetsCard
-                  onShowAction={onShowAction}
-                  overviewStudents={overviewStudents}
-                  studentAttendance={studentAttendance}
-                  currentDate={currentDate}
-                  selectedGroup={selectedGroup}
-                  teacherIdentity={teacherIdentity}
-                  user={user}
-                  isKibarTeacher={isKibarTeacher}
-                />
+                {role === "teacher" ? (
+                  <TeacherHomeScreenWidgetsCard
+                    onShowAction={onShowAction}
+                    overviewStudents={overviewStudents}
+                    studentAttendance={studentAttendance}
+                    currentDate={currentDate}
+                    selectedGroup={selectedGroup}
+                    teacherIdentity={teacherIdentity}
+                    user={user}
+                    isKibarTeacher={isKibarTeacher}
+                  />
+                ) : (
+                  <ParentHomeScreenWidgetsCard
+                    onShowAction={onShowAction}
+                    studentProfile={studentProfile}
+                    user={user}
+                    parentWidgetSummary={parentWidgetSummary}
+                  />
+                )}
               </div>
             )}
             {activeTab === "Support" && (
@@ -13618,81 +13633,85 @@ function ParentPortal({
     [schoolData, allProfiles, parentData, parentMarhalaCache],
   );
 
+  // Compute Parent's active child Today's Jadwal & Result Summary payload for native widgets & Settings tab
+  const parentWidgetSummary = useMemo(() => {
+    const sid = studentProfile?.student_id || studentProfile?.id || "";
+    const uid = user?.id || studentProfile?.user_id || studentProfile?.parent_user_id || "";
+    const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const todayKey = dayNames[new Date().getDay()] || "MONDAY";
+    const row = readJadwalData?.[todayKey] || {};
+    const cleanStr = (v) => String(v ?? "").trim();
+    const juz1 = cleanStr(row.juz1);
+    const juz2 = cleanStr(row.juz2);
+    const juz3 = cleanStr(row.juz3);
+    const juz4 = cleanStr(row.juz4);
+    const murajah = cleanStr(row.murajah);
+    const jadeed = cleanStr(row.jadeed);
+    const juzhali = cleanStr(row.juzhali);
+    const star = cleanStr(row.star);
+    const isJadwalFilled = Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star);
+
+    const effRes = weeklyResult || studentProfile?.latestResult || null;
+    const marhalaInfo = getParentMarhalaRank(studentProfile, effRes);
+    const overallRankVal = effRes?.computedRank || effRes?.weeklyRank || studentProfile?.latestResult?.computedRank || null;
+    const pagesRaw = cleanStr(effRes?.total_jadeed_pages);
+    const unitRaw = cleanStr(effRes?.total_jadeed_unit);
+    const unitLabel = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
+    const totalJadeedDisplay = pagesRaw ? `${pagesRaw} ${unitLabel}` : "—";
+    const weeklyScoreVal = effRes
+      ? Number(
+          effRes.total_score ??
+            (Number(effRes.murajazah) || 0) +
+              (Number(effRes.juz_hali) || 0) +
+              (Number(effRes.takhteet) || 0) +
+              (Number(effRes.jadeed) || 0),
+        )
+      : 0;
+
+    return {
+      studentId: String(sid),
+      userId: String(uid),
+      studentName: studentProfile?.name || studentProfile?.full_name || studentProfile?.student_name || "Student",
+      section: studentProfile?.is_kibar || studentProfile?.section === "kibar" ? "kibar" : "atfal",
+      todayJadwal: {
+        dayKey: todayKey,
+        mode: readJadwalMode || "juz-wise",
+        filled: isJadwalFilled,
+        juz1,
+        juz2,
+        juz3,
+        juz4,
+        murajah,
+        jadeed,
+        juzhali,
+        star,
+      },
+      resultSummary: {
+        hasResult: Boolean(effRes),
+        weekDate: cleanStr(effRes?.week_date),
+        weeklyScore: weeklyScoreVal,
+        maxScore: 100,
+        murajazah: Number(effRes?.murajazah) || 0,
+        juzHali: Number(effRes?.juz_hali) || 0,
+        takhteet: Number(effRes?.takhteet) || 0,
+        jadeed: Number(effRes?.jadeed) || 0,
+        totalJadeedPages: pagesRaw,
+        totalJadeedUnit: unitLabel,
+        totalJadeedDisplay,
+        marhalaRank: marhalaInfo?.rank ?? null,
+        marhalaName: marhalaInfo?.marhala || "",
+        overallRank: overallRankVal ? Number(overallRankVal) : null,
+      },
+    };
+  }, [studentProfile, user?.id, readJadwalData, readJadwalMode, weeklyResult, getParentMarhalaRank]);
+
   // Sync Parent's active child Today's Jadwal & Result Summary to Android Home Screen Widgets
   useEffect(() => {
     try {
-      const sid = studentProfile?.student_id || studentProfile?.id;
-      const uid = user?.id || studentProfile?.user_id || studentProfile?.parent_user_id;
-      if (!sid || !uid) return;
-
-      const dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
-      const todayKey = dayNames[new Date().getDay()] || "MONDAY";
-      const row = readJadwalData?.[todayKey] || {};
-      const cleanStr = (v) => String(v ?? "").trim();
-      const juz1 = cleanStr(row.juz1);
-      const juz2 = cleanStr(row.juz2);
-      const juz3 = cleanStr(row.juz3);
-      const juz4 = cleanStr(row.juz4);
-      const murajah = cleanStr(row.murajah);
-      const jadeed = cleanStr(row.jadeed);
-      const juzhali = cleanStr(row.juzhali);
-      const star = cleanStr(row.star);
-      const isJadwalFilled = Boolean(juz1 || juz2 || juz3 || juz4 || murajah || jadeed || juzhali || star);
-
-      const effRes = weeklyResult || studentProfile?.latestResult || null;
-      const marhalaInfo = getParentMarhalaRank(studentProfile, effRes);
-      const overallRankVal = effRes?.computedRank || effRes?.weeklyRank || studentProfile?.latestResult?.computedRank || null;
-      const pagesRaw = cleanStr(effRes?.total_jadeed_pages);
-      const unitRaw = cleanStr(effRes?.total_jadeed_unit);
-      const unitLabel = unitRaw.startsWith("سطر") || /satar/i.test(unitRaw) ? "Satar" : "Safah";
-      const totalJadeedDisplay = pagesRaw ? `${pagesRaw} ${unitLabel}` : "—";
-      const weeklyScoreVal = effRes
-        ? Number(
-            effRes.total_score ??
-              (Number(effRes.murajazah) || 0) +
-                (Number(effRes.juz_hali) || 0) +
-                (Number(effRes.takhteet) || 0) +
-                (Number(effRes.jadeed) || 0),
-          )
-        : 0;
-
-      syncParentDataToNativeWidgets({
-        studentId: String(sid),
-        userId: String(uid),
-        studentName: studentProfile?.name || studentProfile?.full_name || studentProfile?.student_name || "Student",
-        section: studentProfile?.is_kibar || studentProfile?.section === "kibar" ? "kibar" : "atfal",
-        todayJadwal: {
-          dayKey: todayKey,
-          mode: readJadwalMode || "juz-wise",
-          filled: isJadwalFilled,
-          juz1,
-          juz2,
-          juz3,
-          juz4,
-          murajah,
-          jadeed,
-          juzhali,
-          star,
-        },
-        resultSummary: {
-          hasResult: Boolean(effRes),
-          weekDate: cleanStr(effRes?.week_date),
-          weeklyScore: weeklyScoreVal,
-          maxScore: 100,
-          murajazah: Number(effRes?.murajazah) || 0,
-          juzHali: Number(effRes?.juz_hali) || 0,
-          takhteet: Number(effRes?.takhteet) || 0,
-          jadeed: Number(effRes?.jadeed) || 0,
-          totalJadeedPages: pagesRaw,
-          totalJadeedUnit: unitLabel,
-          totalJadeedDisplay,
-          marhalaRank: marhalaInfo?.rank ?? null,
-          marhalaName: marhalaInfo?.marhala || "",
-          overallRank: overallRankVal ? Number(overallRankVal) : null,
-        },
-      });
+      if (!parentWidgetSummary?.studentId || !parentWidgetSummary?.userId) return;
+      syncParentDataToNativeWidgets(parentWidgetSummary);
     } catch (_) {}
-  }, [studentProfile, user?.id, readJadwalData, readJadwalMode, weeklyResult, getParentMarhalaRank]);
+  }, [parentWidgetSummary]);
 
   // Auto-select chat when navigating directly to Online Tahfeez (e.g. from FCM push click)
   useEffect(() => {
@@ -16803,6 +16822,7 @@ function ParentPortal({
             onShowAction={showAction}
             appLockEnabled={appLockEnabled}
             onAppLockToggle={onAppLockToggle}
+            parentWidgetSummary={parentWidgetSummary}
           />
         ) : null}
 
