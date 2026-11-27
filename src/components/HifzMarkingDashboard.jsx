@@ -886,15 +886,47 @@ export default function HifzMarkingDashboard({
     });
   }, [mistakeLogs, studentInfo.date, activeSurahObj.nameEn, jadeedAyat]);
 
-  const captureExportSheetCanvas = async (targetWidth = 1080, scale = 1) => {
+  const captureExportSheetCanvas = async (targetWidth = 1080, scale = 2) => {
     if (!exportSheetRef.current) return null;
     return html2canvas(exportSheetRef.current, {
       scale,
       width: targetWidth,
       windowWidth: targetWidth,
+      scrollX: 0,
+      scrollY: 0,
       backgroundColor: "#FFFFFF",
       useCORS: true,
       onclone: (clonedDoc) => {
+        clonedDoc.documentElement.style.background = "#FFFFFF";
+        clonedDoc.body.style.background = "#FFFFFF";
+        clonedDoc.body.style.margin = "0";
+        clonedDoc.body.style.padding = "0";
+
+        const overlay = clonedDoc.querySelector(".hm-export-modal-overlay");
+        if (overlay) {
+          overlay.style.position = "static";
+          overlay.style.display = "block";
+          overlay.style.padding = "0";
+          overlay.style.margin = "0";
+          overlay.style.background = "#FFFFFF";
+          overlay.style.width = `${targetWidth}px`;
+          overlay.style.height = "auto";
+          overlay.style.overflow = "visible";
+        }
+        const card = clonedDoc.querySelector(".hm-export-modal-card");
+        if (card) {
+          card.style.position = "static";
+          card.style.width = `${targetWidth}px`;
+          card.style.maxWidth = "none";
+          card.style.maxHeight = "none";
+          card.style.padding = "0";
+          card.style.margin = "0";
+          card.style.border = "none";
+          card.style.borderRadius = "0";
+          card.style.boxShadow = "none";
+          card.style.background = "#FFFFFF";
+          card.style.overflow = "visible";
+        }
         const sheet = clonedDoc.querySelector(".hm-export-sheet");
         if (sheet) {
           sheet.style.width = `${targetWidth}px`;
@@ -903,6 +935,8 @@ export default function HifzMarkingDashboard({
           sheet.style.padding = "22px 24px";
           sheet.style.boxSizing = "border-box";
           sheet.style.overflow = "visible";
+          sheet.style.boxShadow = "none";
+          sheet.style.background = "#FFFFFF";
           sheet.style.borderRadius = "12px";
         }
         clonedDoc.querySelectorAll(".hm-export-table-wrap").forEach((wrap) => {
@@ -920,7 +954,7 @@ export default function HifzMarkingDashboard({
   const handleDownloadExportPng = async () => {
     if (!exportSheetRef.current) return;
     try {
-      const canvas = await captureExportSheetCanvas(1080, 1.5);
+      const canvas = await captureExportSheetCanvas(1080, 2);
       if (!canvas) return;
       const link = document.createElement("a");
       link.download = `Hifz_Marking_${(studentInfo.name || "Student").replace(/\s+/g, "_")}_${studentInfo.date}.png`;
@@ -935,12 +969,12 @@ export default function HifzMarkingDashboard({
   const handleDownloadExportPdf = async () => {
     if (!exportSheetRef.current) return;
     try {
-      showToast("Generating 1080p PDF report...");
-      // Medium quality 1080px width capture of ONLY the export sheet container
-      const canvas = await captureExportSheetCanvas(1080, 1);
+      showToast("Generating high-resolution PDF report...");
+      // High-resolution 2x capture at 1080px width (2160px effective) of ONLY the export sheet
+      const canvas = await captureExportSheetCanvas(1080, 2);
       if (!canvas) return;
 
-      const imgData = canvas.toDataURL("image/jpeg", 0.85);
+      const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "mm",
@@ -950,7 +984,7 @@ export default function HifzMarkingDashboard({
 
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 10;
+      const margin = 8;
       const usableWidth = pageWidth - margin * 2;
       const usableHeight = pageHeight - margin * 2;
       const imgHeightMm = (canvas.height * usableWidth) / canvas.width;
@@ -958,19 +992,19 @@ export default function HifzMarkingDashboard({
       let heightLeft = imgHeightMm;
       let position = margin;
 
-      pdf.addImage(imgData, "JPEG", margin, position, usableWidth, imgHeightMm, undefined, "MEDIUM");
+      pdf.addImage(imgData, "PNG", margin, position, usableWidth, imgHeightMm, undefined, "FAST");
       heightLeft -= usableHeight;
 
       while (heightLeft > 1) {
         position = margin - (imgHeightMm - heightLeft);
         pdf.addPage();
-        pdf.addImage(imgData, "JPEG", margin, position, usableWidth, imgHeightMm, undefined, "MEDIUM");
+        pdf.addImage(imgData, "PNG", margin, position, usableWidth, imgHeightMm, undefined, "FAST");
         heightLeft -= usableHeight;
       }
 
       const fileName = `Hifz_Marking_${(studentInfo.name || "Student").replace(/\s+/g, "_")}_${studentInfo.date}.pdf`;
       pdf.save(fileName);
-      showToast("PDF report downloaded!");
+      showToast("High-resolution PDF downloaded!");
     } catch (_) {
       showToast("Could not generate PDF report");
     }
@@ -2088,8 +2122,11 @@ export default function HifzMarkingDashboard({
                           <span style={{ fontSize: 11, color: "#64748B", fontWeight: 600 }}>
                             {studentInfo.division}
                           </span>
-                          <span style={{ fontFamily: "'Al-Kanz', 'Plus Jakarta Sans', sans-serif", direction: "ltr", unicodeBidi: "isolate" }}>
-                            {block.modeTitle} - <bdi dir="rtl">{block.juzAr}</bdi> (P1 - P20)
+                          <span style={{ fontFamily: "'Al-Kanz', 'Plus Jakarta Sans', sans-serif", display: "inline-flex", alignItems: "center", gap: 5, direction: "ltr" }}>
+                            <span dir="ltr">{block.modeTitle}</span>
+                            <span>-</span>
+                            <span dir="rtl">{block.juzAr}</span>
+                            <span dir="ltr">(P1 - P20)</span>
                           </span>
                         </div>
 
@@ -2124,7 +2161,12 @@ export default function HifzMarkingDashboard({
                                     </td>
                                   );
                                 })}
-                                <td className="hm-export-row-label">TANBIH (تنبيه)</td>
+                                <td className="hm-export-row-label">
+                                  <div className="hm-export-row-label-inner">
+                                    <span dir="ltr">TANBIH</span>
+                                    <span dir="rtl" className="hm-export-row-ar">(تنبيه)</span>
+                                  </div>
+                                </td>
                               </tr>
 
                               {/* TALQEEN ROW */}
@@ -2147,7 +2189,12 @@ export default function HifzMarkingDashboard({
                                     </td>
                                   );
                                 })}
-                                <td className="hm-export-row-label">TALQEEN (تلقين)</td>
+                                <td className="hm-export-row-label">
+                                  <div className="hm-export-row-label-inner">
+                                    <span dir="ltr">TALQEEN</span>
+                                    <span dir="rtl" className="hm-export-row-ar">(تلقين)</span>
+                                  </div>
+                                </td>
                               </tr>
                             </tbody>
                           </table>
