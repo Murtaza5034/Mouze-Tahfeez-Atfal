@@ -28,6 +28,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 import { getAyahPage, getJuzFromPage } from "../SelfJadwal";
 import "./HifzMarkingDashboard.css";
 
@@ -885,14 +886,42 @@ export default function HifzMarkingDashboard({
     });
   }, [mistakeLogs, studentInfo.date, activeSurahObj.nameEn, jadeedAyat]);
 
+  const captureExportSheetCanvas = async (targetWidth = 1080, scale = 1) => {
+    if (!exportSheetRef.current) return null;
+    return html2canvas(exportSheetRef.current, {
+      scale,
+      width: targetWidth,
+      windowWidth: targetWidth,
+      backgroundColor: "#FFFFFF",
+      useCORS: true,
+      onclone: (clonedDoc) => {
+        const sheet = clonedDoc.querySelector(".hm-export-sheet");
+        if (sheet) {
+          sheet.style.width = `${targetWidth}px`;
+          sheet.style.maxWidth = "none";
+          sheet.style.margin = "0";
+          sheet.style.padding = "22px 24px";
+          sheet.style.boxSizing = "border-box";
+          sheet.style.overflow = "visible";
+          sheet.style.borderRadius = "12px";
+        }
+        clonedDoc.querySelectorAll(".hm-export-table-wrap").forEach((wrap) => {
+          wrap.style.overflow = "visible";
+          wrap.style.width = "100%";
+        });
+        clonedDoc.querySelectorAll(".hm-export-grid-table").forEach((tbl) => {
+          tbl.style.width = "100%";
+          tbl.style.minWidth = "0";
+        });
+      },
+    });
+  };
+
   const handleDownloadExportPng = async () => {
     if (!exportSheetRef.current) return;
     try {
-      const canvas = await html2canvas(exportSheetRef.current, {
-        scale: 2,
-        backgroundColor: "#FFFFFF",
-        useCORS: true,
-      });
+      const canvas = await captureExportSheetCanvas(1080, 1.5);
+      if (!canvas) return;
       const link = document.createElement("a");
       link.download = `Hifz_Marking_${(studentInfo.name || "Student").replace(/\s+/g, "_")}_${studentInfo.date}.png`;
       link.href = canvas.toDataURL("image/png");
@@ -900,6 +929,50 @@ export default function HifzMarkingDashboard({
       showToast("Exported report image downloaded!");
     } catch (_) {
       showToast("Could not generate PNG image");
+    }
+  };
+
+  const handleDownloadExportPdf = async () => {
+    if (!exportSheetRef.current) return;
+    try {
+      showToast("Generating 1080p PDF report...");
+      // Medium quality 1080px width capture of ONLY the export sheet container
+      const canvas = await captureExportSheetCanvas(1080, 1);
+      if (!canvas) return;
+
+      const imgData = canvas.toDataURL("image/jpeg", 0.85);
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const usableWidth = pageWidth - margin * 2;
+      const usableHeight = pageHeight - margin * 2;
+      const imgHeightMm = (canvas.height * usableWidth) / canvas.width;
+
+      let heightLeft = imgHeightMm;
+      let position = margin;
+
+      pdf.addImage(imgData, "JPEG", margin, position, usableWidth, imgHeightMm, undefined, "MEDIUM");
+      heightLeft -= usableHeight;
+
+      while (heightLeft > 1) {
+        position = margin - (imgHeightMm - heightLeft);
+        pdf.addPage();
+        pdf.addImage(imgData, "JPEG", margin, position, usableWidth, imgHeightMm, undefined, "MEDIUM");
+        heightLeft -= usableHeight;
+      }
+
+      const fileName = `Hifz_Marking_${(studentInfo.name || "Student").replace(/\s+/g, "_")}_${studentInfo.date}.pdf`;
+      pdf.save(fileName);
+      showToast("PDF report downloaded!");
+    } catch (_) {
+      showToast("Could not generate PDF report");
     }
   };
 
@@ -2172,8 +2245,8 @@ export default function HifzMarkingDashboard({
                     <button type="button" onClick={handleCopyReport} className="hm-nav-btn">
                       <Copy size={14} /> Copy Text
                     </button>
-                    <button type="button" onClick={() => window.print()} className="hm-nav-btn">
-                      <Printer size={14} /> Print / PDF
+                    <button type="button" onClick={handleDownloadExportPdf} className="hm-nav-btn">
+                      <Printer size={14} /> Export PDF
                     </button>
                     <button type="button" onClick={handleDownloadExportPng} className="hm-report-btn">
                       <Download size={14} color="#D4AF37" /> Export PNG Sheet
