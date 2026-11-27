@@ -28,6 +28,7 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  Highlighter,
   CheckCircle2,
   Camera,
   Clock,
@@ -156,6 +157,7 @@ import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
 import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
 import ParentHomeScreenWidgetsCard from "./components/ParentHomeScreenWidgetsCard";
+const LazyHifzMarkingDashboard = React.lazy(() => import("./components/HifzMarkingDashboard"));
 import { syncDataToNativeWidgets, syncParentDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
 import AdminTeacherAttendanceManager from "./components/AdminTeacherAttendanceManager";
 import AdminTeacherAttendanceSettings from "./components/AdminTeacherAttendanceSettings";
@@ -41249,6 +41251,7 @@ function TeacherPortal({
           {[
             { id: "BadalEntry", label: "Badal Entry", icon: ArrowLeftRight },
             { id: "Quran Ikhtebar", label: "Quran", icon: BookOpen },
+            { id: "Hifz Marking", label: "Hifz Marking", icon: Highlighter },
             ...(!isKibarTeacher
               ? [{ id: "Hifz League", label: "Hifz League", icon: Trophy }]
               : []),
@@ -47884,6 +47887,15 @@ function TeacherPortal({
                 onClose={() => setActivePage("Home")}
               />
             )
+          ) : activePage === "Hifz Marking" ? (
+            <Suspense fallback={<div style={{ padding: 32, textAlign: "center" }}>Loading Hifz Marking...</div>}>
+              <LazyHifzMarkingDashboard
+                students={overviewStudents}
+                teacherName={teacherIdentity || user?.name || "Ustadh"}
+                selectedGroup={selectedGroup}
+                onShowAction={onShowAction}
+              />
+            </Suspense>
           ) : activePage === "Help Videos" ? (
             <PortalHelpGuidePage portalType="teacher" />
           ) : null}
@@ -55819,6 +55831,7 @@ const PAGE_VISIBILITY_DEFAULTS = [
   // ===== TEACHER PORTAL PAGES =====
   { page_key: "Home", role: "teacher", label: "Home" },
   { page_key: "Quran Ikhtebar", role: "teacher", label: "Quran Page" },
+  { page_key: "Hifz Marking", role: "teacher", label: "Hifz Marking" },
   { page_key: "My Group", role: "teacher", label: "Students" },
   { page_key: "Fill Result", role: "teacher", label: "Mark Progress" },
   { page_key: "Overview", role: "teacher", label: "Performance" },
