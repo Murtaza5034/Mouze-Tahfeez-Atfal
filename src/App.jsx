@@ -47888,15 +47888,26 @@ function TeacherPortal({
               />
             )
           ) : activePage === "Hifz Marking" ? (
-            <Suspense fallback={<div style={{ padding: 32, textAlign: "center" }}>Loading Hifz Marking...</div>}>
-              <LazyHifzMarkingDashboard
-                students={overviewStudents}
-                allStudents={schoolData?.students || []}
-                teacherName={teacherIdentity || user?.name || "Ustadh"}
-                selectedGroup={selectedGroup}
-                onShowAction={onShowAction}
-              />
-            </Suspense>
+            pageVisibility["Hifz Marking"] === false ? (
+              <div
+                className="overview-container fade-in"
+                style={{ padding: 40, textAlign: "center" }}
+              >
+                <p style={{ color: "var(--text-muted)", fontSize: "1rem" }}>
+                  This page has been disabled by the administrator.
+                </p>
+              </div>
+            ) : (
+              <Suspense fallback={<div style={{ padding: 32, textAlign: "center" }}>Loading Hifz Marking...</div>}>
+                <LazyHifzMarkingDashboard
+                  students={overviewStudents}
+                  allStudents={schoolData?.students || []}
+                  teacherName={teacherIdentity || user?.name || "Ustadh"}
+                  selectedGroup={selectedGroup}
+                  onShowAction={onShowAction}
+                />
+              </Suspense>
+            )
           ) : activePage === "Help Videos" ? (
             <PortalHelpGuidePage portalType="teacher" />
           ) : null}

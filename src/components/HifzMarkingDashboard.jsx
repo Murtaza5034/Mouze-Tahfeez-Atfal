@@ -821,14 +821,67 @@ export default function HifzMarkingDashboard({
         grp.mode === "murajah"
           ? "MURAJAT"
           : (modeObj?.labelEn || grp.mode).toUpperCase();
+      const juzAr = `الجزء ${toArabicDigits(grp.juz)}`;
       return {
         key: `${grp.mode}-${grp.juz}`,
-        title: `${modeTitle} - الجزء ${toArabicDigits(grp.juz)} (P1 - P20)`,
+        modeTitle,
+        juzAr,
+        title: `${modeTitle} - ${juzAr} (P1 - P20)`,
         cols,
         pageCount,
       };
     });
   }, [pageEvaluations]);
+
+  // Group mistake words from the same Ayah (same date, mode, juz, page, surah, ayah, type)
+  // into a single row with comma-separated Arabic words
+  const groupedExportMistakes = useMemo(() => {
+    const map = new Map();
+    mistakeLogs.forEach((m) => {
+      const dateStr = m.date || studentInfo.date || "";
+      const modeStr = m.mode || "";
+      const juzStr = m.juz || "";
+      const surahName =
+        m.surahNameEn || (m.mode === "jadeed" ? activeSurahObj.nameEn : "");
+      const ayahNum =
+        m.ayahNumber || (m.mode === "jadeed" ? jadeedAyat : "");
+      const surahKey = m.surahNumber || surahName || "";
+      const ayahKey = ayahNum ? String(ayahNum) : m.id;
+      const groupKey = `${dateStr}__${modeStr}__${juzStr}__${m.page}__${surahKey}__${ayahKey}__${m.type}`;
+
+      if (!map.has(groupKey)) {
+        map.set(groupKey, {
+          id: m.id,
+          date: dateStr,
+          mode: m.mode,
+          modeLabel: m.modeLabel,
+          juz: m.juz,
+          page: m.page,
+          surahNameEn: surahName,
+          ayahNumber: ayahNum,
+          type: m.type,
+          words: [m.word],
+          ahkaamSet: new Set(m.ahkaam || []),
+        });
+      } else {
+        const entry = map.get(groupKey);
+        if (m.word && !entry.words.includes(m.word)) {
+          entry.words.push(m.word);
+        }
+        (m.ahkaam || []).forEach((a) => entry.ahkaamSet.add(a));
+      }
+    });
+
+    return Array.from(map.values()).map((entry) => {
+      const allAhkaam = Array.from(entry.ahkaamSet);
+      const specificAhkaam = allAhkaam.filter((a) => a !== "General Recitation");
+      return {
+        ...entry,
+        wordsDisplay: entry.words.join(" ، "),
+        ahkaam: specificAhkaam.length > 0 ? specificAhkaam : allAhkaam,
+      };
+    });
+  }, [mistakeLogs, studentInfo.date, activeSurahObj.nameEn, jadeedAyat]);
 
   const handleDownloadExportPng = async () => {
     if (!exportSheetRef.current) return;
@@ -864,9 +917,9 @@ export default function HifzMarkingDashboard({
         return `${b.title}\n  ${marked.join(" | ")}`;
       }),
       `--- Page-Wise Mistakes & Tajweed Ahkaam ---`,
-      ...mistakeLogs.map(
+      ...groupedExportMistakes.map(
         (m, idx) =>
-          `${idx + 1}. [${formatDisplayDate(m.date || studentInfo.date)} • Page ${m.page}] ${m.word} (${m.type.toUpperCase()}) — ${m.ahkaam.join(", ")}`
+          `${idx + 1}. [${formatDisplayDate(m.date || studentInfo.date)} • Page ${m.page}${m.surahNameEn ? ` • Surah: ${m.surahNameEn}${m.ayahNumber ? `, Ayat: ${m.ayahNumber}` : ""}` : ""}] ${m.wordsDisplay} (${m.type.toUpperCase()}) — ${m.ahkaam.join(", ")}`
       ),
     ];
     navigator.clipboard?.writeText(lines.join("\n")).catch(() => {});
@@ -1961,8 +2014,8 @@ export default function HifzMarkingDashboard({
                           <span style={{ fontSize: 11, color: "#64748B", fontWeight: 600 }}>
                             {studentInfo.division}
                           </span>
-                          <span style={{ fontFamily: "'Al-Kanz', 'Plus Jakarta Sans', sans-serif" }}>
-                            {block.title}
+                          <span style={{ fontFamily: "'Al-Kanz', 'Plus Jakarta Sans', sans-serif", direction: "ltr", unicodeBidi: "isolate" }}>
+                            {block.modeTitle} - <bdi dir="rtl">{block.juzAr}</bdi> (P1 - P20)
                           </span>
                         </div>
 
@@ -2036,9 +2089,9 @@ export default function HifzMarkingDashboard({
                   {/* PAGE-WISE MISTAKES & MULTI-SELECTED AHKAAM TABLE */}
                   <div style={{ marginTop: 14 }}>
                     <div style={{ fontSize: 12, fontWeight: 800, color: "#3E2723", textTransform: "uppercase", marginBottom: 4 }}>
-                      Page-Wise Mistakes &amp; Tajweed Ahkaam ({mistakeLogs.length})
+                      Page-Wise Mistakes &amp; Tajweed Ahkaam ({groupedExportMistakes.length})
                     </div>
-                    {mistakeLogs.length === 0 ? (
+                    {groupedExportMistakes.length === 0 ? (
                       <div style={{ fontSize: 12, color: "#795548", fontStyle: "italic", padding: "8px 0" }}>
                         No word mistakes logged in this session.
                       </div>
@@ -2057,7 +2110,7 @@ export default function HifzMarkingDashboard({
                             </tr>
                           </thead>
                           <tbody>
-                            {mistakeLogs.map((m) => (
+                            {groupedExportMistakes.map((m) => (
                               <tr key={m.id}>
                                 <td>{formatDisplayDate(m.date || studentInfo.date)}</td>
                                 <td>
@@ -2066,13 +2119,11 @@ export default function HifzMarkingDashboard({
                                 <td style={{ fontWeight: 600 }}>
                                   {m.surahNameEn
                                     ? `Surah: ${m.surahNameEn}${m.ayahNumber ? `, Ayat: ${m.ayahNumber}` : ""}`
-                                    : m.mode === "jadeed"
-                                      ? `Surah: ${activeSurahObj.nameEn}, Ayat: ${jadeedAyat}`
-                                      : "—"}
+                                    : "—"}
                                 </td>
                                 <td style={{ fontWeight: 700 }}>P.{m.page}</td>
                                 <td dir="rtl" style={{ fontFamily: "'Amiri', serif", fontSize: 16, fontWeight: 700 }}>
-                                  {m.word}
+                                  {m.wordsDisplay}
                                 </td>
                                 <td style={{ textTransform: "uppercase", fontWeight: 700, fontSize: 10.5 }}>
                                   {m.type}
