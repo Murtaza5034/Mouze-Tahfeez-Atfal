@@ -236,25 +236,66 @@ const MUSHAF_PAGE_CACHE = new Map();
 
 export default function HifzMarkingDashboard({
   students = [],
+  allStudents = [],
   teacherName = "Ustadh",
   selectedGroup = "",
   onShowAction,
 }) {
-  const studentOptions = useMemo(() => {
+  const normalizeStudentItem = (s, fallbackGroup = "Atfal") => ({
+    id: String(s.student_id || s.id || s.its || s.name || ""),
+    name: s.name || s.full_name || s.student_name || "Student",
+    roll: String(s.its || s.roll_no || s.its_number || "—"),
+    division: s.groupName || s.group || s.group_name || s.marhala || fallbackGroup,
+  });
+
+  const groupStudents = useMemo(() => {
     const list = (students || [])
-      .map((s) => ({
-        id: String(s.student_id || s.id || ""),
-        name: s.name || s.full_name || s.student_name || "Student",
-        roll: s.its || s.roll_no || s.its_number || "—",
-        division: s.marhala || s.groupName || s.group || selectedGroup || "Hifz",
-      }))
-      .filter((s) => s.name);
+      .map((s) => normalizeStudentItem(s, selectedGroup || "My Group"))
+      .filter((s) => s.name && s.id);
     if (list.length > 0) return list;
     return [
-      { id: "preset-1", name: "Abdullah Al-Mansoor", roll: "HFZ-104", division: "Hifz Senior - A" },
-      { id: "preset-2", name: "Yusuf Siddiqui", roll: "HFZ-112", division: "Hifz Intermediate - B" },
+      { id: "preset-1", name: "Abdullah Al-Mansoor", roll: "HFZ-104", division: selectedGroup || "Hifz Senior - A" },
+      { id: "preset-2", name: "Yusuf Siddiqui", roll: "HFZ-112", division: selectedGroup || "Hifz Intermediate - B" },
     ];
   }, [students, selectedGroup]);
+
+  const [extraStudents, setExtraStudents] = useState(() => {
+    try {
+      const saved = localStorage.getItem("mauze_hifz_extra_students_v1");
+      return saved ? JSON.parse(saved) : [];
+    } catch (_) {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mauze_hifz_extra_students_v1", JSON.stringify(extraStudents));
+    } catch (_) {}
+  }, [extraStudents]);
+
+  const studentOptions = useMemo(() => {
+    const map = new Map();
+    groupStudents.forEach((s) => map.set(s.id, { ...s, isExtra: false }));
+    extraStudents.forEach((s) => {
+      if (s?.id && !map.has(s.id)) map.set(s.id, { ...s, isExtra: true });
+    });
+    return Array.from(map.values());
+  }, [groupStudents, extraStudents]);
+
+  const allAtfalOptions = useMemo(() => {
+    const source = (allStudents && allStudents.length > 0) ? allStudents : students;
+    const map = new Map();
+    (source || []).forEach((s) => {
+      const item = normalizeStudentItem(s, "Atfal");
+      if (item.id && item.name && !item.name.toLowerCase().includes("demo student")) {
+        map.set(item.id, item);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [allStudents, students]);
+
+  const [activeStudentId, setActiveStudentId] = useState(() => studentOptions[0]?.id || "preset-1");
 
   const [studentInfo, setStudentInfo] = useState(() => ({
     name: studentOptions[0]?.name || "",
@@ -265,8 +306,42 @@ export default function HifzMarkingDashboard({
     lessonType: "Tasmee",
   }));
 
+  const handleSelectActiveStudent = (sid) => {
+    const found = studentOptions.find((s) => s.id === sid) || allAtfalOptions.find((s) => s.id === sid);
+    if (!found) return;
+    setActiveStudentId(found.id);
+    setStudentInfo((prev) => ({
+      ...prev,
+      name: found.name,
+      rollNo: found.roll,
+      division: found.division,
+    }));
+    showToast(`Switched to ${found.name}`);
+  };
+
+  const handleAddExtraAtfalStudent = (sid) => {
+    if (!sid) return;
+    const found = allAtfalOptions.find((s) => s.id === sid);
+    if (!found) return;
+    setExtraStudents((prev) => {
+      if (prev.some((x) => x.id === found.id) || groupStudents.some((x) => x.id === found.id)) {
+        return prev;
+      }
+      return [found, ...prev];
+    });
+    setActiveStudentId(found.id);
+    setStudentInfo((prev) => ({
+      ...prev,
+      name: found.name,
+      rollNo: found.roll,
+      division: found.division,
+    }));
+    showToast(`Added ${found.name} for Hifz Marking`);
+  };
+
   useEffect(() => {
     if (studentOptions.length > 0 && !studentInfo.name) {
+      setActiveStudentId(studentOptions[0].id);
       setStudentInfo((prev) => ({
         ...prev,
         name: studentOptions[0].name,
@@ -289,39 +364,61 @@ export default function HifzMarkingDashboard({
   const [loadingPage, setLoadingPage] = useState(false);
   const [fetchError, setFetchError] = useState(null);
 
-  const [markedWords, setMarkedWords] = useState(() => {
+  // Per-Student Isolated Markings Store
+  const [markingsByStudent, setMarkingsByStudent] = useState(() => {
     try {
-      const saved = localStorage.getItem("mauze_hifz_marked_words");
+      const saved = localStorage.getItem("mauze_hifz_markings_by_student_v1");
       return saved ? JSON.parse(saved) : {};
     } catch (_) {
       return {};
     }
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mauze_hifz_markings_by_student_v1", JSON.stringify(markingsByStudent));
+    } catch (_) {}
+  }, [markingsByStudent]);
+
+  const currentStudentBucket = markingsByStudent[activeStudentId] || {
+    markedWords: {},
+    pageEvaluations: {},
+    mistakeLogs: [],
+  };
+  const markedWords = currentStudentBucket.markedWords || {};
+  const pageEvaluations = currentStudentBucket.pageEvaluations || {};
+  const mistakeLogs = currentStudentBucket.mistakeLogs || [];
+
+  const setMarkedWords = (updater) => {
+    setMarkingsByStudent((prev) => {
+      const curr = prev[activeStudentId] || { markedWords: {}, pageEvaluations: {}, mistakeLogs: [] };
+      const nextVal = typeof updater === "function" ? updater(curr.markedWords || {}) : updater;
+      return { ...prev, [activeStudentId]: { ...curr, markedWords: nextVal } };
+    });
+  };
+
+  const setPageEvaluations = (updater) => {
+    setMarkingsByStudent((prev) => {
+      const curr = prev[activeStudentId] || { markedWords: {}, pageEvaluations: {}, mistakeLogs: [] };
+      const nextVal = typeof updater === "function" ? updater(curr.pageEvaluations || {}) : updater;
+      return { ...prev, [activeStudentId]: { ...curr, pageEvaluations: nextVal } };
+    });
+  };
+
+  const setMistakeLogs = (updater) => {
+    setMarkingsByStudent((prev) => {
+      const curr = prev[activeStudentId] || { markedWords: {}, pageEvaluations: {}, mistakeLogs: [] };
+      const nextVal = typeof updater === "function" ? updater(curr.mistakeLogs || []) : updater;
+      return { ...prev, [activeStudentId]: { ...curr, mistakeLogs: nextVal } };
+    });
+  };
+
   const [activeBrush, setActiveBrush] = useState("tanbeeh");
-
-  const [pageEvaluations, setPageEvaluations] = useState(() => {
-    try {
-      const saved = localStorage.getItem("mauze_hifz_page_evals_v2");
-      return saved ? JSON.parse(saved) : {};
-    } catch (_) {
-      return {};
-    }
-  });
-
   const [mistakeWordInput, setMistakeWordInput] = useState("");
   const [mistakeCategory, setMistakeCategory] = useState("tanbeeh");
   const [selectedAhkaam, setSelectedAhkaam] = useState(["harakat"]);
   const [ahkaamDropdownOpen, setAhkaamDropdownOpen] = useState(false);
   const [ahkaamSearch, setAhkaamSearch] = useState("");
-
-  const [mistakeLogs, setMistakeLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem("mauze_hifz_mistake_logs");
-      return saved ? JSON.parse(saved) : [];
-    } catch (_) {
-      return [];
-    }
-  });
 
   // Saved Sessions (for Export, Continue/Add Today, Delete)
   const [savedSessions, setSavedSessions] = useState(() => {
@@ -339,24 +436,6 @@ export default function HifzMarkingDashboard({
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const dropdownRef = useRef(null);
   const exportSheetRef = useRef(null);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("mauze_hifz_marked_words", JSON.stringify(markedWords));
-    } catch (_) {}
-  }, [markedWords]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("mauze_hifz_page_evals_v2", JSON.stringify(pageEvaluations));
-    } catch (_) {}
-  }, [pageEvaluations]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("mauze_hifz_mistake_logs", JSON.stringify(mistakeLogs));
-    } catch (_) {}
-  }, [mistakeLogs]);
 
   useEffect(() => {
     try {
@@ -646,6 +725,7 @@ export default function HifzMarkingDashboard({
     const id = activeSessionId || `sess-${Date.now()}`;
     const sessionRecord = {
       id,
+      studentId: activeStudentId,
       studentInfo: { ...studentInfo },
       pageEvaluations: { ...pageEvaluations },
       mistakeLogs: [...mistakeLogs],
@@ -669,10 +749,17 @@ export default function HifzMarkingDashboard({
   // Continue / Add Today's markings on top of a saved session
   const handleContinueSession = (session) => {
     const today = new Date().toISOString().split("T")[0];
+    const targetSid = session.studentId || activeStudentId;
+    setActiveStudentId(targetSid);
     setStudentInfo({ ...session.studentInfo, date: today });
-    setPageEvaluations(session.pageEvaluations || {});
-    setMistakeLogs(session.mistakeLogs || []);
-    setMarkedWords(session.markedWords || {});
+    setMarkingsByStudent((prev) => ({
+      ...prev,
+      [targetSid]: {
+        pageEvaluations: session.pageEvaluations || {},
+        mistakeLogs: session.mistakeLogs || [],
+        markedWords: session.markedWords || {},
+      },
+    }));
     setActiveSessionId(session.id);
     setSummaryModalOpen(false);
     showToast(`Loaded previous marks — tagged today (${formatDisplayDate(today)}) for new markings`);
@@ -861,25 +948,45 @@ export default function HifzMarkingDashboard({
           </div>
 
           <div className="hm-header-actions">
+            {/* 1. Group Students Selector */}
             <select
-              aria-label="Quick Select Student"
-              value={studentInfo.name}
-              onChange={(e) => {
-                const found = studentOptions.find((s) => s.name === e.target.value);
-                if (found) {
-                  setStudentInfo((prev) => ({
-                    ...prev,
-                    name: found.name,
-                    rollNo: found.roll,
-                    division: found.division,
-                  }));
-                }
-              }}
+              aria-label="Select Group Student"
+              value={activeStudentId}
+              onChange={(e) => handleSelectActiveStudent(e.target.value)}
               className="hm-preset-select"
             >
-              {studentOptions.map((st, idx) => (
-                <option key={`${st.id}-${idx}`} value={st.name}>
-                  {st.name} ({st.roll})
+              <optgroup label={selectedGroup ? `My Group (${selectedGroup})` : "My Group Students"}>
+                {groupStudents.map((st, idx) => (
+                  <option key={`grp-${st.id}-${idx}`} value={st.id}>
+                    {st.name} ({st.division})
+                  </option>
+                ))}
+              </optgroup>
+              {extraStudents.length > 0 && (
+                <optgroup label="Added Atfal Students">
+                  {extraStudents.map((st, idx) => (
+                    <option key={`ext-${st.id}-${idx}`} value={st.id}>
+                      {st.name} ({st.division})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+
+            {/* 2. Add Any Atfal Student for Marking */}
+            <select
+              aria-label="Add Student for Marking"
+              value=""
+              onChange={(e) => {
+                if (e.target.value) handleAddExtraAtfalStudent(e.target.value);
+              }}
+              className="hm-preset-select"
+              style={{ borderColor: "#C59B27", background: "#FFF9E8" }}
+            >
+              <option value="">+ Add Student (All Atfal: {allAtfalOptions.length})</option>
+              {allAtfalOptions.map((st, idx) => (
+                <option key={`all-${st.id}-${idx}`} value={st.id}>
+                  {st.name} — {st.division} ({st.roll})
                 </option>
               ))}
             </select>

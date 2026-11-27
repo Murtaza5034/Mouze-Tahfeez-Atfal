@@ -47891,6 +47891,7 @@ function TeacherPortal({
             <Suspense fallback={<div style={{ padding: 32, textAlign: "center" }}>Loading Hifz Marking...</div>}>
               <LazyHifzMarkingDashboard
                 students={overviewStudents}
+                allStudents={schoolData?.students || []}
                 teacherName={teacherIdentity || user?.name || "Ustadh"}
                 selectedGroup={selectedGroup}
                 onShowAction={onShowAction}
