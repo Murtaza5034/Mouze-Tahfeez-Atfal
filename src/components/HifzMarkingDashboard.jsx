@@ -833,6 +833,8 @@ export default function HifzMarkingDashboard({
     });
   }, [pageEvaluations]);
 
+  const activeSurahObj = SURAH_LIST.find((s) => s.number === Number(jadeedSurah)) || SURAH_LIST[0];
+
   // Group mistake words from the same Ayah (same date, mode, juz, page, surah, ayah, type)
   // into a single row with comma-separated Arabic words
   const groupedExportMistakes = useMemo(() => {
@@ -968,7 +970,6 @@ export default function HifzMarkingDashboard({
   };
 
   const isFullPageBlocked = currentEval.tanbeeh > 0 || currentEval.talqeen > 0;
-  const activeSurahObj = SURAH_LIST.find((s) => s.number === Number(jadeedSurah)) || SURAH_LIST[0];
 
   return (
     <div className="hm-root">
