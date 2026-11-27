@@ -779,6 +779,7 @@ export function getRefreshReg() {
       assetsInlineLimit: 4096,
     },
     server: {
+      host: true,
       watch: {
         ignored: ['**/dist/**', '**/dist_*/**', '**/dist_trash*/**', '**/.git/**', '**/.agents/**', '**/build/**'],
       },
