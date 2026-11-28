@@ -3723,7 +3723,7 @@ async function findPortalAccess(userId, email = null) {
             : (tpMatch.teacher_role === "masool" || tpMatch.teacher_role === "admin" ? "admin" : "teacher"),
           is_active: true,
           salary_per_minute: tpMatch.salary_per_minute || 2.3,
-          show_salary_card: tpMatch.show_salary_card ?? true,
+          show_salary_card: tpMatch.show_salary_card ?? false,
         };
       }
     } catch (_) { }
@@ -3739,7 +3739,7 @@ async function findPortalAccess(userId, email = null) {
       portal_role: knownTeacher.role,
       is_active: true,
       salary_per_minute: 2.3,
-      show_salary_card: true,
+      show_salary_card: false,
     };
   }
 
@@ -4626,7 +4626,7 @@ async function authorizePortalAccess(user, requestedRole) {
       portal_role: matchedRole,
       is_active: true,
       salary_per_minute: 2.3,
-      show_salary_card: true,
+      show_salary_card: false,
     };
     if (user?.id) {
       supabase.from("users").upsert({
@@ -5354,7 +5354,16 @@ function buildStudents(
     if (!p) return false;
     if (isTeacherOrStaffProfile(p, teacherProfiles)) return false;
     const nm = normalizeText(p.full_name || p.name || "");
-    if (nm.includes("demo") || nm.startsWith("demo")) return false;
+    if (
+      !nm ||
+      nm === "student" ||
+      nm === "child" ||
+      nm === "test" ||
+      nm.includes("demo") ||
+      nm.startsWith("demo")
+    ) {
+      return false;
+    }
     return true;
   });
   let results = weeklyResults || [];
@@ -8725,7 +8734,9 @@ function useChatPresence(leaveId, role) {
       });
 
     // 2-second heartbeat interval for instant real-time status updates
-    const pollInterval = setInterval(refreshState, 2000);
+    const pollInterval = setInterval(() => {
+      if (!document.hidden) refreshState();
+    }, 6000);
 
     return () => {
       isCancelled = true;
@@ -18058,7 +18069,9 @@ function AdminLeaveManagement({
 
   useEffect(() => {
     fetchLeaves(initialLeaves.length > 0);
-    const interval = setInterval(() => fetchLeaves(true), 15000);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchLeaves(true);
+    }, 60000);
     return () => clearInterval(interval);
   }, [fetchLeaves, sectionKibar]);
 
@@ -20053,7 +20066,9 @@ function AdminAttendanceTracking({
 
   useEffect(() => {
     fetchTodayAttendance(Boolean(cachedAttendanceTracking[cacheKey]));
-    const interval = setInterval(() => fetchTodayAttendance(true), 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchTodayAttendance(true);
+    }, 60000);
     return () => clearInterval(interval);
   }, [cacheKey, today]);
 
@@ -24068,7 +24083,9 @@ function AdminPortal({
       }
     };
     fetchOverviewStats();
-    const interval = setInterval(fetchOverviewStats, 15000);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchOverviewStats();
+    }, 60000);
     return () => clearInterval(interval);
   }, [students, teacherProfiles, portalRole]);
 
@@ -40415,7 +40432,9 @@ function TeacherPortal({
       .subscribe();
     const onFocus = () => fetchTeacherPageVisibility();
     window.addEventListener("focus", onFocus);
-    const poll = setInterval(() => fetchTeacherPageVisibility(), 30000);
+    const poll = setInterval(() => {
+      if (!document.hidden) fetchTeacherPageVisibility();
+    }, 120000);
     return () => {
       window.removeEventListener("focus", onFocus);
       supabase.removeChannel(channel);
@@ -49131,7 +49150,9 @@ export default function App() {
       } catch (_) { }
     };
     check();
-    const interval = setInterval(check, 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) check();
+    }, 120000);
     return () => {
       isCurrent = false;
       clearInterval(interval);
@@ -49293,7 +49314,7 @@ export default function App() {
       whatsapp_number: "",
       email: "",
       salary_per_minute: "2.3",
-      show_salary_card: true,
+      show_salary_card: false,
       teacher_role: "muhaffiz",
       qualification: "",
       hifz_sanad: "",
@@ -51108,7 +51129,7 @@ export default function App() {
             salary_per_minute:
               profile.salary_per_minute || access?.salary_per_minute || 2.3,
             show_salary_card:
-              profile.show_salary_card ?? access?.show_salary_card ?? true,
+              profile.show_salary_card ?? access?.show_salary_card ?? false,
           };
           const key =
             String(enriched.user_id || "") || String(profile.id || "");
@@ -51149,14 +51170,30 @@ export default function App() {
             if (!pa.student_id) return;
           }
 
-          const paId = String(pa.user_id || pa.id || "").toLowerCase();
+          const paId = String(pa.user_id || pa.id || "").toLowerCase().trim();
+          const paSid = String(pa.student_id || "").toLowerCase().trim();
           const paEmail = String(pa.email || "").toLowerCase().trim();
-          if ((paId && existingKeys.has(paId)) || (paEmail && existingKeys.has(paEmail))) {
+          if (
+            (paId && existingKeys.has(paId)) ||
+            (paSid && existingKeys.has(paSid)) ||
+            (paEmail && existingKeys.has(paEmail))
+          ) {
             return;
           }
 
           const sId = pa.student_id || pa.user_id || pa.id || paEmail;
-          const sName = pa.full_name || pa.name || (paEmail ? paEmail.split("@")[0] : (isKibarAdmin ? "Student" : "Child"));
+          const rawPaName = String(pa.full_name || pa.name || "").trim();
+          const normPaName = normalizeText(rawPaName);
+          if (
+            !rawPaName ||
+            normPaName === "student" ||
+            normPaName === "child" ||
+            normPaName === "test" ||
+            normPaName.includes("demo")
+          ) {
+            return;
+          }
+          const sName = rawPaName;
           const synthProfile = {
             student_id: sId,
             id: pa.id || pa.user_id || sId,
@@ -51615,7 +51652,15 @@ export default function App() {
       0,
     );
     const teacherProfile = (teacherProfiles || []).find(
-      (p) => normalizeText(p.full_name) === normalizeText(teacherIdentity),
+      (p) =>
+        (user?.id &&
+          (String(p.user_id || "") === String(user.id) ||
+            String(p.id || "") === String(user.id))) ||
+        (user?.email &&
+          p.email &&
+          p.email.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
+        (teacherIdentity &&
+          normalizeText(p.full_name) === normalizeText(teacherIdentity)),
     );
     const rate = toNumber(
       teacherProfile?.salary_per_minute ||
@@ -51623,8 +51668,8 @@ export default function App() {
       2.3,
     );
     const showCard = teacherProfile
-      ? !!teacherProfile.show_salary_card
-      : !!portalAccess.show_salary_card;
+      ? teacherProfile.show_salary_card === true
+      : portalAccess?.show_salary_card === true;
 
     return {
       totalMinutes,
@@ -52847,7 +52892,9 @@ export default function App() {
     };
 
     processDueNotifications();
-    const interval = setInterval(processDueNotifications, 30000);
+    const interval = setInterval(() => {
+      if (!document.hidden) processDueNotifications();
+    }, 120000);
 
     return () => {
       isActive = false;

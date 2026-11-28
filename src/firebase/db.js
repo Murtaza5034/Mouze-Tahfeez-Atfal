@@ -669,7 +669,7 @@ async function loadCandidates(state, ref) {
 // High-Speed In-Memory L1 Cache & Cross-Tab Broadcast Engine
 // ---------------------------------------------------------------------------
 const memoryQueryCache = new Map();
-const MEMORY_CACHE_TTL_MS = 6000; // 6s ultra-fast warm cache
+const MEMORY_CACHE_TTL_MS = 25000; // 25s warm cache (writes invalidate immediately)
 
 const syncChannel =
   typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
