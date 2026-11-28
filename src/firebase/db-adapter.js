@@ -8,6 +8,7 @@ import {
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { firebaseApp, firebaseConfig } from "./config.js";
 import { from, getSectionScope } from "./db.js";
+import { apiUrl } from "../config/apiBase.js";
 import authApi from "./auth.js";
 import storageApi from "./storage.js";
 import {
@@ -49,23 +50,8 @@ async function callFunction(name, data) {
         : unwrappedData;
 
       const endpoints = [
-        "https://mouze-tahfeez-atfal.vercel.app/api/send-fcm",
+        apiUrl("/api/send-fcm"),
       ];
-      if (
-        typeof window !== "undefined" &&
-        window.location &&
-        window.location.origin
-      ) {
-        const origin = window.location.origin;
-        if (
-          !origin.includes("localhost") &&
-          !origin.startsWith("capacitor://") &&
-          !origin.startsWith("ionic://") &&
-          !origin.startsWith("file://")
-        ) {
-          endpoints.unshift(`${origin}/api/send-fcm`);
-        }
-      }
 
       for (const endpoint of endpoints) {
         try {
@@ -100,25 +86,8 @@ async function callFunction(name, data) {
           : data || {};
 
       const endpoints = [
-        "https://mouze-tahfeez-atfal.vercel.app/api/reset-password",
+        apiUrl("/api/reset-password"),
       ];
-      if (
-        typeof window !== "undefined" &&
-        window.location &&
-        window.location.origin
-      ) {
-        const origin = window.location.origin;
-        if (
-          !origin.includes("localhost") &&
-          !origin.startsWith("capacitor://") &&
-          !origin.startsWith("ionic://") &&
-          !origin.startsWith("file://")
-        ) {
-          endpoints.unshift(`${origin}/api/reset-password`);
-        } else {
-          endpoints.unshift("/api/reset-password");
-        }
-      }
 
       for (const endpoint of endpoints) {
         try {

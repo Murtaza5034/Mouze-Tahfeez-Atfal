@@ -116,16 +116,14 @@ const DEAD_PHOTO_HOSTS = [
  * Automatically resolves Oracle PostgreSQL media API paths, local data URLs,
  * and safe asset paths. Maps legacy cloud storage paths to Oracle PostgreSQL media.
  */
+import { apiUrl } from "../config/apiBase.js";
+
 function toAbsoluteMediaUrl(path) {
   if (!path || !path.startsWith("/")) return path;
-  const isAppOrLocal =
-    typeof window !== "undefined" &&
-    (window.location?.protocol === "capacitor:" ||
-      window.location?.protocol === "file:" ||
-      window.location?.protocol === "ionic:" ||
-      window.location?.hostname === "localhost" ||
-      window.location?.hostname === "127.0.0.1");
-  return isAppOrLocal ? `https://mouze-tahfeez-atfal.vercel.app${path}` : path;
+  if (path.startsWith("/api/")) {
+    return apiUrl(path);
+  }
+  return path;
 }
 
 export function cleanPhotoUrl(url) {

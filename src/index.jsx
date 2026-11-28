@@ -3,6 +3,19 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App.jsx';
 import { initNativeAppUpdate } from './nativeAppUpdate.js';
+import { apiUrl } from './config/apiBase.js';
+
+// Route all relative /api/* fetch calls to Oracle Cloud API in production & native builds
+// so Vercel serves only static frontend files with zero serverless function invocations.
+if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    if (typeof input === 'string' && input.startsWith('/api/')) {
+      return _origFetch(apiUrl(input), init);
+    }
+    return _origFetch(input, init);
+  };
+}
 
 // ===== GOOGLE PLAY IN-APP UPDATES =====
 // Android only: asks Google Play (official In-App Updates API) whether a newer

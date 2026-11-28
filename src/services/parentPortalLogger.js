@@ -1,5 +1,6 @@
 import { supabase } from "../supabaseClient";
 import { getSectionScope } from "../firebase/db";
+import { apiUrl } from "../config/apiBase.js";
 
 /**
  * Premium Logging & Telemetry Service for Parents Portal
@@ -118,19 +119,7 @@ function broadcastLocalLog(logEntry) {
 async function sendLogToApi(logEntry) {
   if (typeof window === "undefined" || !window.fetch || !logEntry) return;
 
-  const endpoints = ["/api/parent-logs"];
-  if (window.location && window.location.origin) {
-    const orig = window.location.origin;
-    if (
-      !orig.includes("localhost") &&
-      !orig.startsWith("capacitor://") &&
-      !orig.startsWith("file://")
-    ) {
-      endpoints.unshift(`${orig}/api/parent-logs`);
-    }
-  }
-  // Fallback production Vercel URL
-  endpoints.push("https://mouze-tahfeez-atfal.vercel.app/api/parent-logs");
+  const endpoints = [apiUrl("/api/parent-logs")];
 
   for (const ep of endpoints) {
     try {

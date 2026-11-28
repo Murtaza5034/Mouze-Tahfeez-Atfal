@@ -1,26 +1,8 @@
 {
   "framework": "vite",
-  "buildCommand": "npm run build",
+  "buildCommand": "npx vite build",
   "outputDirectory": "dist",
-  "functions": {
-    "api/*.js": {
-      "includeFiles": "api/fonts/**,api/students-roster.json",
-      "maxDuration": 60
-    }
-  },
   "rewrites": [
-    {
-      "source": "/api/image-proxy",
-      "destination": "/api/atfal-db?imageProxy=1"
-    },
-    {
-      "source": "/api/atfal-media",
-      "destination": "/api/atfal-db?media=1"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "/api/:path*"
-    },
     {
       "source": "/privacy",
       "destination": "/index.html"
@@ -30,25 +12,11 @@
       "destination": "/privacy-policy.html"
     },
     {
-      "source": "/((?!api/|sw\\.js|firebase-messaging-sw\\.js|manifest\\.webmanifest|.*\\..*).*)",
+      "source": "/((?!sw\\.js|firebase-messaging-sw\\.js|manifest\\.webmanifest|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],
-  "crons": [
-    {
-      "path": "/api/send-fcm?action=process-scheduled",
-      "schedule": "0 0 * * *"
-    }
-  ],
   "headers": [
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Cache-Control", "value": "no-store" }
-      ]
-    },
     {
       "source": "/sw.js",
       "headers": [

@@ -37,3 +37,8 @@ nul
 .antigravitycli/
 .claude/
 .sixth/
+api/
+server/
+lib/
+prisma/
+scripts/

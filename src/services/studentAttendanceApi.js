@@ -1,8 +1,8 @@
 import { getIdToken } from "firebase/auth";
 import { auth, waitForAuthReady } from "../firebase/auth.js";
+import { ORACLE_API_BASE } from "../config/apiBase.js";
 
-const PROD_ATTENDANCE_API =
-  "https://mouze-tahfeez-atfal.vercel.app/api/student-attendance";
+const PROD_ATTENDANCE_API = `${ORACLE_API_BASE}/api/student-attendance`;
 
 async function getAuthBearerToken(forceRefresh = false) {
   try {
@@ -45,15 +45,12 @@ function getAttendanceApiEndpoints() {
   }
 
   const origin = window.location?.origin || "";
-  if (origin && !origin.includes("localhost") && !origin.includes("127.0.0.1")) {
-    const sameOrigin = `${origin}/api/student-attendance`;
-    return sameOrigin === PROD_ATTENDANCE_API
-      ? [sameOrigin]
-      : [sameOrigin, PROD_ATTENDANCE_API];
+  if (origin && (origin.includes("localhost") || origin.includes("127.0.0.1"))) {
+    // Local Vite dev server proxies /api/student-attendance directly to api/student-attendance.js
+    return ["/api/student-attendance", PROD_ATTENDANCE_API];
   }
 
-  // Local Vite dev server proxies /api/student-attendance directly to api/student-attendance.js
-  return ["/api/student-attendance", PROD_ATTENDANCE_API];
+  return [PROD_ATTENDANCE_API];
 }
 
 async function requestAttendanceApi(method, pathSuffix = "", body = null) {

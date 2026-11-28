@@ -52,7 +52,7 @@ public class WidgetDataStore {
     public static final String KEY_PARENT_JADWAL_JSON = "parent_jadwal_json";
     public static final String KEY_PARENT_RESULT_JSON = "parent_result_json";
     public static final String KEY_PARENT_API_BASE = "parent_api_base";
-    public static final String DEFAULT_API_BASE = "https://mouze-tahfeez-atfal.vercel.app";
+    public static final String DEFAULT_API_BASE = "https://137-23-60-182.sslip.io";
 
     // Defaults for Burhani Masjid, Galiakot
     public static final double DEFAULT_LAT = 23.535805;
