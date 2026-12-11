@@ -17,6 +17,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import crypto from 'crypto';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -87,14 +88,6 @@ export function createSilentLogger() {
   };
   return dummy;
 }
-
-// Global process error handlers to prevent silent crashes
-process.on('uncaughtException', (err) => {
-  console.error('[UNCAUGHT-EXCEPTION]:', err?.message || err, err?.stack || '');
-});
-process.on('unhandledRejection', (reason) => {
-  console.error('[UNHANDLED-REJECTION]:', reason);
-});
 
 /**
  * Sanitizes phone numbers into international WhatsApp format (e.g. 918107925353).
@@ -171,6 +164,24 @@ export function acquireInstanceLock() {
   try {
     const logsDir = path.resolve('logs');
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
+
+    if (fs.existsSync(PID_FILE) && process.env.WA_BOT_FORCE_TAKEOVER !== 'true') {
+      const existingPid = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
+      if (Number.isFinite(existingPid) && existingPid > 0 && existingPid !== process.pid) {
+        let isAlive = false;
+        try {
+          process.kill(existingPid, 0);
+          isAlive = true;
+        } catch (e) {
+          isAlive = e.code === 'EPERM';
+        }
+        if (isAlive) {
+          console.warn(`[PID-LOCK] ⚠️ Another WhatsApp bot instance (PID ${existingPid}) is already running. Exiting cleanly to prevent 440 conflict.`);
+          process.exit(0);
+        }
+      }
+    }
+
     fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
 
     const cleanPid = () => {
@@ -229,38 +240,51 @@ export function hydrateAuthSession() {
 hydrateAuthSession();
 
 let backupSeedDebounceTimer = null;
+let isBackingUpSeed = false;
 export function debouncedBackupAuthSession() {
   if (backupSeedDebounceTimer) return;
   backupSeedDebounceTimer = setTimeout(() => {
     backupSeedDebounceTimer = null;
-    backupAuthSessionToSeed();
-  }, 15000);
+    backupAuthSessionToSeed().catch(() => {});
+  }, 60000);
 }
 
-export function backupAuthSessionToSeed() {
+export async function backupAuthSessionToSeed() {
+  if (isBackingUpSeed) return;
+  isBackingUpSeed = true;
   try {
     if (!fs.existsSync(AUTH_DIR)) return;
     const credsPath = path.join(AUTH_DIR, 'creds.json');
     if (!fs.existsSync(credsPath)) return;
-    const credsRaw = fs.readFileSync(credsPath, 'utf8');
+    const credsRaw = await fs.promises.readFile(credsPath, 'utf8');
     const creds = JSON.parse(credsRaw);
     if (!creds || !creds.me) return;
 
-    const files = fs.readdirSync(AUTH_DIR);
+    const files = await fs.promises.readdir(AUTH_DIR);
     const bundle = {};
     for (const f of files) {
       const fp = path.join(AUTH_DIR, f);
-      const stat = fs.statSync(fp);
-      if (stat.isFile()) {
-        bundle[f] = fs.readFileSync(fp, 'utf8');
-      }
+      try {
+        const stat = await fs.promises.stat(fp);
+        if (stat.isFile()) {
+          bundle[f] = await fs.promises.readFile(fp, 'utf8');
+        }
+      } catch (_) {}
     }
-    const gzipped = zlib.gzipSync(Buffer.from(JSON.stringify(bundle)));
-    const targetPath = path.resolve('scripts', 'session-seed.json.gz');
-    fs.writeFileSync(targetPath, gzipped);
+    const gzipped = await new Promise((resolve, reject) => {
+      zlib.gzip(Buffer.from(JSON.stringify(bundle)), (err, buf) => (err ? reject(err) : resolve(buf)));
+    });
+    const targetPath = fs.existsSync(path.resolve('scripts'))
+      ? path.resolve('scripts', 'session-seed.json.gz')
+      : path.resolve('session-seed.json.gz');
+    const tmpPath = `${targetPath}.tmp`;
+    await fs.promises.writeFile(tmpPath, gzipped);
+    await fs.promises.rename(tmpPath, targetPath);
     console.log(`[WHATSAPP BOT] 💾 Backed up ${files.length} active auth session files to session-seed.json.gz`);
   } catch (err) {
     console.warn('[BACKUP-SEED-WARN]:', err.message);
+  } finally {
+    isBackingUpSeed = false;
   }
 }
 
@@ -644,7 +668,8 @@ export function syncStudentDoc(docId, data, section = 'atfal') {
 
   const resolvedId = String(data.student_id || sId).trim();
   const name = data.full_name || data.name || 'Student';
-  const teacher = data.teacher_name || data.teacher || '';
+  const teacher = data.teacher_name || data.muhaffiz_name || data.assigned_teacher || data.teacher || '';
+  const teacherId = String(data.teacher_id || data.muhaffiz_id || '').trim();
   const assignedGroup = data.group_name || data.group || resolveLatestStudentGroup(name, '', teacher);
   const rawPhone = data.whatsapp_number || data.phone_number || data.phone || '';
   const cpPhone = cleanPhone(rawPhone);
@@ -659,7 +684,7 @@ export function syncStudentDoc(docId, data, section = 'atfal') {
     whatsapp_number: cpPhone ? `+${cpPhone}` : '',
     email: data.parent_email || data.email || '',
     teacher: teacher,
-    teacher_id: data.teacher_id || '',
+    teacher_id: teacherId,
     badal_teacher_id: data.badal_teacher_id || null,
     group: assignedGroup,
     juz: data.juz || '',
@@ -682,6 +707,9 @@ export function syncStudentDoc(docId, data, section = 'atfal') {
   firestoreStudentsMap.set(resolvedId, studentRecord);
   if (sId !== resolvedId) {
     firestoreStudentsMap.set(sId, studentRecord);
+  }
+  if (typeof trackStudentTeacherAssignment === 'function') {
+    trackStudentTeacherAssignment(studentRecord);
   }
 }
 
@@ -896,6 +924,7 @@ const WA_CHAT_SESSIONS_PATH = path.resolve('linked_whatsapp_chat_sessions.json')
 export const CHAT_SESSION_IDLE_TIMEOUT_MS = Number(process.env.WA_CHAT_IDLE_TIMEOUT_MS) || 10 * 60 * 1000;
 
 export const chatSessionsMap = new Map(); // phone -> { phone, role, startedAt, lastActivity }
+export const pendingResultVerification = new Map(); // phone -> timestamp (waiting for ITS/Name after Reply 1 alert)
 
 export function loadChatSessions() {
   try {
@@ -967,31 +996,28 @@ export const START_CHAT_COMMANDS = [
 export const CLOSE_CHAT_COMMANDS = [
   'close chat', 'closechat', 'close the chat', 'chat close',
   'end chat', 'endchat', 'end the chat', 'chat end',
-  'stop chat', 'stop bot', 'bot stop', 'close bot',
-  'close', 'end', 'stop', 'exit'
+  'stop chat', 'stop bot', 'bot stop', 'close bot'
 ];
 
-/** True only for explicit start triggers ("start chat", "startchat", "/start chat", "/startchat", "start"). Never triggers on casual greetings. */
+/** True only for explicit start triggers ("start chat", "startchat", "/start chat", "/startchat"). Never triggers on casual greetings or bare words. */
 export function isStartChatCommand(text) {
   if (!text) return false;
   if (isCasualGreeting(text)) return false;
   const norm = normalizeChatCommand(text);
   const clean = String(text).toLowerCase().trim();
   return START_CHAT_COMMANDS.includes(norm) ||
-    clean === 'start chat' || clean === 'startchat' || clean === '/start chat' || clean === '/startchat' ||
-    clean === 'start' || clean === '/start';
+    clean === 'start chat' || clean === 'startchat' || clean === '/start chat' || clean === '/startchat';
 }
 
-/** True for close/end chat triggers ("close chat", "close", "end chat", "end", etc.). */
+/** True only for explicit close/end chat triggers ("close chat", "end chat", etc.). */
 export function isCloseChatCommand(text) {
   if (!text) return false;
   const norm = normalizeChatCommand(text);
   const clean = String(text).toLowerCase().trim();
   return CLOSE_CHAT_COMMANDS.includes(norm) ||
-    clean === 'close' || clean === 'close chat' || clean === 'closechat' ||
-    clean === 'end' || clean === 'end chat' || clean === 'endchat' ||
-    clean === 'stop' || clean === 'exit' ||
-    clean === '/close' || clean === '/close chat' || clean === '/end' || clean === '/end chat' || clean === '/stop' || clean === '/exit';
+    clean === 'close chat' || clean === 'closechat' ||
+    clean === 'end chat' || clean === 'endchat' ||
+    clean === '/close chat' || clean === '/end chat';
 }
 
 /** True for common greetings or direct start/menu requests. */
@@ -1346,22 +1372,18 @@ export function findTeacherAllocatedStudents(teacher) {
     if (sGrp.toLowerCase().includes('kibar')) return false;
     if (!s.name || s.name === 'undefined') return false;
 
-    // 1. Teacher match by ID or Name
-    const idMatch = tIds.length > 0 && tIds.some(id => String(s.teacher_id) === id || String(s.badal_teacher_id) === id);
+    // 1. Authoritative Teacher match by ID or Name (never reject due to stale group_name)
+    const idMatch = tIds.length > 0 && tIds.some(id => String(s.teacher_id || '') === id || String(s.badal_teacher_id || '') === id);
     const nameMatch = tName && s.teacher && s.teacher !== 'Unassigned teacher' && matchTeacherToStudent(tName, s.teacher);
 
     if (idMatch || nameMatch) {
-      if (allowedGroups.length > 0 && sGrp && ATFAL_VALID_GROUPS.has(sGrp) && !allowedGroups.includes(sGrp)) {
-        return false;
-      }
       return true;
     }
 
-    // 2. If group matches directly and student does NOT have a different active teacher assigned
-    if (allowedGroups.length > 0 && allowedGroups.includes(sGrp)) {
-      if (s.teacher && s.teacher !== 'Unassigned teacher' && s.teacher !== 'undefined' && !matchTeacherToStudent(tName, s.teacher)) {
-        return false;
-      }
+    // 2. Fallback: only if student has NO assigned teacher_id and NO assigned teacher name, match by group
+    const hasAssignedTeacherId = Boolean(String(s.teacher_id || '').trim());
+    const hasAssignedTeacherName = Boolean(s.teacher && s.teacher !== 'Unassigned teacher' && s.teacher !== 'undefined');
+    if (!hasAssignedTeacherId && !hasAssignedTeacherName && allowedGroups.length > 0 && allowedGroups.includes(sGrp)) {
       return true;
     }
     return false;
@@ -1602,19 +1624,30 @@ export function loadTeacherProfiles() {
 }
 loadTeacherProfiles();
 
+let isSyncingPostgres = false;
 export async function syncFromPostgres() {
+  if (isSyncingPostgres) return;
+  isSyncingPostgres = true;
+  let client = null;
   try {
     const pgMod = await import('pg').catch(() => null);
     if (!pgMod) return;
     const pg = pgMod.default || pgMod;
     const dbUrl = process.env.DATABASE_URL || 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
-    const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 4000 });
+    client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 10000 });
     await client.connect();
 
-    // 1. Sync child profiles
+    // 1. Sync child profiles (replace stale seed entries with authoritative live PostgreSQL state)
     const stuRes = await client.query("SELECT doc_id, data FROM atfal_records WHERE table_name = 'child_profiles'");
+    const pgRosterByKey = new Map();
     for (const row of stuRes.rows) {
       const d = row.data || {};
+      const prog = String(d.program || '').toLowerCase();
+      const sec = String(d.section || 'atfal').toLowerCase();
+      const grpRaw = String(d.group_name || d.group || '').toLowerCase();
+      if (d.is_kibar === true || d.kibar === true || sec.includes('kibar') || prog.includes('kibar') || grpRaw.includes('kibar')) {
+        continue;
+      }
       const s = {
         student_id: row.doc_id,
         id: row.doc_id,
@@ -1646,14 +1679,25 @@ export async function syncFromPostgres() {
         if (infGroups.length > 0) s.group = infGroups[0];
       }
 
-      const existingIdx = embeddedRoster.findIndex(x => String(x.its) === s.its || x.student_id === s.student_id);
-      if (existingIdx >= 0) {
-        embeddedRoster[existingIdx] = { ...embeddedRoster[existingIdx], ...s };
-      } else {
-        embeddedRoster.push(s);
+      if (s.is_active !== false && s.name && s.name !== 'Student' && s.name !== 'undefined') {
+        const dedupKey = s.its ? `its:${s.its}` : `id:${s.student_id}`;
+        const prevEntry = pgRosterByKey.get(dedupKey);
+        // Prefer record with explicit group or teacher_id if duplicate ITS rows exist
+        if (!prevEntry || (!prevEntry.group && s.group) || (!prevEntry.teacher_id && s.teacher_id)) {
+          pgRosterByKey.set(dedupKey, s);
+        }
       }
       firestoreStudentsMap.set(s.student_id, s);
       firestoreStudentsMap.set(s.its, s);
+    }
+    if (stuRes.rows.length > 0) {
+      const freshRoster = Array.from(pgRosterByKey.values());
+      embeddedRoster.length = 0;
+      embeddedRoster.push(...freshRoster);
+      for (const s of freshRoster) {
+        trackStudentTeacherAssignment(s);
+      }
+      assignmentSnapshotSeeded = true;
     }
     console.log(`[WHATSAPP BOT] 🐘 Synced ${stuRes.rows.length} students directly from PostgreSQL! (Total in roster: ${embeddedRoster.length})`);
 
@@ -1748,14 +1792,17 @@ export async function syncFromPostgres() {
     recalculateAllRanks();
     console.log(`[WHATSAPP BOT] 📈 Synced ${progressCount} mark progress records from PostgreSQL!`);
 
-    await client.end();
+    await client.end().catch(() => {});
+    client = null;
   } catch (err) {
     console.warn('[POSTGRES-SYNC-WARN]:', err.message);
   } finally {
+    if (client) {
+      await client.end().catch(() => {});
+    }
     isSyncingPostgres = false;
   }
 }
-let isSyncingPostgres = false;
 syncFromPostgres();
 
 /**
@@ -1927,11 +1974,145 @@ export function verifyTeacherByNameAndEmail(rawName, rawEmail) {
   }) || null;
 }
 
+const ASSIGNMENT_SNAPSHOT_FILE = path.resolve('student_assignments_snapshot.json');
+const studentAssignmentSnapshot = new Map();
+let assignmentSnapshotSeeded = false;
+let assignmentSnapshotSaveTimer = null;
+
+function loadAssignmentSnapshot() {
+  try {
+    if (fs.existsSync(ASSIGNMENT_SNAPSHOT_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(ASSIGNMENT_SNAPSHOT_FILE, 'utf8'));
+      if (raw && typeof raw === 'object') {
+        for (const [k, v] of Object.entries(raw)) {
+          studentAssignmentSnapshot.set(k, v);
+        }
+        assignmentSnapshotSeeded = true;
+      }
+    }
+  } catch (_) {}
+}
+loadAssignmentSnapshot();
+
+function scheduleSaveAssignmentSnapshot() {
+  if (assignmentSnapshotSaveTimer) return;
+  assignmentSnapshotSaveTimer = setTimeout(() => {
+    assignmentSnapshotSaveTimer = null;
+    try {
+      const obj = Object.fromEntries(studentAssignmentSnapshot.entries());
+      fs.writeFileSync(ASSIGNMENT_SNAPSHOT_FILE, JSON.stringify(obj, null, 2), 'utf8');
+    } catch (_) {}
+  }, 1500);
+}
+
+/**
+ * Tracks student-to-teacher assignments and notifies the newly assigned teacher
+ * via WhatsApp whenever a student is assigned or transferred, showing the
+ * student's previous group and previous Janab name at the end of the template.
+ */
+export function trackStudentTeacherAssignment(student) {
+  if (!student || student.is_active === false) return;
+  const key = String(student.its || student.student_id || student.id || '').trim();
+  if (!key) return;
+
+  const newTeacher = String(student.teacher || '').trim();
+  const newTeacherId = String(student.teacher_id || '').trim();
+  const newGroup = String(student.group || '').trim();
+
+  const prev = studentAssignmentSnapshot.get(key);
+  if (!prev) {
+    studentAssignmentSnapshot.set(key, {
+      name: student.name || 'Student',
+      its: student.its || '',
+      teacher: newTeacher,
+      teacher_id: newTeacherId,
+      group: newGroup
+    });
+    scheduleSaveAssignmentSnapshot();
+    return;
+  }
+
+  const hasValidNewTeacher = Boolean(
+    (newTeacher && newTeacher !== 'Unassigned teacher' && newTeacher !== 'undefined') ||
+    newTeacherId
+  );
+  if (!hasValidNewTeacher) {
+    return;
+  }
+
+  const prevTid = String(prev.teacher_id || '').trim();
+  const prevTName = String(prev.teacher || '').trim();
+  const sameById = prevTid && newTeacherId && prevTid === newTeacherId;
+  const sameByName = prevTName && newTeacher && matchTeacherToStudent(prevTName, newTeacher);
+
+  if (sameById || sameByName) {
+    // Keep snapshot group/name fresh if unchanged teacher
+    if (prev.group !== newGroup || prev.teacher !== newTeacher || prev.teacher_id !== newTeacherId) {
+      studentAssignmentSnapshot.set(key, {
+        name: student.name || prev.name || 'Student',
+        its: student.its || prev.its || '',
+        teacher: newTeacher || prevTName,
+        teacher_id: newTeacherId || prevTid,
+        group: newGroup || prev.group || ''
+      });
+      scheduleSaveAssignmentSnapshot();
+    }
+    return;
+  }
+
+  // Teacher assignment changed! Update snapshot first so it never double-fires
+  const prevGroupDisplay = prev.group ? `Group ${prev.group}` : 'No Previous Group';
+  const prevJanabDisplay = prevTName && prevTName !== 'Unassigned teacher' ? prevTName : 'Unassigned';
+
+  studentAssignmentSnapshot.set(key, {
+    name: student.name || prev.name || 'Student',
+    its: student.its || prev.its || '',
+    teacher: newTeacher,
+    teacher_id: newTeacherId,
+    group: newGroup
+  });
+  scheduleSaveAssignmentSnapshot();
+
+  if (!assignmentSnapshotSeeded) return;
+
+  const teacherPhone = findTeacherPhoneForStudent(student);
+  if (!teacherPhone || !sock || baileysStatus !== 'CONNECTED') return;
+
+  const teacherJid = `${teacherPhone}@s.whatsapp.net`;
+  const msgText =
+    `🌹 *Afzalus Salaam*\n\n` +
+    `📢 *Student Assigned to Your Group*\n\n` +
+    `👤 *Student Name:* ${student.name || 'Student'}\n` +
+    `🆔 *ITS:* ${student.its || '—'}\n` +
+    `👨‍🏫 *Assigned Janab:* ${newTeacher || 'Assigned Ustad'}\n` +
+    (newGroup ? `📚 *Current Group:* ${newGroup}\n` : '') +
+    `\n━━━━━━━━━━━━━━━━━━━━━\n` +
+    `📌 *Previous Group:* ${prevGroupDisplay}\n` +
+    `📌 *Previous Janab:* ${prevJanabDisplay}\n\n` +
+    `Regards,\n*Mauze Tahfeez - Galiakot*`;
+
+  sendWhatsAppMessage(teacherJid, { text: msgText }, teacherPhone, { bypassDedup: true })
+    .then(() => {
+      console.log(`[TEACHER-ASSIGN-NOTIFY] 📲 Notified +${teacherPhone} (${newTeacher}) about student ${student.name} (prev: ${prevGroupDisplay} / ${prevJanabDisplay})`);
+    })
+    .catch((err) => {
+      console.warn('[TEACHER-ASSIGN-NOTIFY-WARN]:', err?.message || err);
+    });
+}
+
 /**
  * Finds the assigned teacher's WhatsApp phone number for a student.
  */
 export function findTeacherPhoneForStudent(student) {
   if (!student) return null;
+  const tid = String(student.teacher_id || '').trim();
+  if (tid) {
+    const byId = teacherProfilesById.get(tid);
+    if (byId) {
+      if (byId.cleanPhone && byId.cleanPhone.length >= 10) return byId.cleanPhone;
+      if (byId.cleanWhatsApp && byId.cleanWhatsApp.length >= 10) return byId.cleanWhatsApp;
+    }
+  }
   const teacherName = String(student.teacher || student.assigned_teacher || student.ustad || '').toLowerCase().trim();
   if (!teacherName) return null;
 
@@ -3827,6 +4008,9 @@ export function buildResultCaption(data) {
  */
 let isConnecting = false;
 let connectingTimeoutTimer = null;
+let consecutive440Count = 0;
+let isPausedDueTo440 = false;
+let reconnectTimer = null;
 
 export async function initBaileysSocket() {
   if (isConnecting) {
@@ -3916,13 +4100,17 @@ export async function initBaileysSocket() {
 
     if (connection === 'close') {
       isConnecting = false;
+      clearTimeout(connectingTimeoutTimer);
       const statusCode = (lastDisconnect?.error)?.output?.statusCode || (lastDisconnect?.error)?.statusCode;
       const isLoggedOut = statusCode === DisconnectReason.loggedOut;
       const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+      const isReplaced = statusCode === DisconnectReason.connectionReplaced || statusCode === 440;
       baileysStatus = 'DISCONNECTED';
-      console.log(`[WHATSAPP BOT] ⚠️ Connection closed (code: ${statusCode}). Reconnecting...`);
+      console.log(`[WHATSAPP BOT] ⚠️ Connection closed (code: ${statusCode}).`);
 
       if (isLoggedOut) {
+        consecutive440Count = 0;
+        isPausedDueTo440 = false;
         console.log('[WHATSAPP BOT] Session logged out by WhatsApp servers. Resetting auth directory for a fresh QR code...');
         try {
           fs.rmSync(AUTH_DIR, { recursive: true, force: true });
@@ -3937,17 +4125,39 @@ export async function initBaileysSocket() {
             if (fs.existsSync(s)) fs.renameSync(s, s + '.revoked');
           }
         } catch (_) {}
-        setTimeout(() => {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
           initBaileysSocket().catch((e) => console.error('[RECONNECT-ERR]:', e.message));
         }, 2000);
+      } else if (isReplaced) {
+        consecutive440Count++;
+        if (consecutive440Count >= 5) {
+          isPausedDueTo440 = true;
+          console.error('[WHATSAPP BOT] 🛑 Connection replaced (440) 5 times in a row. Another bot instance (e.g. local PC or Oracle) is using the same session. Pausing auto-reconnect to protect the account.');
+        } else {
+          const backoffMs = Math.min(120000, 15000 * Math.pow(2, consecutive440Count - 1));
+          console.warn(`[WHATSAPP BOT] ⚠️ Connection replaced (440, attempt ${consecutive440Count}/5). Retrying in ${Math.round(backoffMs / 1000)}s...`);
+          clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (!isPausedDueTo440) {
+              initBaileysSocket().catch((e) => console.error('[RECONNECT-ERR]:', e.message));
+            }
+          }, backoffMs);
+        }
       } else {
-        const delay = isRestartRequired ? 500 : 2500;
-        setTimeout(() => {
+        consecutive440Count = 0;
+        isPausedDueTo440 = false;
+        const delay = isRestartRequired ? 500 : 3000;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
           initBaileysSocket().catch((e) => console.error('[RECONNECT-ERR]:', e.message));
         }, delay);
       }
     } else if (connection === 'open') {
       isConnecting = false;
+      clearTimeout(connectingTimeoutTimer);
+      consecutive440Count = 0;
+      isPausedDueTo440 = false;
       baileysStatus = 'CONNECTED';
       connectedUser = sock.user;
       latestQrDataUrl = '';
@@ -3964,9 +4174,7 @@ export async function initBaileysSocket() {
         sock.sendPresenceUpdate('available').catch(() => {});
       } catch (_) {}
 
-      try {
-        backupAuthSessionToSeed();
-      } catch (_) {}
+      backupAuthSessionToSeed().catch(() => {});
 
       initFirestoreRealtimeListeners();
     }
@@ -4025,7 +4233,7 @@ export async function initBaileysSocket() {
           } else {
             await sock.sendPresenceUpdate('available').catch(() => {});
           }
-        } else if (baileysStatus === 'DISCONNECTED' && !isConnecting) {
+        } else if (baileysStatus === 'DISCONNECTED' && !isConnecting && !isPausedDueTo440) {
           console.log('[WATCHDOG] 🔄 Auto-reconnecting disconnected WhatsApp socket (24/7 Keep-Alive)...');
           initBaileysSocket().catch(() => {});
         }
@@ -4335,6 +4543,8 @@ export async function handleWhatsAppVerification(remoteJid, senderPhone, rawText
       lookupStudentInRoster({ phone: parts[0], code: parts[1] });
   } else if (parts.length === 1 && /^\d{4,10}$/.test(parts[0])) {
     matched = lookupStudentInRoster({ code: parts[0] }) || lookupStudentInRoster({ phone: parts[0] });
+  } else if (parts.length === 1 && parts[0].length >= 3) {
+    matched = lookupStudentInRoster({ name: parts[0] });
   }
 
   if (matched) {
@@ -4704,6 +4914,13 @@ export async function handleIncomingWhatsAppMessage(msg) {
     const identity = resolveGuidedChatIdentity(senderPhone, rawJidId);
     openChatSession(senderPhone, identity.role);
     if (rawJidId && rawJidId !== senderPhone) openChatSession(rawJidId, identity.role);
+    if (identity.role === 'guest') {
+      pendingResultVerification.set(senderPhone, Date.now());
+      if (rawJidId && rawJidId !== senderPhone) pendingResultVerification.set(rawJidId, Date.now());
+    } else {
+      pendingResultVerification.delete(senderPhone);
+      if (rawJidId && rawJidId !== senderPhone) pendingResultVerification.delete(rawJidId);
+    }
     try { sock.sendPresenceUpdate('composing', remoteJid).catch(() => {}); } catch (_) {}
     await sendWhatsAppMessage(remoteJid, { text: formatGuidedChatWelcome(identity) }, senderPhone, { bypassDedup: true });
     console.log(`[CHAT-GATE] ▶️ Guided chat STARTED for +${senderPhone} (role: ${identity.role}). Welcome + menu sent.`);
@@ -4712,6 +4929,8 @@ export async function handleIncomingWhatsAppMessage(msg) {
 
   if (isCloseChatCommand(rawText)) {
     // Closing/ending is the safe action, so it is ALWAYS honoured - never throttled.
+    pendingResultVerification.delete(senderPhone);
+    if (rawJidId) pendingResultVerification.delete(rawJidId);
     let wasOpen = closeChatSession(senderPhone);
     if (rawJidId && rawJidId !== senderPhone) {
       wasOpen = closeChatSession(rawJidId) || wasOpen;
@@ -4724,21 +4943,90 @@ export async function handleIncomingWhatsAppMessage(msg) {
 
   // Casual Greetings ("hii", "hello", "salam", etc.):
   // MUST NEVER activate the bot, MUST NEVER shoot menu messages, and MUST allow normal chat to the person.
-  // Both when the bot is closed AND inside an active session, casual greetings pass through silently.
   if (isCasualGreeting(rawText)) {
     console.log(`[CHAT-GATE] 🔇 Casual greeting "${rawText}" from +${senderPhone}. Silent pass-through for normal admin chat.`);
     return;
   }
 
+  // Handle pending verification reply (ITS or Full Name) even when replying to result alert outside Start Chat
+  const pendingVerifTs =
+    pendingResultVerification.get(senderPhone) ||
+    (rawJidId ? pendingResultVerification.get(rawJidId) : 0);
+  if (pendingVerifTs && Date.now() - pendingVerifTs < 15 * 60 * 1000 && !/^[1-9]$/.test(cleanCmd)) {
+    const ok = await handleWhatsAppVerification(remoteJid, senderPhone, rawText);
+    if (ok) {
+      pendingResultVerification.delete(senderPhone);
+      if (rawJidId) pendingResultVerification.delete(rawJidId);
+    }
+    return;
+  }
+
   // Active Session Gate:
-  // The bot MUST NOT auto-respond to "hii", "hello", "salam", or regular messages.
-  // ONLY if the session is currently active (user explicitly typed "start chat"),
-  // the bot continues to reply on menu numbers and options until the user types "close chat".
-  // Otherwise, silent pass-through allows normal manual conversation with the admin.
+  // ONLY if the session is currently active (user explicitly typed "Start Chat"),
+  // OR the user is a verified teacher pressing a menu option/command,
+  // OR the user replied "1" to a Result notification ("Reply 1 to view full result card").
   let hasOpenSession = Boolean(getChatSession(senderPhone)) || Boolean(rawJidId && rawJidId !== senderPhone && getChatSession(rawJidId));
   if (!hasOpenSession) {
-    console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while bot is closed. Normal admin chat mode (silent pass-through).`);
-    return;
+    // Check if sender is a verified teacher (linked or matched by teacher profile phone)
+    let quickTeacherRec = getLinkedTeacherRecord(senderPhone) || (rawJidId ? getLinkedTeacherRecord(rawJidId) : null);
+    if (!quickTeacherRec) {
+      const directTeacher = verifyTeacherByPhone(senderPhone) || (rawJidId ? verifyTeacherByPhone(rawJidId) : null);
+      if (directTeacher) {
+        saveLinkedTeacher(senderPhone, directTeacher, { verificationType: 'auto_profile_phone' });
+        if (rawJidId && rawJidId !== senderPhone) {
+          saveLinkedTeacher(rawJidId, directTeacher, { verificationType: 'auto_profile_phone' });
+        }
+        quickTeacherRec = { record: { phone: senderPhone, teacherId: directTeacher.id, teacherName: directTeacher.name }, teacher: directTeacher };
+      }
+    }
+
+    if (quickTeacherRec && quickTeacherRec.teacher && (/^[1-9]$/.test(cleanCmd) || isBotInteractionTrigger(rawText))) {
+      pendingResultVerification.delete(senderPhone);
+      if (rawJidId && rawJidId !== senderPhone) pendingResultVerification.delete(rawJidId);
+      openChatSession(senderPhone, 'teacher');
+      if (rawJidId && rawJidId !== senderPhone) openChatSession(rawJidId, 'teacher');
+      hasOpenSession = true;
+    } else if (cleanCmd === '1' || cleanCmd === 'result' || cleanCmd === 'result card' || cleanCmd === 'full result card') {
+      // Check if phone is already linked or matches a student profile's saved whatsapp_number/phone
+      let quickStudent = null;
+      const subRec = getLinkedSubscriberRecord(senderPhone) || (rawJidId ? getLinkedSubscriberRecord(rawJidId) : null);
+      if (subRec && !subRec.expired && subRec.student) {
+        quickStudent = subRec.student;
+      } else {
+        quickStudent = lookupStudentInRoster({ phone: senderPhone }) || (rawJidId ? lookupStudentInRoster({ phone: rawJidId }) : null);
+        if (quickStudent) {
+          saveLinkedSubscriber(senderPhone, quickStudent, { isPermanent: true, verificationType: 'same_number' });
+          if (rawJidId && rawJidId !== senderPhone) {
+            saveLinkedSubscriber(rawJidId, quickStudent, { isPermanent: true, verificationType: 'same_number' });
+          }
+        }
+      }
+
+      if (quickStudent) {
+        try { sock.sendPresenceUpdate('composing', remoteJid).catch(() => {}); } catch (_) {}
+        const freshStu = await getFreshStudentData(quickStudent);
+        await sendStudentResultImageWhatsApp(remoteJid, freshStu, senderPhone);
+        return;
+      }
+
+      // Different / unregistered number: send alert asking for Child/Student ITS or Full Name
+      pendingResultVerification.set(senderPhone, Date.now());
+      if (rawJidId && rawJidId !== senderPhone) pendingResultVerification.set(rawJidId, Date.now());
+      await sendWhatsAppMessage(remoteJid, {
+        text:
+          `⚠️ *This number is not registered with the bot.*\n\n` +
+          `Please send your child's / student's *ITS Number* or *Full Name* to verify.\n` +
+          `After verification, you will receive the result details.\n\n` +
+          `📞 Helpline: ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
+          `*Mauze Tahfeez - Galiakot*`,
+      }, senderPhone);
+      return;
+    }
+
+    if (!hasOpenSession) {
+      console.log(`[CHAT-GATE] 🔇 +${senderPhone} sent "${rawText}" while bot is closed. Normal admin chat mode (silent pass-through).`);
+      return;
+    }
   }
 
   // Rate Limiting & Anti-Spam Check - only ever applies INSIDE an open guided
@@ -5238,8 +5526,22 @@ export async function handleIncomingWhatsAppMessage(msg) {
 
   // ── IF USER IS NOT LINKED TO AN ENROLLED STUDENT ──
   if (!linkedStudent) {
-    // If user texted numbers that look like an ITS or comma values, try verifying
-    if (rawText.includes(',') || /^\d{5,10}$/.test(rawText.trim())) {
+    if (cleanCmd === '1' || cleanCmd === 'result' || cleanCmd === 'result card') {
+      pendingResultVerification.set(senderPhone, Date.now());
+      if (rawJidId && rawJidId !== senderPhone) pendingResultVerification.set(rawJidId, Date.now());
+      await sendWhatsAppMessage(remoteJid, {
+        text:
+          `⚠️ *This number is not registered with the bot.*\n\n` +
+          `Please send your child's / student's *ITS Number* or *Full Name* to verify.\n` +
+          `After verification, you will receive the result details.\n\n` +
+          `📞 Helpline: ${BOT_CONFIG.HELPLINE_NUMBER}\n` +
+          `*Mauze Tahfeez - Galiakot*`,
+      }, senderPhone);
+      return;
+    }
+
+    // Try verifying by ITS, comma format, or Full Name
+    if (rawText.includes(',') || /^\d{5,10}$/.test(rawText.trim()) || rawText.trim().length >= 3) {
       const verified = await handleWhatsAppVerification(remoteJid, senderPhone, rawText);
       if (verified) return;
     }
@@ -6355,8 +6657,50 @@ export function startWhatsAppBotEngine() {
   // Start Firestore real-time listeners immediately
   initFirestoreRealtimeListeners();
 
+  const BOT_API_KEY = process.env.WHATSAPP_BOT_API_KEY || BOT_CONFIG.OPENWA_API_KEY || '';
+  const safeTimingEqual = (a, b) => {
+    const bufA = Buffer.from(String(a || ''), 'utf8');
+    const bufB = Buffer.from(String(b || ''), 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
+  const isAuthorizedRequest = (req) => {
+    if (!BOT_API_KEY) return true;
+    const headerKey = req.headers['x-api-key'] || '';
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+    return safeTimingEqual(headerKey, BOT_API_KEY) || safeTimingEqual(bearer, BOT_API_KEY);
+  };
+  const readRawBody = (req, maxBytes = 1024 * 1024) => new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    let aborted = false;
+    req.on('data', (chunk) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        aborted = true;
+        const err = new Error('Payload too large');
+        err.statusCode = 413;
+        req.destroy();
+        reject(err);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', (err) => {
+      if (!aborted) reject(err);
+    });
+  });
+
   const server = http.createServer(async (req, res) => {
-    // CORS headers
+    // Security & CORS headers
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
@@ -6367,8 +6711,31 @@ export function startWhatsAppBotEngine() {
       return;
     }
 
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    let url;
+    try {
+      url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    } catch (_) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'Malformed request URL' }));
+      return;
+    }
     const pathname = url.pathname;
+
+    const isPublicEndpoint =
+      req.method === 'GET' &&
+      (pathname === '/' ||
+        pathname === '/qr' ||
+        pathname === '/api/qr' ||
+        pathname === '/openwa-qr.png' ||
+        pathname === '/api/status' ||
+        pathname === '/health' ||
+        pathname === '/status');
+
+    if (!isPublicEndpoint && !isAuthorizedRequest(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'Unauthorized: invalid or missing API key' }));
+      return;
+    }
 
     // 1. Dashboard UI (GET /)
     if (pathname === '/' && req.method === 'GET') {
@@ -6905,6 +7272,9 @@ export function startWhatsAppBotEngine() {
     if (pathname === '/api/reset-session' && req.method === 'POST') {
       try {
         console.log('[WHATSAPP BOT] 🔄 Resetting session and generating fresh cryptographic keys...');
+        consecutive440Count = 0;
+        isPausedDueTo440 = false;
+        clearTimeout(reconnectTimer);
         if (sock) {
           try {
             sock.ev?.removeAllListeners();
@@ -6963,9 +7333,7 @@ export function startWhatsAppBotEngine() {
 
     // 5. OpenWA Standard Send Image: POST /api/sessions/:sessionId/messages/send-image
     if (pathname.includes('/messages/send-image') && req.method === 'POST') {
-      let body = '';
-      req.on('data', (chunk) => { body += chunk; });
-      req.on('end', async () => {
+      readRawBody(req, 15 * 1024 * 1024).then(async (body) => {
         try {
           const payload = JSON.parse(body || '{}');
           const chatId = payload.chatId || '';
@@ -7035,9 +7403,12 @@ export function startWhatsAppBotEngine() {
             }));
           }
         } catch (e) {
-          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.writeHead(e.statusCode || 500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, error: e.message }));
         }
+      }).catch((err) => {
+        res.writeHead(err.statusCode || 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
       });
       return;
     }
@@ -7374,10 +7745,19 @@ export function startWhatsAppBotEngine() {
       const qrPath = path.resolve('openwa-qr.png');
       if (fs.existsSync(qrPath)) {
         const img = fs.readFileSync(qrPath);
-        res.writeHead(200, { 'Content-Type': 'image/png' });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
         res.end(img);
         return;
       }
+      if (latestQrDataUrl && latestQrDataUrl.includes('base64,')) {
+        const img = Buffer.from(latestQrDataUrl.split('base64,')[1], 'base64');
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+        res.end(img);
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ success: false, status: baileysStatus, error: 'QR code not generated yet' }));
+      return;
     }
 
     // 16. Teacher Profiles & Status API (GET /api/teacher/list)

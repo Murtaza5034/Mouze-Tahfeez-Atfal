@@ -93,6 +93,8 @@
             <intent-filter>
                 <action android:name="com.mauzetahfeez.myapp.ACTION_MARK_SELF_ATTENDANCE" />
                 <action android:name="com.mauzetahfeez.myapp.ACTION_REFRESH_SELF_ATTENDANCE" />
+                <action android:name="android.location.PROVIDERS_CHANGED" />
+                <action android:name="android.location.MODE_CHANGED" />
             </intent-filter>
         </receiver>
 

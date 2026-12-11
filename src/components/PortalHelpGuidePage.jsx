@@ -13,6 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import PremiumVideoPlayer from "./PremiumVideoPlayer.jsx";
+import { cleanPhotoUrl } from "../utils/imageUtils.js";
 import "./PortalHelpGuidePage.css";
 
 export default function PortalHelpGuidePage({ portalType = "parent" }) {
@@ -229,7 +230,7 @@ export default function PortalHelpGuidePage({ portalType = "parent" }) {
                     >
                       <div className="portal-help-item-thumb">
                         {item.thumbnail_url ? (
-                          <img src={item.thumbnail_url} alt={item.title} />
+                          <img src={cleanPhotoUrl(item.thumbnail_url) || item.thumbnail_url} alt={item.title} />
                         ) : (
                           <div className="portal-help-item-thumb-placeholder">
                             <Video size={20} />

@@ -4867,38 +4867,200 @@ button:active:not(:disabled),
   }
 }
 
-/* Support Bot Home Button */
+/* Support Bot Home Button — Premium Full-Width Desktop & Mobile CTA */
 .support-bot-home-btn-wrapper {
-  margin-top: 16px;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 4px 0 6px 0;
   display: flex;
   justify-content: center;
+  box-sizing: border-box;
 }
 
 .support-bot-home-btn {
-  display: inline-flex;
+  position: relative;
+  overflow: hidden;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  background: linear-gradient(135deg, #0c5b4d, #00352d);
-  color: #fffdf8;
-  font-weight: 800;
-  font-size: 0.95rem;
-  padding: 16px 32px;
-  border-radius: 16px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 16px rgba(12, 91, 77, 0.25);
+  justify-content: space-between;
+  gap: 20px;
   width: 100%;
-  justify-content: center;
+  padding: 18px 26px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(212, 175, 55, 0.36);
+  background:
+    radial-gradient(circle at 92% 20%, rgba(212, 175, 55, 0.16), transparent 42%),
+    radial-gradient(circle at 8% 85%, rgba(16, 185, 129, 0.18), transparent 45%),
+    linear-gradient(135deg, #07473a 0%, #0b5d4e 48%, #032e25 100%);
+  color: #fffdf8;
+  text-align: left;
+  cursor: pointer;
+  box-shadow:
+    0 12px 30px -8px rgba(6, 78, 59, 0.36),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition:
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.28s ease;
+  box-sizing: border-box;
+}
+
+.support-bot-home-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.1) 45%,
+    rgba(253, 230, 138, 0.14) 50%,
+    transparent 75%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
 }
 
 .support-bot-home-btn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 28px rgba(12, 91, 77, 0.35);
+  transform: translateY(-2px);
+  border-color: rgba(245, 197, 66, 0.65);
+  box-shadow:
+    0 18px 38px -10px rgba(6, 78, 59, 0.45),
+    0 0 0 1px rgba(245, 197, 66, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.support-bot-home-btn:hover::before {
+  transform: translateX(120%);
+}
+
+.support-bot-home-btn:active {
+  transform: translateY(0);
+}
+
+.support-bot-btn-left {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.support-bot-icon-badge {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(253, 230, 138, 0.35);
+  color: #fde68a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.support-bot-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.support-bot-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.support-bot-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fffdf8;
+  line-height: 1.25;
+}
+
+.support-bot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fde68a;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(253, 230, 138, 0.32);
+}
+
+.support-bot-subtitle {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: rgba(236, 253, 245, 0.82);
+  line-height: 1.35;
+}
+
+.support-bot-btn-cta {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f5d061 0%, #d4af37 100%);
+  color: #052e24;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+
+.support-bot-home-btn:hover .support-bot-btn-cta {
+  transform: translateX(3px);
+  box-shadow: 0 6px 18px rgba(212, 175, 55, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
 .support-bot-home-btn svg {
   flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .support-bot-home-btn {
+    padding: 14px 16px;
+    border-radius: 16px;
+    gap: 12px;
+  }
+
+  .support-bot-icon-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .support-bot-title {
+    font-size: 0.96rem;
+  }
+
+  .support-bot-subtitle {
+    font-size: 0.78rem;
+  }
+
+  .support-bot-btn-cta span {
+    display: none;
+  }
+
+  .support-bot-btn-cta {
+    padding: 9px;
+  }
 }
 
 /* Mobile heading overrides */
@@ -6573,40 +6735,110 @@ button:active:not(:disabled),
 }
 
 /* ============================================================
-   Parents-portal dashboard row:
-   Today's Schedule + AI Technical Support + Quick Actions
+   Parents-portal dashboard desktop & responsive grid polish:
+   Monthly Leave Banner + Today's Schedule + Quick Actions
    ------------------------------------------------------------
-   `.home-dashboard` is an auto-fit grid, so every card in a row is
-   stretched to the height of the tallest sibling. That turned the
-   AI Support button into a full-height green slab and left the
-   schedule footer floating in the middle of a half-empty card.
-   Keep the row aligned, but let each card fit its own content.
+   `.home-dashboard` used `repeat(auto-fit, minmax(300px, 1fr))`,
+   which created 3-4 narrow ~310px columns on desktop screens,
+   squishing Monthly Applied Leave, Today's Schedule, and Quick
+   Actions into awkward multi-line wraps.
    ============================================================ */
 
-/* Schedule card: flexible column so the footer can sit at the bottom */
+@media (min-width: 900px) {
+  .home-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: stretch;
+  }
+}
+
+/* Single-card pages (e.g. Schedule tab) span full width */
+.home-dashboard > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* Monthly Applied Leave Banner: full-width executive row on desktop */
+.home-dashboard > .monthly-leave-banner {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-bottom: 0;
+  padding: 20px 28px;
+  gap: 14px;
+  border-radius: 22px;
+  border: 1.5px solid rgba(212, 175, 55, 0.32);
+  background:
+    radial-gradient(circle at 96% 15%, rgba(212, 175, 55, 0.12), transparent 40%),
+    linear-gradient(135deg, rgba(255, 252, 245, 0.98) 0%, rgba(249, 242, 224, 0.92) 100%);
+  box-shadow:
+    0 10px 28px -8px rgba(138, 101, 21, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.home-dashboard > .monthly-leave-banner .mlb-dua {
+  width: 100%;
+  padding: 4px 12px;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.08), transparent);
+}
+
+.home-dashboard > .monthly-leave-banner .mlb-row {
+  gap: 18px;
+}
+
+.home-dashboard > .monthly-leave-banner .mlb-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.home-dashboard > .monthly-leave-banner .mlb-action {
+  padding: 11px 22px;
+  font-size: 0.84rem;
+}
+
+/* Schedule card: flexible column so the footer sits cleanly at the bottom */
 .home-dashboard > .pts-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.home-dashboard > .pts-card .pts-header {
+  align-items: center;
+}
+
+.home-dashboard > .pts-card .pts-title {
+  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
+  line-height: 1.2;
 }
 
 /* The growing task area pushes the footer to the bottom edge of the card */
 .home-dashboard > .pts-card .pts-task-list {
   flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
-/* AI Support CTA: keep it a normal sized button, vertically centred.
-   Grid stretch was blowing it up into a tall panel. */
+/* AI Support CTA: span full dashboard width cleanly after the infographic section */
 .home-dashboard > .support-bot-home-btn-wrapper {
-  margin-top: 0;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 2px 0;
   align-items: center;
 }
 
-/* Quick Actions: the 32px bottom margin used to lift the panel above
-   the baseline of its siblings - the grid gap already spaces the row. */
+/* Quick Actions: clean 2-column sibling with crisp single-line action buttons */
 .home-dashboard > .premium-quick-panel {
   margin-bottom: 0;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-header {
+  padding: 18px 24px;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-header-left h3 {
+  font-size: 1.2rem;
 }
 
 .home-dashboard > .premium-quick-panel .quick-panel-body {
@@ -6615,13 +6847,70 @@ button:active:not(:disabled),
   flex-direction: column;
 }
 
-/* If the row ends up taller than the panel, spread the rows evenly
-   instead of leaving all the empty space at the bottom. */
 .home-dashboard > .premium-quick-panel .quick-panel-table {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-row:not(:last-child) {
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-btn-col,
+.home-dashboard > .premium-quick-panel .quick-panel-status-col {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border-bottom: none;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-btn-col {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.home-dashboard > .premium-quick-panel .quick-panel-status-col {
+  flex-shrink: 0;
+  width: auto;
+}
+
+.home-dashboard > .premium-quick-panel .quick-action-btn {
+  padding: 12px 18px;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.home-dashboard > .premium-quick-panel .quick-action-btn .q-btn-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .home-dashboard > .monthly-leave-banner {
+    padding: 16px;
+  }
+
+  .home-dashboard > .premium-quick-panel .quick-panel-row {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .home-dashboard > .premium-quick-panel .quick-action-btn {
+    padding: 11px 14px;
+    font-size: 0.88rem;
+  }
 }
 
 

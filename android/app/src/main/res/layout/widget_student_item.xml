@@ -7,28 +7,42 @@
     android:gravity="center_vertical"
     android:paddingStart="10dp"
     android:paddingEnd="8dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
     android:background="@drawable/bg_widget_inner_card">
 
-    <!-- Student Initial / Avatar -->
-    <TextView
-        android:id="@+id/item_student_avatar"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:gravity="center"
-        android:text="H"
-        android:textColor="#0f172a"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:background="@drawable/bg_btn_gold_widget" />
+    <!-- Student Profile Picture + Fallback Gold Initial Avatar -->
+    <FrameLayout
+        android:layout_width="36dp"
+        android:layout_height="36dp">
+
+        <TextView
+            android:id="@+id/item_student_avatar"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="S"
+            android:textColor="#0f172a"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_avatar_circle_gold" />
+
+        <ImageView
+            android:id="@+id/item_student_photo"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:scaleType="centerCrop"
+            android:visibility="gone"
+            android:contentDescription="Student Photo" />
+    </FrameLayout>
 
     <!-- Student Name & Info -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="6dp"
         android:orientation="vertical">
 
         <TextView
@@ -37,7 +51,7 @@
             android:layout_height="wrap_content"
             android:text="Student Name"
             android:textColor="#f8fafc"
-            android:textSize="12sp"
+            android:textSize="12.5sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -45,6 +59,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
@@ -54,22 +69,24 @@
                 android:layout_height="wrap_content"
                 android:text="ITS: 12345678"
                 android:textColor="#94a3b8"
-                android:textSize="9sp" />
+                android:textSize="9.5sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/item_status_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="PRESENT"
-                android:textColor="#10b981"
+                android:text="UNMARKED"
+                android:textColor="#94a3b8"
                 android:textSize="8sp"
                 android:textStyle="bold"
-                android:paddingStart="5dp"
-                android:paddingEnd="5dp"
-                android:paddingTop="1dp"
-                android:paddingBottom="1dp"
-                android:background="@drawable/bg_badge_present" />
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="1.5dp"
+                android:paddingBottom="1.5dp"
+                android:background="@drawable/bg_badge_gold_pill" />
         </LinearLayout>
     </LinearLayout>
 
@@ -77,7 +94,7 @@
     <LinearLayout
         android:id="@+id/btn_item_present"
         android:layout_width="32dp"
-        android:layout_height="30dp"
+        android:layout_height="32dp"
         android:orientation="horizontal"
         android:gravity="center"
         android:background="@drawable/bg_btn_action_present"
@@ -95,8 +112,8 @@
     <LinearLayout
         android:id="@+id/btn_item_absent"
         android:layout_width="32dp"
-        android:layout_height="30dp"
-        android:layout_marginStart="4dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="5dp"
         android:orientation="horizontal"
         android:gravity="center"
         android:background="@drawable/bg_btn_action_absent"

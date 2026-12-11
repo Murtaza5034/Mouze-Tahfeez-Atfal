@@ -146,20 +146,22 @@ export function cleanPhotoUrl(url) {
       return trimmed;
     }
 
-    // Direct Oracle PostgreSQL media endpoint
+    // Direct Oracle PostgreSQL media endpoint (rewrite legacy/Vercel origins to active API base)
     if (
       trimmed.includes("/api/atfal-db?media") ||
+      trimmed.includes("/api/atfal-db?id=") ||
+      trimmed.includes("/api/atfal-db?path=") ||
       trimmed.includes("/api/atfal-media") ||
       trimmed.includes("/api/image-proxy")
     ) {
-      let resolved = trimmed;
+      let resolved = trimmed.replace(/^https?:\/\/[^/]+/i, "");
       if (resolved.includes("/api/atfal-media")) {
         resolved = resolved.replace("/api/atfal-media", "/api/atfal-db?media=1");
       }
       if (!resolved.includes("media=")) {
         resolved = resolved.replace("/api/atfal-db?", "/api/atfal-db?media=1&");
       }
-      return toAbsoluteMediaUrl(resolved);
+      return resolveCachedPhoto(toAbsoluteMediaUrl(resolved));
     }
 
     // Map legacy Firebase / Supabase Storage paths to Oracle PostgreSQL media
@@ -175,8 +177,10 @@ export function cleanPhotoUrl(url) {
       if (match && match[1]) {
         try {
           const decodedPath = decodeURIComponent(match[1]);
-          return toAbsoluteMediaUrl(
-            `/api/atfal-db?media=1&path=${encodeURIComponent(decodedPath)}`
+          return resolveCachedPhoto(
+            toAbsoluteMediaUrl(
+              `/api/atfal-db?media=1&path=${encodeURIComponent(decodedPath)}`
+            )
           );
         } catch (_) {}
       }
@@ -243,5 +247,125 @@ export function cleanPhotoUrl(url) {
   } catch (_) {
     return "";
   }
+}
+
+const PRELOADED_PHOTO_URLS = new Set();
+const MEMORY_PHOTO_CACHE = new Map();
+const FAILED_PHOTO_URLS = new Set();
+
+function resolveCachedPhoto(resolved) {
+  if (!resolved) return "";
+  if (FAILED_PHOTO_URLS.has(resolved)) return "";
+  return MEMORY_PHOTO_CACHE.get(resolved) || resolved;
+}
+
+/**
+ * Eagerly preloads and decodes all student profile pictures in parallel batches,
+ * warming both the browser's immutable HTTP/memory cache and Cache Storage
+ * so avatars appear instantaneously across refreshes and page navigation.
+ */
+export function preloadStudentPhotos(students = []) {
+  if (typeof window === "undefined" || !Array.isArray(students) || students.length === 0) {
+    return Promise.resolve();
+  }
+
+  const urlsToLoad = [];
+  for (const s of students) {
+    if (!s) continue;
+    const raw =
+      s.photoUrl ||
+      s.photo_url ||
+      s.avatar_url ||
+      s.photo ||
+      s.image ||
+      "";
+    const resolved = cleanPhotoUrl(raw);
+    if (!resolved || PRELOADED_PHOTO_URLS.has(resolved)) continue;
+    PRELOADED_PHOTO_URLS.add(resolved);
+    if (!resolved.startsWith("data:") && !resolved.startsWith("blob:")) {
+      urlsToLoad.push(resolved);
+    }
+  }
+
+  if (urlsToLoad.length === 0) return Promise.resolve();
+
+  const BATCH_SIZE = 10;
+  let index = 0;
+
+  const runBatch = () => {
+    const slice = urlsToLoad.slice(index, index + BATCH_SIZE);
+    index += BATCH_SIZE;
+    if (slice.length === 0) return Promise.resolve();
+
+    const batchPromise = Promise.all(
+      slice.map(
+        (url) =>
+          new Promise((resolve) => {
+            try {
+              const img = new Image();
+              img.decoding = "async";
+              if ("fetchPriority" in img) img.fetchPriority = "high";
+              img.onload = () => {
+                if (typeof img.decode === "function") {
+                  img.decode().catch(() => {}).finally(resolve);
+                } else {
+                  resolve();
+                }
+              };
+              img.onerror = resolve;
+              img.src = url;
+            } catch (_) {
+              resolve();
+            }
+          }),
+      ),
+    ).then(() => {
+      if (index < urlsToLoad.length) {
+        runBatch();
+      }
+    });
+
+    // Also persist in Cache Storage & in-memory blob map for instant 0ms hits
+    if (typeof window.caches !== "undefined") {
+      window.caches
+        .open("mauze-student-photos-v1")
+        .then((cache) => {
+          slice.forEach((url) => {
+            cache.match(url).then((hit) => {
+              if (hit && hit.ok) {
+                if (!MEMORY_PHOTO_CACHE.has(url)) {
+                  hit.clone().blob().then((blob) => {
+                    if (blob && blob.size > 0) {
+                      MEMORY_PHOTO_CACHE.set(url, URL.createObjectURL(blob));
+                    }
+                  }).catch(() => {});
+                }
+                return;
+              }
+              fetch(url, { mode: "cors", cache: "force-cache" })
+                .then((res) => {
+                  if (res && res.ok) {
+                    const clonedForMem = res.clone();
+                    cache.put(url, res).catch(() => {});
+                    clonedForMem.blob().then((blob) => {
+                      if (blob && blob.size > 0) {
+                        MEMORY_PHOTO_CACHE.set(url, URL.createObjectURL(blob));
+                      }
+                    }).catch(() => {});
+                  } else if (res && (res.status === 404 || res.status === 402 || res.status === 410)) {
+                    FAILED_PHOTO_URLS.add(url);
+                  }
+                })
+                .catch(() => {});
+            }).catch(() => {});
+          });
+        })
+        .catch(() => {});
+    }
+
+    return batchPromise;
+  };
+
+  return runBatch();
 }
 

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mouze-tahfeez-atfal.vercel.app/sitemap.xml

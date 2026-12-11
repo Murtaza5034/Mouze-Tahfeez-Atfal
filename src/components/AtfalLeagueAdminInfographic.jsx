@@ -32,6 +32,7 @@ import {
   calculateStudentMonthlyGems,
   getMonthlyTop3
 } from "../utils/atfalLeagueUtils";
+import { cleanPhotoUrl } from "../utils/imageUtils";
 
 export default function AtfalLeagueAdminInfographic({
   students = [],
@@ -60,7 +61,7 @@ export default function AtfalLeagueAdminInfographic({
 
   // 1. Subscribe in real-time to atfal_gem_league in Firestore
   useEffect(() => {
-    let unsub = () => {};
+    let unsub = () => { };
     try {
       const db = getFirestore(firebaseApp);
       const colRef = collection(db, "atfal_gem_league");
@@ -87,7 +88,7 @@ export default function AtfalLeagueAdminInfographic({
             .then(({ data }) => {
               if (data && data.length > 0) setLeagueEntries(data);
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       );
     } catch (_e) {
@@ -97,14 +98,14 @@ export default function AtfalLeagueAdminInfographic({
         .then(({ data }) => {
           if (data && data.length > 0) setLeagueEntries(data);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     return () => unsub();
   }, []);
 
   // 2. Subscribe to child_profiles to resolve authentic profile pictures and fallback gem_league docs
   useEffect(() => {
-    let unsub = () => {};
+    let unsub = () => { };
     try {
       const db = getFirestore(firebaseApp);
       const cpCol = collection(db, "child_profiles");
@@ -117,7 +118,7 @@ export default function AtfalLeagueAdminInfographic({
             const sid = String(data.student_id || d.id || "").trim();
             if (sid) {
               map[sid] = {
-                photo: data.photo_url || data.photoUrl || data.avatar_url || data.photo || null,
+                photo: cleanPhotoUrl(data.photo_url || data.photoUrl || data.avatar_url || data.photo || "") || null,
                 gem_league: data.gem_league || null,
                 full_name: data.full_name || data.name || data.student_name || null,
               };
@@ -136,7 +137,7 @@ export default function AtfalLeagueAdminInfographic({
                   const sid = String(d.student_id || "").trim();
                   if (sid) {
                     map[sid] = {
-                      photo: d.photo_url || null,
+                      photo: cleanPhotoUrl(d.photo_url || "") || null,
                       gem_league: d.gem_league || null,
                       full_name: d.full_name || null,
                     };
@@ -145,10 +146,10 @@ export default function AtfalLeagueAdminInfographic({
                 setChildProfilesMap(map);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       );
-    } catch (_e) {}
+    } catch (_e) { }
     return () => unsub();
   }, []);
 
@@ -188,12 +189,14 @@ export default function AtfalLeagueAdminInfographic({
       }
 
       const name = st.name || st.student_name || st.full_name || "Student";
-      const cleanPhoto =
+      const cleanPhoto = cleanPhotoUrl(
         st.photo_url ||
         st.photoUrl ||
         st.avatar_url ||
+        st.photo ||
         childProfilesMap[sid]?.photo ||
-        null;
+        ""
+      );
 
       map.set(sid, {
         id: sid,
@@ -209,13 +212,14 @@ export default function AtfalLeagueAdminInfographic({
     leagueEntries.forEach((entry) => {
       const sid = String(entry.student_id || entry.id || "").trim();
       if (!sid || map.has(sid) || sid.startsWith("benchmark-")) return;
+      const entryPhoto = cleanPhotoUrl(entry.photo_url || entry.photoUrl || entry.avatar_url || entry.photo || childProfilesMap[sid]?.photo || "");
       map.set(sid, {
         id: sid,
         name: entry.student_name || "Student",
         group: entry.group_name || entry.group || "Atfal",
         its: entry.its_id || entry.its || "",
         teacherName: entry.teacher_name || "Muhaffiz",
-        photo: entry.photo_url || childProfilesMap[sid]?.photo || null,
+        photo: (entryPhoto && !entryPhoto.includes("unsplash.com")) ? entryPhoto : null,
       });
     });
 
@@ -272,8 +276,8 @@ export default function AtfalLeagueAdminInfographic({
           completionPct === 100
             ? "completed"
             : completionPct > 0
-            ? "in-progress"
-            : "pending",
+              ? "in-progress"
+              : "pending",
       };
     });
   }, [effectiveAtfalStudents, leagueEntries, childProfilesMap]);
@@ -392,7 +396,7 @@ export default function AtfalLeagueAdminInfographic({
         list.sort(
           (a, b) =>
             (b.weeks?.[selectedWeek]?.total || 0) -
-              (a.weeks?.[selectedWeek]?.total || 0) ||
+            (a.weeks?.[selectedWeek]?.total || 0) ||
             b.gems - a.gems ||
             a.name.localeCompare(b.name)
         );
@@ -400,7 +404,7 @@ export default function AtfalLeagueAdminInfographic({
         list.sort(
           (a, b) =>
             (a.weeks?.[selectedWeek]?.total || 0) -
-              (b.weeks?.[selectedWeek]?.total || 0) ||
+            (b.weeks?.[selectedWeek]?.total || 0) ||
             a.gems - b.gems ||
             a.name.localeCompare(b.name)
         );
@@ -499,40 +503,40 @@ export default function AtfalLeagueAdminInfographic({
       // Column Headers
       const headers = isWeekMode
         ? [
-            "Rank",
-            "Student Name",
-            "ITS ID",
-            "Group / Class",
-            "Teacher",
-            "Post-It Gems (60)",
-            "Activity Gems (60)",
-            `Week ${weekNum} Total (120)`,
-            "Week %",
-            "Distinction",
-            "Month Total (480)",
-          ]
+          "Rank",
+          "Student Name",
+          "ITS ID",
+          "Group / Class",
+          "Teacher",
+          "Post-It Gems (60)",
+          "Activity Gems (60)",
+          `Week ${weekNum} Total (120)`,
+          "Week %",
+          "Distinction",
+          "Month Total (480)",
+        ]
         : [
-            "Rank",
-            "Student Name",
-            "ITS ID",
-            "Group / Class",
-            "Teacher",
-            "W1 Post-It (60)",
-            "W1 Activity (60)",
-            "W1 Total (120)",
-            "W2 Post-It (60)",
-            "W2 Activity (60)",
-            "W2 Total (120)",
-            "W3 Post-It (60)",
-            "W3 Activity (60)",
-            "W3 Total (120)",
-            "W4 Post-It (60)",
-            "W4 Activity (60)",
-            "W4 Total (120)",
-            "Month Total (480)",
-            "Month %",
-            "Distinction",
-          ];
+          "Rank",
+          "Student Name",
+          "ITS ID",
+          "Group / Class",
+          "Teacher",
+          "W1 Post-It (60)",
+          "W1 Activity (60)",
+          "W1 Total (120)",
+          "W2 Post-It (60)",
+          "W2 Activity (60)",
+          "W2 Total (120)",
+          "W3 Post-It (60)",
+          "W3 Activity (60)",
+          "W3 Total (120)",
+          "W4 Post-It (60)",
+          "W4 Activity (60)",
+          "W4 Total (120)",
+          "Month Total (480)",
+          "Month %",
+          "Distinction",
+        ];
 
       const headerRow = ws.addRow(headers);
       headerRow.height = 28;
@@ -886,8 +890,8 @@ export default function AtfalLeagueAdminInfographic({
                         month.completionPct === 100
                           ? "linear-gradient(90deg, #10b981, #34d399)"
                           : month.completionPct >= 50
-                          ? "linear-gradient(90deg, #f59e0b, #fbbf24)"
-                          : "linear-gradient(90deg, #3b82f6, #60a5fa)",
+                            ? "linear-gradient(90deg, #f59e0b, #fbbf24)"
+                            : "linear-gradient(90deg, #3b82f6, #60a5fa)",
                     }}
                   />
                 </div>
@@ -985,9 +989,8 @@ export default function AtfalLeagueAdminInfographic({
                 return (
                   <div
                     key={wkKey}
-                    className={`week-topper-card ${isSelected ? "selected-week" : ""} ${
-                      topperData ? "has-topper" : "is-empty"
-                    }`}
+                    className={`week-topper-card ${isSelected ? "selected-week" : ""} ${topperData ? "has-topper" : "is-empty"
+                      }`}
                     onClick={() => setSelectedWeek(isSelected ? "all" : wkKey)}
                     role="button"
                     tabIndex={0}
@@ -1185,8 +1188,8 @@ export default function AtfalLeagueAdminInfographic({
                       prev === "gems-desc"
                         ? "gems-asc"
                         : prev === "gems-asc"
-                        ? "name"
-                        : "gems-desc"
+                          ? "name"
+                          : "gems-desc"
                     );
                   }}
                   title="Toggle Sort Order"
@@ -1196,8 +1199,8 @@ export default function AtfalLeagueAdminInfographic({
                     {sortBy === "gems-desc"
                       ? "Highest First"
                       : sortBy === "gems-asc"
-                      ? "Lowest First"
-                      : "Alphabetical"}
+                        ? "Lowest First"
+                        : "Alphabetical"}
                   </span>
                 </button>
               </div>
@@ -1261,10 +1264,10 @@ export default function AtfalLeagueAdminInfographic({
                   {isExportingExcel
                     ? "Generating Excel..."
                     : exportSuccess
-                    ? "Excel Downloaded ✓"
-                    : selectedWeek === "all"
-                    ? "Export Month to Excel"
-                    : `Export Week ${selectedWeek.replace("week", "")} to Excel`}
+                      ? "Excel Downloaded ✓"
+                      : selectedWeek === "all"
+                        ? "Export Month to Excel"
+                        : `Export Week ${selectedWeek.replace("week", "")} to Excel`}
                 </span>
                 <Download size={13} className="download-icon" />
               </button>
@@ -1307,9 +1310,8 @@ export default function AtfalLeagueAdminInfographic({
                 return (
                   <div
                     key={child.id}
-                    className={`student-roster-card ${
-                      child.isFilled ? "filled-card" : "pending-card"
-                    } ${rankClass}`}
+                    className={`student-roster-card ${child.isFilled ? "filled-card" : "pending-card"
+                      } ${rankClass}`}
                   >
                     {/* Card Header: Avatar, Name, Rank */}
                     <div className="card-header-row">
@@ -1351,12 +1353,12 @@ export default function AtfalLeagueAdminInfographic({
                                   ? `1st (W${weekNum} Topper)`
                                   : "1st"
                                 : rank === 2
-                                ? isWeekMode
-                                  ? `2nd (W${weekNum})`
-                                  : "2nd"
-                                : isWeekMode
-                                ? `3rd (W${weekNum})`
-                                : "3rd"}
+                                  ? isWeekMode
+                                    ? `2nd (W${weekNum})`
+                                    : "2nd"
+                                  : isWeekMode
+                                    ? `3rd (W${weekNum})`
+                                    : "3rd"}
                             </span>
                           )}
                         </div>
@@ -1394,9 +1396,8 @@ export default function AtfalLeagueAdminInfographic({
                         return (
                           <div
                             key={wkKey}
-                            className={`week-mini-cell ${
-                              isWkFilled ? "week-scored" : "week-empty"
-                            } ${isThisWeekActive ? "active-filtered-week" : ""}`}
+                            className={`week-mini-cell ${isWkFilled ? "week-scored" : "week-empty"
+                              } ${isThisWeekActive ? "active-filtered-week" : ""}`}
                             onClick={() => setSelectedWeek(wkKey)}
                             title={`Click to filter by Week ${wIdx + 1}`}
                           >
@@ -1432,9 +1433,8 @@ export default function AtfalLeagueAdminInfographic({
 
                       <div className="total-progress-track">
                         <div
-                          className={`total-progress-bar bar-${
-                            isTop3 ? "gold" : (isWeekMode ? weekData.total > 0 : child.isFilled) ? "emerald" : "pending"
-                          }`}
+                          className={`total-progress-bar bar-${isTop3 ? "gold" : (isWeekMode ? weekData.total > 0 : child.isFilled) ? "emerald" : "pending"
+                            }`}
                           style={{ width: `${Math.min(100, pct)}%` }}
                         />
                       </div>

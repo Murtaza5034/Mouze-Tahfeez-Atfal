@@ -43,6 +43,7 @@ public class WidgetDataStore {
     public static final String KEY_GROUP_NAME = "group_name";
     public static final String KEY_PENDING_QUEUE = "pending_attendance_queue";
     public static final String KEY_AUTH_TOKEN = "auth_token";
+    public static final String KEY_PENDING_AUTO_MARK_TS = "pending_auto_mark_ts";
 
     // Parent Widget Keys
     public static final String KEY_PARENT_STUDENT_ID = "parent_student_id";
@@ -292,14 +293,44 @@ public class WidgetDataStore {
     }
 
     // -------------------------------------------------------------------------
-    // Pending Sync Queue
+    // Pending Sync Queue & Auto-Mark on Location Enable
     // -------------------------------------------------------------------------
-    public static void queuePendingAction(Context context, JSONObject action) {
+    public static void setPendingAutoMarkOnLocation(Context context, boolean pending) {
+        getPrefs(context).edit()
+                .putLong(KEY_PENDING_AUTO_MARK_TS, pending ? System.currentTimeMillis() : 0L)
+                .apply();
+    }
+
+    public static boolean consumePendingAutoMarkIfFresh(Context context, long maxAgeMs) {
+        long ts = getPrefs(context).getLong(KEY_PENDING_AUTO_MARK_TS, 0L);
+        if (ts <= 0L) return false;
+        getPrefs(context).edit().putLong(KEY_PENDING_AUTO_MARK_TS, 0L).apply();
+        return (System.currentTimeMillis() - ts) <= maxAgeMs;
+    }
+
+    public static synchronized void queuePendingAction(Context context, JSONObject action) {
         try {
             String queueStr = getPrefs(context).getString(KEY_PENDING_QUEUE, "[]");
             JSONArray queue = new JSONArray(queueStr);
-            queue.put(action);
-            getPrefs(context).edit().putString(KEY_PENDING_QUEUE, queue.toString()).apply();
+            String newType = action.optString("type", "");
+            String newSid = action.optString("student_id", "");
+            String newDate = action.optString("attendance_date", "");
+
+            // Deduplicate: keep only the latest action per (type, student_id, date)
+            JSONArray filtered = new JSONArray();
+            for (int i = 0; i < queue.length(); i++) {
+                JSONObject existing = queue.optJSONObject(i);
+                if (existing == null) continue;
+                boolean sameType = newType.equals(existing.optString("type", ""));
+                boolean sameDate = newDate.equals(existing.optString("attendance_date", ""));
+                boolean sameStudent = !"student_attendance".equals(newType)
+                        || newSid.equalsIgnoreCase(existing.optString("student_id", ""));
+                if (!(sameType && sameDate && sameStudent)) {
+                    filtered.put(existing);
+                }
+            }
+            filtered.put(action);
+            getPrefs(context).edit().putString(KEY_PENDING_QUEUE, filtered.toString()).apply();
         } catch (JSONException ignored) {}
     }
 
@@ -337,6 +368,9 @@ public class WidgetDataStore {
             ComponentName name = new ComponentName(context, TeacherSelfAttendanceWidgetProvider.class);
             int[] ids = manager.getAppWidgetIds(name);
             if (ids != null && ids.length > 0) {
+                for (int id : ids) {
+                    TeacherSelfAttendanceWidgetProvider.updateAppWidget(context, manager, id);
+                }
                 Intent intent = new Intent(context, TeacherSelfAttendanceWidgetProvider.class);
                 intent.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
                 intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);

@@ -144,7 +144,6 @@
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:src="@drawable/ic_widget_location_gold"
-            android:tint="#0f172a"
             android:contentDescription="Action Icon" />
 
         <TextView

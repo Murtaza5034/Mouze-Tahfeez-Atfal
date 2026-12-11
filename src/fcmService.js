@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient.js';
+import { apiUrl } from './config/apiBase.js';
 import { isCapacitor, isNativeAndroid, getDeviceInfo, isIOS, isStandalone } from './utils/deviceUtils.js';
 
 export { isCapacitor, isNativeAndroid, getDeviceInfo, isIOS, isStandalone };
@@ -74,11 +75,22 @@ class FCMService {
     this._dedupWindow = 20000;
   }
 
-  _isDuplicate(id) {
-    if (!id) return false;
-    if (this._shownIds.has(id)) return true;
-    this._shownIds.add(id);
-    setTimeout(() => this._shownIds.delete(id), this._dedupWindow);
+  _isDuplicate(id, payload = null) {
+    const keys = [];
+    if (id) keys.push(`id:${String(id).trim()}`);
+    const n = payload?.notification || {};
+    const d = payload?.data || {};
+    const title = String(n?.title || d?.title || '').trim().toLowerCase();
+    const body = String(n?.body || d?.body || '').trim().toLowerCase();
+    if (title || body) {
+      keys.push(`content:${title}::${body}`);
+    }
+    if (keys.length === 0) return false;
+    if (keys.some((k) => this._shownIds.has(k))) return true;
+    keys.forEach((k) => {
+      this._shownIds.add(k);
+      setTimeout(() => this._shownIds.delete(k), this._dedupWindow);
+    });
     return false;
   }
 
@@ -189,10 +201,16 @@ class FCMService {
       if (resolveToken) { resolveToken(value); resolveToken = null; }
     };
 
-    // Remove any previous listener before attaching to prevent duplicates
+    // Remove any previous listener before attaching to prevent duplicates,
+    // then immediately re-attach all native listeners including tap deep-linking.
     try {
       await PushNotifications.removeAllListeners();
     } catch (_) {}
+
+    await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+      const data = action?.notification?.data || {};
+      if (Object.keys(data).length) stashNotificationTap(data);
+    });
 
     await PushNotifications.addListener('registration', async (data) => {
       if (data?.value) {
@@ -218,18 +236,24 @@ class FCMService {
     });
 
     // Request permission (Android 13+ POST_NOTIFICATIONS)
+    let permissionGranted = true;
     try {
       const checkResult = await PushNotifications.checkPermissions();
       console.log('[FCM Native] Check permissions:', checkResult);
       if (checkResult?.receive !== 'granted') {
         const permResult = await PushNotifications.requestPermissions();
         console.log('[FCM Native] Request permissions result:', permResult);
-        if (permResult?.receive === 'denied') {
-          console.warn('[FCM Native] Push notification permission denied by user');
+        if (permResult?.receive !== 'granted') {
+          permissionGranted = false;
+          console.warn('[FCM Native] Push notification permission not granted:', permResult?.receive);
         }
       }
     } catch (permErr) {
       console.warn('[FCM Native] Push permission check/request issue:', permErr);
+    }
+
+    if (!permissionGranted) {
+      return { success: false, reason: 'permission_denied' };
     }
 
     // Ensure the premium notification channel exists (Android 8+)
@@ -274,13 +298,19 @@ class FCMService {
 
     // Store token in database if available
     if (this.token) {
-      this.storeToken(this.token, userRole).catch((err) => {
-        console.warn('[FCM Native] Background storeToken note:', err);
+      await this.storeToken(this.token, userRole).catch((err) => {
+        console.warn('[FCM Native] storeToken note:', err);
       });
     }
 
     // Listen for incoming notifications in FOREGROUND
     await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+      const nTitle = notification?.title || notification?.data?.title || 'Mauze Tahfeez';
+      const nBody = notification?.body || notification?.data?.body || '';
+      const nId = notification?.data?.notification_id || notification?.data?.id || notification?.id || '';
+      if (this._isDuplicate(nId, { notification: { title: nTitle, body: nBody }, data: notification?.data })) {
+        return;
+      }
       console.log('[FCM Native] Foreground notification received:', notification);
       this.playPremiumChime();
 
@@ -289,8 +319,8 @@ class FCMService {
         window.dispatchEvent(
           new CustomEvent('mauze:notification-foreground', {
             detail: {
-              title: notification?.title || notification?.data?.title || 'Mauze Tahfeez',
-              body: notification?.body || notification?.data?.body || '',
+              title: nTitle,
+              body: nBody,
               data: notification?.data || {},
             }
           })
@@ -306,7 +336,7 @@ class FCMService {
     // Start periodic token refresh
     this.startTokenRefresh(userRole);
 
-    return true;
+    return { success: Boolean(this.token), token: this.token || null };
   }
 
   async _getToken() {
@@ -523,14 +553,17 @@ class FCMService {
           onConflict: 'user_id,fcm_token'
         });
 
-      // 2. Secondary backup: Vercel serverless Admin SDK store-token
+      // 2. Secondary backup: Oracle API / Vercel Admin SDK store-token
       let backupSuccess = false;
       try {
+        const oracleEndpoint = apiUrl('/api/send-fcm');
         const endpoints = [
+          oracleEndpoint,
           "https://mouze-tahfeez-atfal.vercel.app/api/send-fcm",
         ];
         if (typeof window !== "undefined" && window.location?.origin && !window.location.origin.includes("localhost") && !window.location.origin.startsWith("capacitor://")) {
-          endpoints.unshift(`${window.location.origin}/api/send-fcm`);
+          const sameOrigin = `${window.location.origin}/api/send-fcm`;
+          if (!endpoints.includes(sameOrigin)) endpoints.unshift(sameOrigin);
         }
         for (const ep of endpoints) {
           try {
@@ -587,7 +620,7 @@ class FCMService {
 
     try {
       const notifId = this._makeNotificationId(payload);
-      if (this._isDuplicate(notifId)) {
+      if (this._isDuplicate(notifId, payload)) {
         console.log('Skipping duplicate notification:', notifId);
         return;
       }

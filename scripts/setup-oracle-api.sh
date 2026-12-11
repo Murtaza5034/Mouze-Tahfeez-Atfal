@@ -66,9 +66,15 @@ sudo systemctl restart nginx
 echo "=== 5. Issuing Free Let's Encrypt HTTPS Certificate ==="
 sudo certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
 
-echo "=== 6. Starting Oracle API Server with PM2 ==="
+echo "=== 6. Starting Oracle API Server & WhatsApp Bot 24/7 with PM2 ==="
 pm2 delete mauze-oracle-api >/dev/null 2>&1 || true
-pm2 start server/oracle-api-server.js --name mauze-oracle-api
+pm2 delete mauze-whatsapp-bot >/dev/null 2>&1 || true
+if [ -f ecosystem.config.cjs ]; then
+  pm2 start ecosystem.config.cjs
+else
+  pm2 start server/oracle-api-server.js --name mauze-oracle-api
+  pm2 start scripts/mauze-whatsapp-bot.js --name mauze-whatsapp-bot --node-args="--max-old-space-size=1024"
+fi
 pm2 save
 pm2 startup || true
 

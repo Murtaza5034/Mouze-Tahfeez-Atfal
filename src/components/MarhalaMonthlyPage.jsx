@@ -270,7 +270,7 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
           hijriText,
           fullLabel: hijriText ? `${greg} • ${hijriText}` : greg,
         };
-      } catch (_) {}
+      } catch (_) { }
     }
     // Fallback default week mapping: 1, 2, 4, 5
     const fallbackNums = [1, 2, 4, 5];
@@ -321,31 +321,31 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
       // Dynamic columns for Overall (with 4 distinct weeks) vs Marhala
       const cols = isOverall
         ? [
-            { h: "Rank", w: 12 },
-            { h: "Student Name", w: 48 },
-            { h: "Marhala", w: 18 },
-            { h: `W1 (${info1.greg || "Aug 14"})`, w: 17 },
-            { h: `W2 (${info2.greg || "Aug 21"})`, w: 17 },
-            { h: `W3 (${info3.greg || "Sep 04"})`, w: 17 },
-            { h: `W4 (${info4.greg || "Sep 11"})`, w: 17 },
-            { h: "Monthly Avg", w: 22 },
-            { h: "Murajah (/100)", w: 20 },
-            { h: "Juz Hali (/100)", w: 20 },
-            { h: "Total Jadeed", w: 26 },
-            { h: "Attend. (/22)", w: 17 },
-            { h: "Latest Wusool", w: 28 },
-          ]
+          { h: "Rank", w: 12 },
+          { h: "Student Name", w: 48 },
+          { h: "Marhala", w: 18 },
+          { h: `W1 (${info1.greg || "Aug 14"})`, w: 17 },
+          { h: `W2 (${info2.greg || "Aug 21"})`, w: 17 },
+          { h: `W3 (${info3.greg || "Sep 04"})`, w: 17 },
+          { h: `W4 (${info4.greg || "Sep 11"})`, w: 17 },
+          { h: "Monthly Avg", w: 22 },
+          { h: "Murajah (/100)", w: 20 },
+          { h: "Juz Hali (/100)", w: 20 },
+          { h: "Total Jadeed", w: 26 },
+          { h: "Attend. (/22)", w: 17 },
+          { h: "Latest Wusool", w: 28 },
+        ]
         : [
-            { h: "Rank", w: 14 },
-            { h: "Student Name", w: 58 },
-            { h: "Avg Score", w: 20 },
-            { h: "Murajah (/100)", w: 22 },
-            { h: "Juz Hali (/100)", w: 22 },
-            { h: "Jadeed Total", w: 48 },
-            { h: "Latest Wusool", w: 45 },
-            { h: "Attend. (/22)", w: 26 },
-            { h: "Weeks", w: 24 },
-          ];
+          { h: "Rank", w: 14 },
+          { h: "Student Name", w: 58 },
+          { h: "Avg Score", w: 20 },
+          { h: "Murajah (/100)", w: 22 },
+          { h: "Juz Hali (/100)", w: 22 },
+          { h: "Jadeed Total", w: 48 },
+          { h: "Latest Wusool", w: 45 },
+          { h: "Attend. (/22)", w: 26 },
+          { h: "Weeks", w: 24 },
+        ];
 
       const headH = 7.5;
       const footerY = PH - 6;
@@ -552,49 +552,49 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
     try {
       const headers = isOverall
         ? [
-            "Overall Rank",
-            "Marhala Rank",
-            "Student Name",
-            "Arabic Name",
-            "ITS",
-            "Group",
-            "Marhala",
-            formatWeekLabel(0) + " Score",
-            formatWeekLabel(1) + " Score",
-            formatWeekLabel(2) + " Score",
-            formatWeekLabel(3) + " Score",
-            "Monthly Avg Score (/100)",
-            "Murajah Avg (/100)",
-            "Juz Hali Avg (/100)",
-            "Total Jadeed Month",
-            "Jadeed Unit",
-            "Jadeed Trend",
-            "Attendance (Days Present / 22)",
-            "Attendance Max (22)",
-            "Wusool Juz",
-            "Wusool Surah",
-            "Wusool Page",
-          ]
+          "Overall Rank",
+          "Marhala Rank",
+          "Student Name",
+          "Arabic Name",
+          "ITS",
+          "Group",
+          "Marhala",
+          formatWeekLabel(0) + " Score",
+          formatWeekLabel(1) + " Score",
+          formatWeekLabel(2) + " Score",
+          formatWeekLabel(3) + " Score",
+          "Monthly Avg Score (/100)",
+          "Murajah Avg (/100)",
+          "Juz Hali Avg (/100)",
+          "Total Jadeed Month",
+          "Jadeed Unit",
+          "Jadeed Trend",
+          "Attendance (Days Present / 22)",
+          "Attendance Max (22)",
+          "Wusool Juz",
+          "Wusool Surah",
+          "Wusool Page",
+        ]
         : [
-            "Marhala Rank",
-            "Student Name",
-            "Arabic Name",
-            "ITS",
-            "Group",
-            "Marhala",
-            "Monthly Avg Score (/100)",
-            "Murajah Avg (/100)",
-            "Juz Hali Avg (/100)",
-            "Total Jadeed Month",
-            "Jadeed Unit",
-            "Jadeed Trend",
-            "Attendance (Days Present / 22)",
-            "Attendance Max (22)",
-            "Weeks Totalled",
-            "Wusool Juz",
-            "Wusool Surah",
-            "Wusool Page",
-          ];
+          "Marhala Rank",
+          "Student Name",
+          "Arabic Name",
+          "ITS",
+          "Group",
+          "Marhala",
+          "Monthly Avg Score (/100)",
+          "Murajah Avg (/100)",
+          "Juz Hali Avg (/100)",
+          "Total Jadeed Month",
+          "Jadeed Unit",
+          "Jadeed Trend",
+          "Attendance (Days Present / 22)",
+          "Attendance Max (22)",
+          "Weeks Totalled",
+          "Wusool Juz",
+          "Wusool Surah",
+          "Wusool Page",
+        ];
 
       const escapeCsv = (val) => {
         const str = String(val ?? "").replace(/"/g, '""');
@@ -610,49 +610,49 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
         const w4 = getStudentWeek(s, 3);
         const rowVals = isOverall
           ? [
-              s.overallRank ?? "-",
-              s.marhalaRank ?? "-",
-              s.name || "Student",
-              s.arabic_name || "",
-              s.its || "",
-              s.groupName || "",
-              s.marhala || "General",
-              w1 ? `${w1.score}/100` : "-",
-              w2 ? `${w2.score}/100` : "-",
-              w3 ? `${w3.score}/100` : "-",
-              w4 ? `${w4.score}/100` : "-",
-              s.avgScore ?? "-",
-              s.avgMurajazah100 ?? s.avgMurajazah ?? "-",
-              s.avgJuzHali100 ?? s.avgJuzHali ?? "-",
-              s.totalJadeed ?? "0",
-              s.jadeedUnit || "safah",
-              s.jadeedTrend || "neutral",
-              s.attendanceTotal ?? "0",
-              s.attendanceMax ?? "22",
-              s.wusool?.juz || "-",
-              s.wusool?.surah || "-",
-              s.wusool?.page || "-",
-            ]
+            s.overallRank ?? "-",
+            s.marhalaRank ?? "-",
+            s.name || "Student",
+            s.arabic_name || "",
+            s.its || "",
+            s.groupName || "",
+            s.marhala || "General",
+            w1 ? `${w1.score}/100` : "-",
+            w2 ? `${w2.score}/100` : "-",
+            w3 ? `${w3.score}/100` : "-",
+            w4 ? `${w4.score}/100` : "-",
+            s.avgScore ?? "-",
+            s.avgMurajazah100 ?? s.avgMurajazah ?? "-",
+            s.avgJuzHali100 ?? s.avgJuzHali ?? "-",
+            s.totalJadeed ?? "0",
+            s.jadeedUnit || "safah",
+            s.jadeedTrend || "neutral",
+            s.attendanceTotal ?? "0",
+            s.attendanceMax ?? "22",
+            s.wusool?.juz || "-",
+            s.wusool?.surah || "-",
+            s.wusool?.page || "-",
+          ]
           : [
-              s.marhalaRank ?? "-",
-              s.name || "Student",
-              s.arabic_name || "",
-              s.its || "",
-              s.groupName || "",
-              s.marhala || "General",
-              s.avgScore ?? "-",
-              s.avgMurajazah100 ?? s.avgMurajazah ?? "-",
-              s.avgJuzHali100 ?? s.avgJuzHali ?? "-",
-              s.totalJadeed ?? "0",
-              s.jadeedUnit || "safah",
-              s.jadeedTrend || "neutral",
-              s.attendanceTotal ?? "0",
-              s.attendanceMax ?? "22",
-              s.weeksCount ?? "0",
-              s.wusool?.juz || "-",
-              s.wusool?.surah || "-",
-              s.wusool?.page || "-",
-            ];
+            s.marhalaRank ?? "-",
+            s.name || "Student",
+            s.arabic_name || "",
+            s.its || "",
+            s.groupName || "",
+            s.marhala || "General",
+            s.avgScore ?? "-",
+            s.avgMurajazah100 ?? s.avgMurajazah ?? "-",
+            s.avgJuzHali100 ?? s.avgJuzHali ?? "-",
+            s.totalJadeed ?? "0",
+            s.jadeedUnit || "safah",
+            s.jadeedTrend || "neutral",
+            s.attendanceTotal ?? "0",
+            s.attendanceMax ?? "22",
+            s.weeksCount ?? "0",
+            s.wusool?.juz || "-",
+            s.wusool?.surah || "-",
+            s.wusool?.page || "-",
+          ];
         csvRows.push(rowVals.map(escapeCsv).join(","));
       });
 
@@ -698,19 +698,19 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
 
       const HEADERS = isOverall
         ? [
-            "Rank", "Student", "Group", "ITS", "Marhala",
-            `Week 1 (${info1.fullLabel})`,
-            `Week 2 (${info2.fullLabel})`,
-            `Week 3 (${info3.fullLabel})`,
-            `Week 4 (${info4.fullLabel})`,
-            "Avg Score (/100)", "Murajah (/100)", "Juz Hali (/100)",
-            "Jadeed Total", "Trend", "Attendance (/22)", "Wusool",
-          ]
+          "Rank", "Student", "Group", "ITS", "Marhala",
+          `Week 1 (${info1.fullLabel})`,
+          `Week 2 (${info2.fullLabel})`,
+          `Week 3 (${info3.fullLabel})`,
+          `Week 4 (${info4.fullLabel})`,
+          "Avg Score (/100)", "Murajah (/100)", "Juz Hali (/100)",
+          "Jadeed Total", "Trend", "Attendance (/22)", "Wusool",
+        ]
         : [
-            "Rank", "Move", "Student", "Group", "Avg Score (/100)",
-            "Murajah (/100)", "Juz Hali (/100)",
-            "Jadeed Total (month)", "Jadeed Trend", "Wusool", "Attendance (/22)", "Weeks",
-          ];
+          "Rank", "Move", "Student", "Group", "Avg Score (/100)",
+          "Murajah (/100)", "Juz Hali (/100)",
+          "Jadeed Total (month)", "Jadeed Trend", "Wusool", "Attendance (/22)", "Weeks",
+        ];
 
       const WIDTHS = isOverall
         ? [8, 26, 15, 12, 14, 16, 16, 16, 16, 15, 15, 15, 18, 10, 15, 22]
@@ -1130,8 +1130,8 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
                               const cached =
                                 typeof localStorage !== "undefined" && uId
                                   ? localStorage.getItem(`mauze_student_photo_${uId}`) ||
-                                    localStorage.getItem(`mauze_photo_${uId}`) ||
-                                    (s.its ? localStorage.getItem(`mauze_photo_${s.its}`) : "")
+                                  localStorage.getItem(`mauze_photo_${uId}`) ||
+                                  (s.its ? localStorage.getItem(`mauze_photo_${s.its}`) : "")
                                   : "";
                               if (cached && e.currentTarget.src !== cached) {
                                 e.currentTarget.src = cached;
@@ -1146,6 +1146,7 @@ export default function MarhalaMonthlyPage({ students = [], weeklyResults = [], 
                         <div
                           className="mrk-student-avatar-fallback"
                           style={{ display: s.photoUrl || s.photo_url ? "none" : "flex" }}
+                          style={{ display: s.photo ? "none" : "flex" }}
                         >
                           {(s.name || "S").charAt(0).toUpperCase()}
                         </div>

@@ -260,7 +260,7 @@ export default function PrivacyPolicy({ onBack }) {
             <p style={{ margin: '0 0 8px' }}><strong>Mauze Tahfeez Administration</strong></p>
             <p style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Mail size={16} style={{ color: '#d4af37' }} />
-              Email: <a href="mailto:support@mauzetahfeez.com" style={{ color: '#5c3d2e', fontWeight: 600 }}>support@mauzetahfeez.com</a>
+              Email: <a href="mailto:mh.developer53@gmail.com" style={{ color: '#5c3d2e', fontWeight: 600 }}>mh.developer53@gmail.com</a>
             </p>
             <p style={{ margin: 0, color: '#8a786a', fontSize: '0.85rem' }}>
               Response time: Within 48 business hours

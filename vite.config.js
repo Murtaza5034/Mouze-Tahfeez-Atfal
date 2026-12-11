@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
   }
   return ({
     define: {
-      __APP_VERSION__: JSON.stringify("1.5.75"),
-      __APP_VERSION_CODE__: JSON.stringify(117),
+      __APP_VERSION__: JSON.stringify("1.5.77"),
+      __APP_VERSION_CODE__: JSON.stringify(119),
     },
     plugins: [
       react(),
@@ -679,10 +679,24 @@ export function getRefreshReg() {
           'Qilka-Bold.otf',
         ],
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 10485760,
           globPatterns: ['**/*.{js,css,html,json,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,otf}'],
           globIgnores: ['**/login background.jpg', '**/kanz-al-marjaan-webfont.svg'],
           runtimeCaching: [
+            {
+              urlPattern: ({ url }) =>
+                url.pathname === '/api/atfal-db' &&
+                (url.searchParams.has('media') || url.searchParams.has('id') || url.searchParams.has('mediaId')),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'mauze-student-photos-v1',
+                cacheableResponse: { statuses: [200] },
+                expiration: { maxEntries: 500, maxAgeSeconds: 86400 * 90 },
+              },
+            },
             {
               urlPattern: /\.(?:png|jpg|jpeg|svg|gif|ico|webp)(?:\?.*)?$/,
               handler: 'CacheFirst',

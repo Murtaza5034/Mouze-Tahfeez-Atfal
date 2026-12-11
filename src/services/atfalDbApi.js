@@ -1,29 +1,11 @@
 import { getIdToken } from "firebase/auth";
 import { auth, waitForAuthReady } from "../firebase/auth.js";
-import { ORACLE_API_BASE } from "../config/apiBase.js";
+import { getApiEndpoints } from "../config/apiBase.js";
 
-const PROD_ATFAL_DB_API = `${ORACLE_API_BASE}/api/atfal-db`;
 const inFlightSelects = new Map();
 
-function isCapacitorNative() {
-  if (typeof window === "undefined") return false;
-  try {
-    if (window.Capacitor?.isNativePlatform?.()) return true;
-    const proto = window.location?.protocol || "";
-    if (proto === "capacitor:" || proto === "ionic:" || proto === "file:") return true;
-    if (window.location?.origin === "https://localhost" && window.Capacitor) return true;
-  } catch (_) {}
-  return false;
-}
-
 function getAtfalDbEndpoints() {
-  if (typeof window === "undefined") return [PROD_ATFAL_DB_API];
-  if (isCapacitorNative()) return [PROD_ATFAL_DB_API];
-  const origin = window.location?.origin || "";
-  if (origin && (origin.includes("localhost") || origin.includes("127.0.0.1"))) {
-    return ["/api/atfal-db", PROD_ATFAL_DB_API];
-  }
-  return [PROD_ATFAL_DB_API];
+  return getApiEndpoints("/api/atfal-db");
 }
 
 async function getBearerToken(forceRefresh = false) {

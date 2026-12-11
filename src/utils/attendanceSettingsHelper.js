@@ -544,6 +544,17 @@ export async function getExactUserLocation() {
  *  3. Native fresh-fix only as last resort with short 4s cap.
  * Never throws GEOLOCATION_NOT_SUPPORTED slowly — rejects fast.
  */
+export function getEffectiveDistanceMeters(rawDistanceMeters, accuracyMeters) {
+  if (rawDistanceMeters == null || Number.isNaN(rawDistanceMeters)) return null;
+  const acc = Number(accuracyMeters);
+  // Compensate for realistic indoor/Wi-Fi GPS drift (capped at 40m, ignored for wild >150m IP fixes)
+  const allowance =
+    Number.isFinite(acc) && acc > 0 && acc <= 150
+      ? Math.min(acc * 0.65, 40)
+      : 0;
+  return Math.max(0, rawDistanceMeters - allowance);
+}
+
 export async function getInstantUserLocation(maxWaitMs = 4500) {
   const deadline = Date.now() + maxWaitMs;
 
@@ -570,14 +581,14 @@ export async function getInstantUserLocation(maxWaitMs = 4500) {
 
   const timeLeft = () => Math.max(800, deadline - Date.now());
 
-  // 2. Parallel race: Capacitor vs Browser — first fix wins
+  // 2. True first-valid-fix parallel race: Capacitor GPS + Browser High-Accuracy + Browser Fast Network/Wi-Fi
   const capPromise = (async () => {
     try {
       if (Geolocation && typeof Geolocation.getCurrentPosition === "function") {
         const position = await Geolocation.getCurrentPosition({
           enableHighAccuracy: true,
           timeout: timeLeft(),
-          maximumAge: 5000,
+          maximumAge: 8000,
         });
         if (position?.coords) {
           return {
@@ -597,7 +608,7 @@ export async function getInstantUserLocation(maxWaitMs = 4500) {
     return null;
   })();
 
-  const browserPromise = (async () => {
+  const browserHighPromise = (async () => {
     try {
       if (typeof window !== "undefined" && navigator?.geolocation) {
         return await new Promise((resolve) => {
@@ -609,14 +620,41 @@ export async function getInstantUserLocation(maxWaitMs = 4500) {
                 lat: pos.coords.latitude,
                 lng: pos.coords.longitude,
                 accuracy: pos.coords.accuracy,
-                source: "browser_instant",
+                source: "browser_high_instant",
               });
             },
             () => {
               clearTimeout(tid);
               resolve(null);
             },
-            { enableHighAccuracy: true, timeout: timeLeft(), maximumAge: 3000 }
+            { enableHighAccuracy: true, timeout: timeLeft(), maximumAge: 5000 }
+          );
+        });
+      }
+    } catch (_) {}
+    return null;
+  })();
+
+  const browserFastPromise = (async () => {
+    try {
+      if (typeof window !== "undefined" && navigator?.geolocation) {
+        return await new Promise((resolve) => {
+          const tid = setTimeout(() => resolve(null), Math.min(2200, timeLeft()));
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              clearTimeout(tid);
+              resolve({
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                accuracy: pos.coords.accuracy,
+                source: "browser_fast_instant",
+              });
+            },
+            () => {
+              clearTimeout(tid);
+              resolve(null);
+            },
+            { enableHighAccuracy: false, timeout: Math.min(2200, timeLeft()), maximumAge: 15000 }
           );
         });
       }
@@ -625,17 +663,43 @@ export async function getInstantUserLocation(maxWaitMs = 4500) {
   })();
 
   try {
-    const winner = await Promise.race([
-      (async () => {
-        const [c, b] = await Promise.allSettled([capPromise, browserPromise]);
-        return (
-          (c.status === "fulfilled" && c.value) ||
-          (b.status === "fulfilled" && b.value) ||
-          null
-        );
-      })(),
-      new Promise((resolve) => setTimeout(() => resolve(null), timeLeft())),
-    ]);
+    const winner = await new Promise((resolve, reject) => {
+      const candidates = [capPromise, browserHighPromise, browserFastPromise];
+      let settled = 0;
+      let resolved = false;
+      const tid = setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          resolve(null);
+        }
+      }, timeLeft());
+
+      candidates.forEach((p) => {
+        p.then((val) => {
+          settled++;
+          if (!resolved && val && val.lat != null) {
+            resolved = true;
+            clearTimeout(tid);
+            resolve(val);
+          } else if (!resolved && settled === candidates.length) {
+            resolved = true;
+            clearTimeout(tid);
+            resolve(null);
+          }
+        }).catch((err) => {
+          settled++;
+          if (!resolved && String(err?.message || "").startsWith("LOCATION_")) {
+            resolved = true;
+            clearTimeout(tid);
+            reject(err);
+          } else if (!resolved && settled === candidates.length) {
+            resolved = true;
+            clearTimeout(tid);
+            resolve(null);
+          }
+        });
+      });
+    });
     if (winner && winner.lat != null) return winner;
   } catch (e) {
     if (String(e?.message || "").startsWith("LOCATION_")) throw e;

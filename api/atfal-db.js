@@ -608,7 +608,7 @@ export default async function handler(req, res) {
 
     // Public ranking read (e.g. Hifz League leaderboard) allows instant loading on app launch
     const isPublicRankingRead = action === "select" && table === "atfal_gem_league";
-    const isMediaRead = method === "GET" && (req.url?.includes("media=") || req.url?.includes("mediaId="));
+    const isMediaRead = (method === "GET" || method === "HEAD") && (req.url?.includes("media=") || req.url?.includes("mediaId="));
     const isMediaUpload = action === "upload_media" || action === "uploadMedia";
     const isMediaDelete = action === "delete_media" || action === "deleteMedia";
 
@@ -620,13 +620,26 @@ export default async function handler(req, res) {
       } catch (_) {}
     }
 
-    if (method === "GET") {
+    if (method === "GET" || method === "HEAD") {
       const url = new URL(req.url || "/", "http://localhost");
       const mediaId = url.searchParams.get("id") || url.searchParams.get("mediaId") || "";
       const mediaPath = url.searchParams.get("path") || "";
       const isMedia = url.searchParams.has("media") || Boolean(mediaId || mediaPath);
 
       if (isMedia) {
+        const cacheKey = mediaId ? `id:${mediaId}` : `path:${mediaPath}`;
+        const memCache = (globalThis.__mauzeMediaCache ||= new Map());
+        const cached = url.searchParams.get("json") !== "1" ? memCache.get(cacheKey) : null;
+        if (cached) {
+          res.setHeader("Content-Type", cached.contentType);
+          res.setHeader("Accept-Ranges", "bytes");
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          res.setHeader("Access-Control-Allow-Origin", "*");
+          res.setHeader("Content-Length", cached.buffer.length);
+          if (method === "HEAD") return res.status(200).end();
+          return res.status(200).send(cached.buffer);
+        }
+
         let record = null;
         if (mediaId) {
           record = await prisma.atfalRecord.findUnique({
@@ -673,11 +686,41 @@ export default async function handler(req, res) {
           const commaIdx = rawDataUrl.indexOf(",");
           const base64Str = commaIdx !== -1 ? rawDataUrl.slice(commaIdx + 1) : rawDataUrl;
           const buffer = Buffer.from(base64Str, "base64");
+          const totalLength = buffer.length;
 
           res.setHeader("Content-Type", contentType);
-          res.setHeader("Content-Length", buffer.length);
+          res.setHeader("Accept-Ranges", "bytes");
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           res.setHeader("Access-Control-Allow-Origin", "*");
+
+          const rangeHeader = req.headers?.range;
+          if (rangeHeader && typeof rangeHeader === "string" && rangeHeader.startsWith("bytes=")) {
+            const parts = rangeHeader.replace(/bytes=/, "").split("-");
+            const start = parseInt(parts[0], 10);
+            const end = parts[1] ? Math.min(parseInt(parts[1], 10), totalLength - 1) : totalLength - 1;
+
+            if (isNaN(start) || isNaN(end) || start > end || start >= totalLength) {
+              res.setHeader("Content-Range", `bytes */${totalLength}`);
+              return res.status(416).end();
+            }
+
+            const chunkSize = end - start + 1;
+            const chunk = buffer.subarray(start, end + 1);
+            res.setHeader("Content-Range", `bytes ${start}-${end}/${totalLength}`);
+            res.setHeader("Content-Length", chunkSize);
+            return res.status(206).send(chunk);
+          }
+
+          if (!req.headers?.range) {
+            if (memCache.size >= 200) {
+              const oldestKey = memCache.keys().next().value;
+              if (oldestKey) memCache.delete(oldestKey);
+            }
+            memCache.set(cacheKey, { buffer, contentType });
+          }
+
+          res.setHeader("Content-Length", totalLength);
+          if (method === "HEAD") return res.status(200).end();
           return res.status(200).send(buffer);
         }
 

@@ -65,7 +65,7 @@ public class TeacherSelfAttendanceWidgetProvider extends AppWidgetProvider {
             views.setTextColor(R.id.widget_status_badge, isPresent ? 0xFF10B981 : 0xFFF59E0B);
 
             views.setTextViewText(R.id.widget_status_subtext, "Marked for Today • Verified GPS");
-            views.setTextViewText(R.id.widget_btn_text, "ATTENDANCE CONFIRMED");
+            views.setTextViewText(R.id.widget_btn_text, "ATTENDANCE MARKED");
             views.setImageViewResource(R.id.widget_btn_icon, R.drawable.ic_widget_check_white);
             views.setInt(R.id.widget_btn_icon, "setColorFilter", 0xFFFFFFFF);
             views.setInt(R.id.btn_mark_self_attendance, "setBackgroundResource", R.drawable.bg_btn_action_present);

@@ -337,7 +337,7 @@ export default function AtfalGemLeagueCard({ studentProfile, weeklyResult, custo
       const map = {};
       allProfiles.forEach((p) => {
         const sid = String(p.student_id || p.id || "");
-        const photo = p.photoUrl || p.photo_url || p.photo || p.avatar_url || null;
+        const photo = cleanPhotoUrl(p.photoUrl || p.photo_url || p.photo || p.avatar_url || "");
         const name = p.name || p.full_name || p.student_name || "";
         if (photo && !photo.includes("unsplash.com")) {
           if (sid) map[sid] = photo;

@@ -66,6 +66,7 @@ import {
   UserX,
   Pencil,
   RotateCw,
+  RefreshCw,
   Mic,
   Square,
   Download,
@@ -148,7 +149,7 @@ import AdmissionForm from "./components/admissions/AdmissionForm";
 import AdmissionAdminDashboard from "./components/admissions/AdmissionAdminDashboard";
 import PremiumTodaySchedule from "./PremiumTodaySchedule";
 import AtfalGemLeagueCard from "./components/AtfalGemLeagueCard";
-import { compressImageToDataUrl, dataUrlToBlob, cleanPhotoUrl } from "./utils/imageUtils";
+import { compressImageToDataUrl, dataUrlToBlob, cleanPhotoUrl, preloadStudentPhotos } from "./utils/imageUtils";
 import AtfalTeacherLeagueEntry from "./components/AtfalTeacherLeagueEntry";
 import AtfalLeagueTop3Card from "./components/AtfalLeagueTop3Card";
 import AtfalLeagueAdminInfographic from "./components/AtfalLeagueAdminInfographic";
@@ -157,8 +158,9 @@ import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
 import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
 import ParentHomeScreenWidgetsCard from "./components/ParentHomeScreenWidgetsCard";
+import TeacherResultBoard from "./components/TeacherResultBoard";
 const LazyHifzMarkingDashboard = React.lazy(() => import("./components/HifzMarkingDashboard"));
-import { syncDataToNativeWidgets, syncParentDataToNativeWidgets, pullPendingWidgetActions } from "./utils/widgetSync";
+import { syncDataToNativeWidgets, syncParentDataToNativeWidgets, pullPendingWidgetActions, peekPendingWidgetActions } from "./utils/widgetSync";
 import AdminTeacherAttendanceManager from "./components/AdminTeacherAttendanceManager";
 import AdminTeacherAttendanceSettings from "./components/AdminTeacherAttendanceSettings";
 import AdminTeacherRankingGraphCard from "./components/AdminTeacherRankingCard";
@@ -208,6 +210,8 @@ import {
 import {
   syncStudentResultToGoogleSheets,
   queueStudentResultSyncToGoogleSheets,
+  syncAllStudentsToGoogleSheets,
+  getGoogleSheetsWebhookUrl,
 } from "./utils/googleSheetsSync";
 import "./style.css";
 import "./salary.css";
@@ -1119,6 +1123,20 @@ const NotificationStatus = ({ role }) => {
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const devInfo = getDeviceInfo();
 
+  useEffect(() => {
+    if (!devInfo.isNative) return;
+    import("@capacitor/push-notifications")
+      .then(({ PushNotifications }) => PushNotifications.checkPermissions())
+      .then((res) => {
+        if (res?.receive === "granted") {
+          setPermission("granted");
+        } else if (res?.receive === "denied") {
+          setPermission("denied");
+        }
+      })
+      .catch(() => {});
+  }, [devInfo.isNative]);
+
   const requestPermission = async () => {
     // If iOS user in browser tab (Safari or Chrome), show the visual guide modal
     if (devInfo.isIOS && !devInfo.isStandalone) {
@@ -1138,6 +1156,11 @@ const NotificationStatus = ({ role }) => {
         setPermission(getNotificationPermission());
         if (result?.reason === "ios_not_standalone") {
           setShowIOSGuide(true);
+        } else if (devInfo.isNative && result?.reason === "permission_denied") {
+          setPermission("denied");
+          alert(
+            "Notifications are blocked in Android App Settings. Please go to Phone Settings -> Apps -> Mauze Tahfeez -> Notifications and turn them ON.",
+          );
         } else if (
           typeof Notification !== "undefined" &&
           Notification.permission === "denied"
@@ -1724,6 +1747,7 @@ const broadcastNotification = async (
 
     if (!invokeSuccess) {
       const endpoints = [
+        "/api/send-fcm",
         "https://mouze-tahfeez-atfal.vercel.app/api/send-fcm",
       ];
       if (
@@ -1966,42 +1990,14 @@ function NotificationEnabler({ permission, onRequest }) {
   );
 }
 
-function AnnouncementDetailsModal({ announcement, onClose }) {
+function AnnouncementDetailsModal({ announcement, onClose, onRedirect }) {
   if (!announcement) return null;
   return (
-    <div className="notifications-panel-overlay" onClick={onClose}>
-      <div
-        className="notifications-panel announce-details-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button className="panel-close-btn" onClick={onClose}>
-          <X size={20} />
-        </button>
-        <div className="details-header">
-          <img
-            src={
-              announcement.image_url ||
-              "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=800&q=80"
-            }
-            alt="Announcement"
-            className="details-hero-img"
-          />
-          <div className="details-badge">
-            {announcement.target_role === "all"
-              ? "System Broadcast"
-              : "Targeted Update"}
-          </div>
-        </div>
-        <div className="details-body">
-          <h2>{announcement.title}</h2>
-          <p className="details-date">
-            {new Date(announcement.created_at).toLocaleDateString()} at{" "}
-            {new Date(announcement.created_at).toLocaleTimeString()}
-          </p>
-          <div className="details-content">{announcement.body}</div>
-        </div>
-      </div>
-    </div>
+    <NotificationDetailModal
+      notification={announcement}
+      onClose={onClose}
+      onRedirect={onRedirect}
+    />
   );
 }
 
@@ -5520,9 +5516,14 @@ function buildStudents(
         return a || b;
       };
 
+      const existingTs = new Date(existing.updated_at || existing.created_at || 0).getTime() || 0;
+      const profileTs = new Date(profile.updated_at || profile.created_at || 0).getTime() || 0;
+      const newer = profileTs > existingTs ? profile : existing;
+      const older = profileTs > existingTs ? existing : profile;
+
       dedupedProfiles[matchedIdx] = {
-        ...profile,
-        ...existing,
+        ...older,
+        ...newer,
         student_id: pickRealStudentId(profile.student_id, existing.student_id),
         its: pickRealIts(profile.its, existing.its),
         // Photo: keep whichever doc carries a real picture (either side).
@@ -5565,17 +5566,36 @@ function buildStudents(
           cleanPhotoUrl(existing.photo_url) ||
           null,
         teacher_id:
-          existing.teacher_id ||
-          profile.teacher_id ||
-          profile.muhaffiz_id,
+          newer.teacher_id ||
+          newer.muhaffiz_id ||
+          older.teacher_id ||
+          older.muhaffiz_id,
         muhaffiz_id:
-          existing.muhaffiz_id ||
-          profile.muhaffiz_id ||
-          profile.teacher_id,
+          newer.muhaffiz_id ||
+          newer.teacher_id ||
+          older.muhaffiz_id ||
+          older.teacher_id,
         teacher_name:
-          existing.teacher_name ||
-          profile.teacher_name ||
-          profile.muhaffiz_name,
+          newer.teacher_name ||
+          newer.muhaffiz_name ||
+          older.teacher_name ||
+          older.muhaffiz_name,
+        muhaffiz_name:
+          newer.muhaffiz_name ||
+          newer.teacher_name ||
+          older.muhaffiz_name ||
+          older.teacher_name,
+        original_teacher_id:
+          newer.badal_teacher_id
+            ? (newer.original_teacher_id || older.original_teacher_id || null)
+            : (newer.original_teacher_id || newer.teacher_id || newer.muhaffiz_id || older.original_teacher_id || null),
+        badal_teacher_id:
+          newer.badal_teacher_id !== undefined
+            ? newer.badal_teacher_id
+            : older.badal_teacher_id || null,
+        group_name: newer.group_name || older.group_name,
+        updated_at:
+          newer.updated_at || older.updated_at || new Date().toISOString(),
         parent_user_id:
           existing.parent_user_id ||
           profile.parent_user_id ||
@@ -6085,6 +6105,192 @@ function LoadingScreen({ message, onComplete }) {
         <div className="splash-loader-bar" />
       </div>
       <p className="splash-message visible">{message || "Loading..."}</p>
+    </div>
+  );
+}
+
+function hasUsablePortalCache(cache) {
+  if (!cache || typeof cache !== "object") return false;
+  if (cache.parentData) {
+    if (cache.parentData.studentProfile) return true;
+    if (Array.isArray(cache.parentData.allProfiles) && cache.parentData.allProfiles.length > 0) {
+      return true;
+    }
+  }
+  if (cache.schoolData) {
+    if (Array.isArray(cache.schoolData.students) && cache.schoolData.students.length > 0) {
+      return true;
+    }
+    if (Array.isArray(cache.schoolData.teacherProfiles) && cache.schoolData.teacherProfiles.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function PremiumPortalLoader() {
+  const [showSlowNotice, setShowSlowNotice] = useState(() => {
+    try {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!conn) return false;
+      return Boolean(conn.saveData) || ["slow-2g", "2g", "3g"].includes(conn.effectiveType);
+    } catch (_) {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (showSlowNotice) return undefined;
+    const t = setTimeout(() => setShowSlowNotice(true), 1200);
+    return () => clearTimeout(t);
+  }, [showSlowNotice]);
+
+  return (
+    <div className="premium-loader-container">
+      <style>{`
+        .premium-loader-container {
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          min-height: 100vh; min-height: 100dvh; width: 100vw;
+          background: radial-gradient(circle at center, #fffdf8 0%, #fbf5e6 100%);
+          position: fixed; inset: 0; z-index: 999999;
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .premium-loader-card {
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          padding: 40px 30px; border-radius: 24px;
+          background: rgba(255, 255, 255, 0.55);
+          backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+          border: 1px solid rgba(212, 175, 55, 0.25);
+          box-shadow: 0 20px 50px rgba(140, 115, 75, 0.1);
+          max-width: 320px; width: 85%;
+          text-align: center;
+          animation: loaderCardEnter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        @keyframes loaderCardEnter {
+          from { opacity: 0; transform: translateY(20px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .premium-loader-glowing-ring {
+          position: relative; width: 80px; height: 80px;
+          display: grid; place-items: center; margin-bottom: 24px;
+        }
+        .premium-loader-ring-pulse {
+          position: absolute; inset: 0; border-radius: 50%;
+          border: 2.5px solid #d4af37;
+          animation: loaderRingPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        .premium-loader-ring-pulse-delayed {
+          position: absolute; inset: 0; border-radius: 50%;
+          border: 2.5px solid #b8860b;
+          animation: loaderRingPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+          animation-delay: 0.6s;
+        }
+        .premium-loader-center-icon {
+          width: 54px; height: 54px; border-radius: 50%;
+          background: #ffffff; border: 2px solid #d4af37;
+          display: flex; align-items: center; justify-content: center;
+          box-shadow: 0 8px 24px rgba(212, 175, 55, 0.35);
+          z-index: 2;
+        }
+        .premium-loader-quran-img {
+          width: 44px; height: 44px; object-fit: contain;
+          transform-origin: center bottom;
+          animation: quranReveal 0.65s cubic-bezier(0.22, 1.5, 0.36, 1) both,
+                     quranFloat 3.2s ease-in-out 0.65s infinite;
+          filter: drop-shadow(0 4px 10px rgba(180, 130, 20, 0.42));
+          user-select: none; -webkit-user-drag: none;
+        }
+        @keyframes quranReveal {
+          0%   { opacity: 0; transform: scale(0.2) translateY(10px) rotateX(25deg); }
+          60%  { opacity: 1; transform: scale(1.1) translateY(-3px) rotateX(-3deg); }
+          80%  { transform: scale(0.96) translateY(2px) rotateX(2deg); }
+          100% { opacity: 1; transform: scale(1) translateY(0) rotateX(0deg); }
+        }
+        @keyframes quranFloat {
+          0%   { transform: translateY(0px) rotate(0deg); }
+          30%  { transform: translateY(-4px) rotate(0.8deg); }
+          60%  { transform: translateY(-1px) rotate(-0.6deg); }
+          100% { transform: translateY(0px) rotate(0deg); }
+        }
+        @keyframes loaderRingPulse {
+          0% { transform: scale(0.85); opacity: 0.8; }
+          100% { transform: scale(1.4); opacity: 0; }
+        }
+        .premium-loader-title {
+          font-size: 1.2rem; font-weight: 800; color: #4a3820;
+          margin: 0 0 6px 0; letter-spacing: 0.03em;
+          background: linear-gradient(90deg, #4a3820 0%, #b8860b 50%, #4a3820 100%);
+          background-size: 200% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+          animation: shineText 3s linear infinite;
+        }
+        @keyframes shineText {
+          to { background-position: 200% center; }
+        }
+        .premium-loader-sub {
+          font-size: 0.8rem; color: #8a786a; margin: 0 0 20px 0; font-weight: 500;
+        }
+        .premium-loader-progress-track {
+          width: 120px; height: 4px; background: rgba(212, 175, 55, 0.15);
+          border-radius: 2px; overflow: hidden; margin: 0 auto;
+        }
+        .premium-loader-progress-bar {
+          height: 100%; width: 55%;
+          background: linear-gradient(90deg, #d4af37, #b8860b);
+          border-radius: 2px;
+          animation: loaderProgressCycle 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+        @keyframes loaderProgressCycle {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(200%); }
+        }
+        .premium-loader-net-note {
+          margin-top: 14px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          background: rgba(212, 175, 55, 0.1);
+          border: 1px solid rgba(212, 175, 55, 0.22);
+          font-size: 0.7rem;
+          line-height: 1.35;
+          color: #7c6648;
+          font-weight: 500;
+          animation: loaderCardEnter 0.35s ease-out both;
+        }
+      `}</style>
+      <div className="premium-loader-card">
+        <div className="premium-loader-glowing-ring">
+          <div className="premium-loader-ring-pulse" />
+          <div className="premium-loader-ring-pulse-delayed" />
+          <div
+            className="premium-loader-center-icon"
+            style={{
+              background: "#ffffff",
+              border: "2px solid #d4af37",
+              width: 54,
+              height: 54,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <img
+              src="/quran-3d-gold.png"
+              alt="Holy Quran"
+              className="premium-loader-quran-img"
+              draggable={false}
+            />
+          </div>
+        </div>
+        <h2 className="premium-loader-title">Mauze Tahfeez</h2>
+        <p className="premium-loader-sub">Entering....</p>
+        <div className="premium-loader-progress-track">
+          <div className="premium-loader-progress-bar" />
+        </div>
+        {showSlowNotice && (
+          <div className="premium-loader-net-note">
+            Loading portal data — may take a moment depending on your network speed
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -7125,14 +7331,28 @@ function TahfeezReportCard({
   );
 }
 
-function RankPreview({ students }) {
+function RankPreview({
+  students,
+  weeklyResults = [],
+  isKibar = false,
+  reportSettings = null,
+  onShowAction = null,
+  onRefreshData = null,
+}) {
   const studentList = students || [];
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshedStatus, setRefreshedStatus] = useState(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isSyncingSheets, setIsSyncingSheets] = useState(false);
   const tableRef = useRef(null);
 
-  const handleRefresh = () => {
+  const webhookUrl = getGoogleSheetsWebhookUrl(reportSettings);
+
+  const handleRefresh = async () => {
+    if (typeof onRefreshData === "function") {
+      try {
+        await onRefreshData();
+      } catch (_) {}
+    }
     setRefreshKey((k) => k + 1);
     setRefreshedStatus("Ranks refreshed!");
     setTimeout(() => setRefreshedStatus(null), 2500);
@@ -7147,35 +7367,143 @@ function RankPreview({ students }) {
           if (prev.attendance === student.attendance) {
             return "Tied on all criteria";
           }
-          return "Tied on Score, Jadeed & Pages \u2192 Attendance broke tie";
+          return "Tied on Score, Jadeed & Pages → Attendance broke tie";
         }
-        return "Tied on Score & Jadeed \u2192 Jadeed Pages broke tie";
+        return "Tied on Score & Jadeed → Jadeed Pages broke tie";
       }
-      return "Tied on Score \u2192 Jadeed broke tie";
+      return "Tied on Score → Jadeed broke tie";
     }
     return "";
   };
 
   const rankedStudents = useMemo(() => {
-    const withScores = studentList.map((s) => {
+    // 1. Resolve latest Mark Progress result per student (same priority as Mark Progress & Google Sheets sync)
+    const resolvedStudents = studentList.map((s) => {
+      let res = s.latestResult;
+      if (
+        !res ||
+        Object.keys(res).length === 0 ||
+        (!res.week_date &&
+          res.total_score === undefined &&
+          res.murajazah === undefined &&
+          res.juz_hali === undefined &&
+          res.jadeed === undefined)
+      ) {
+        const sId = String(s.student_id || s.id || "").trim().toLowerCase();
+        const sIts = String(s.its || s.its_number || "").trim().toLowerCase();
+        const sName = String(s.name || s.full_name || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+        const matchedHistory = (weeklyResults || []).filter((r) => {
+          if (!r?.week_date) return false;
+          const rSid = String(r?.student_id ?? "").trim().toLowerCase();
+          if (sId && rSid === sId) return true;
+          if (sIts && rSid === sIts) return true;
+          if (
+            s.allIds &&
+            Array.isArray(s.allIds) &&
+            s.allIds.some((aid) => String(aid).trim().toLowerCase() === rSid)
+          )
+            return true;
+          const rn = String(r?.student_name || r?.name || r?.full_name || "")
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, " ");
+          if (sName && rn && (sName === rn || sName.includes(rn) || rn.includes(sName)))
+            return true;
+          return false;
+        });
+
+        if (matchedHistory.length > 0) {
+          matchedHistory.sort((a, b) => new Date(b.week_date || 0) - new Date(a.week_date || 0));
+          res = matchedHistory[0];
+        } else {
+          res = s.latestResult || null;
+        }
+      }
+
       const cleared = isStudentCleared(s.student_id);
+      const effectiveRes = cleared ? null : res;
       return {
         ...s,
-        score: cleared
-          ? 0
-          : s.latestResult
-            ? calculateEffectiveScore(s.latestResult)
-            : 0,
-        jadeed: cleared ? 0 : Number(s.latestResult?.jadeed) || 0,
-        jadeedPages: cleared
-          ? 0
-          : Number(
-            String(s.latestResult?.total_jadeed_pages ?? "").replace(
-              /[^0-9.]/g,
-              "",
-            ),
-          ) || 0,
-        attendance: cleared ? 0 : Number(s.latestResult?.attendance_count) || 0,
+        latestResult: effectiveRes,
+        resolvedResult: effectiveRes,
+        cleared,
+      };
+    });
+
+    // 2. Compute exact per-Marhala ranks with the same tie-breaking criteria
+    let marhalaRankById = new Map();
+    try {
+      const mRes = calculateMarhalaRanks(resolvedStudents, weeklyResults);
+      marhalaRankById = mRes.marhalaRankById || new Map();
+    } catch (_) {}
+
+    // 3. Build row metrics & sort by Score ↓ → Jadeed ↓ → Jadeed Pages ↓ → Attendance ↓
+    const withScores = resolvedStudents.map((s) => {
+      const res = s.resolvedResult;
+      const hasMarks = Boolean(
+        res &&
+          ((res.total_score !== undefined && res.total_score !== null && res.total_score !== "") ||
+            (res.murajazah !== undefined && res.murajazah !== null && res.murajazah !== "") ||
+            (res.juz_hali !== undefined && res.juz_hali !== null && res.juz_hali !== "") ||
+            (res.jadeed !== undefined && res.jadeed !== null && res.jadeed !== "") ||
+            (res.takhteet !== undefined && res.takhteet !== null && res.takhteet !== "")),
+      );
+      const hasWeekDates = Boolean(res?.from_date && (res?.till_date || res?.to_date || res?.week_date));
+      const dataUpdated = !s.cleared && (hasMarks || hasWeekDates);
+
+      const score = s.cleared ? 0 : res ? calculateEffectiveScore(res) : 0;
+      const jadeed = s.cleared ? 0 : Number(res?.jadeed) || 0;
+      const jadeedPages = s.cleared
+        ? 0
+        : Number(String(res?.total_jadeed_pages ?? "").replace(/[^0-9.]/g, "")) || 0;
+      const attendance = s.cleared ? 0 : Number(res?.attendance_count) || 0;
+
+      // Format total Jadeed identically to Google Sheets
+      const rawPages =
+        res?.total_jadeed_pages !== undefined && res?.total_jadeed_pages !== null
+          ? String(res.total_jadeed_pages).trim()
+          : "";
+      const rawUnit = String(res?.total_jadeed_unit || "صفه").trim();
+      let totalJadeedDisplay = "—";
+      if (!s.cleared && rawPages !== "") {
+        if (
+          rawPages.includes("صفه") ||
+          rawPages.includes("صفحہ") ||
+          rawPages.includes("سطر") ||
+          rawPages.toLowerCase().includes("safah") ||
+          rawPages.toLowerCase().includes("satar")
+        ) {
+          totalJadeedDisplay = rawPages;
+        } else {
+          totalJadeedDisplay = `${rawPages} ${rawUnit}`;
+        }
+      } else if (!s.cleared && res?.total_jadeed) {
+        totalJadeedDisplay = String(res.total_jadeed).trim();
+      } else if (!s.cleared && res?.jadeed !== undefined && res?.jadeed !== null && res?.jadeed !== "") {
+        totalJadeedDisplay = String(res.jadeed);
+      }
+
+      const key = String(s.student_id ?? s.id ?? "").trim().toLowerCase();
+      const marhalaInfo = marhalaRankById.get(key) || {};
+      const marhalaName = marhalaInfo.marhala || getStudentMarhala(s, res);
+      const marhalaRank = !s.cleared && marhalaInfo.rank ? marhalaInfo.rank : null;
+
+      const email = (s.parent_email || s.email || s.user_email || "").trim();
+      const phone = (s.whatsapp_number || s.phone || s.mobile || s.contact || "").trim();
+
+      return {
+        ...s,
+        email,
+        phone,
+        marhalaName,
+        marhalaRank,
+        totalJadeedDisplay,
+        dataUpdated,
+        score,
+        jadeed,
+        jadeedPages,
+        attendance,
       };
     });
 
@@ -7222,81 +7550,59 @@ function RankPreview({ students }) {
         tieInfo: getTieInfo(withScores, s, idx),
       };
     });
-  }, [students, refreshKey]);
+  }, [studentList, weeklyResults, refreshKey]);
 
-  const handleDownloadPDF = async () => {
-    if (!tableRef.current || rankedStudents.length === 0) return;
-    setDownloadingPdf(true);
+  const handleSyncToGoogleSheet = async () => {
+    if (isSyncingSheets) return;
+    if (!webhookUrl) {
+      if (onShowAction) {
+        onShowAction("error", "Google Sheets Webhook URL is not configured in Report Settings.");
+      }
+      return;
+    }
+    if (rankedStudents.length === 0) {
+      if (onShowAction) {
+        onShowAction("error", "No student data available to sync.");
+      }
+      return;
+    }
+
+    setIsSyncingSheets(true);
     try {
-      await loadCustomFontsForCanvas();
-      const [h2c, { jsPDF }] = await Promise.all([
-        import("html2canvas").then((m) => m.default),
-        import("jspdf"),
-      ]);
-      const rect = tableRef.current.getBoundingClientRect();
-      const canvas = await captureWithRetry(
-        () =>
-          h2c(tableRef.current, {
-            scale: window.innerWidth < 768 ? 2.5 : 3,
-            useCORS: true,
-            allowTaint: true,
-            backgroundColor: "#ffffff",
-            width: rect.width,
-            height: rect.height,
-            logging: false,
-            onclone: async (doc) => {
-              const s = doc.createElement("style");
-              s.textContent = FONT_FACE_CSS;
-              doc.head.appendChild(s);
-              try {
-                await Promise.race([
-                  doc.fonts ? doc.fonts.ready : Promise.resolve(),
-                  new Promise((r) => setTimeout(r, 4000)),
-                ]);
-              } catch (e) { }
-            },
-          }),
-        3,
-      );
-      const imgData = canvas.toDataURL("image/jpeg", 0.92);
-      if (imgData.length < 5000) throw new Error("Blank capture");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pw = pdf.internal.pageSize.getWidth(),
-        ph = pdf.internal.pageSize.getHeight();
-      const m = 6,
-        mw = pw - m * 2,
-        mh = ph - m * 2;
-      const ip = pdf.getImageProperties(imgData);
-      const fs = Math.min(mw / ip.width, mh / ip.height);
-      const fw = ip.width * fs,
-        fh = ip.height * fs;
-      pdf.addImage(
-        imgData,
-        "JPEG",
-        (pw - fw) / 2,
-        (ph - fh) / 2,
-        fw,
-        fh,
-        undefined,
-        "FAST",
-      );
-      const pdfBlob = pdf.output("blob");
-      const fileName = `Rank_Preview_${new Date().toISOString().split("T")[0]}.pdf`;
-      const dlResult = await import("./downloadUtils").then((m) =>
-        m.downloadFile(pdfBlob, fileName),
-      );
-      if (dlResult?.type === "native") {
-        setDownloadPopup({ filePath: dlResult.filePath, fileName });
+      const preparedForSheet = rankedStudents.map((s) => ({
+        ...s,
+        marhala: s.marhalaName || s.marhala || "Marhala 1",
+        marhalaRank: s.marhalaRank || "",
+        computedRank: s.rank,
+        latestResult: s.resolvedResult || s.latestResult || {},
+      }));
+
+      const res = await syncAllStudentsToGoogleSheets({
+        students: preparedForSheet,
+        weeklyResults,
+        isKibar,
+        webhookUrl,
+        reportSettings,
+        clearExisting: true,
+      });
+
+      if (res?.success) {
+        setRefreshedStatus(`Synced ${res.count} students to Google Sheet!`);
+        setTimeout(() => setRefreshedStatus(null), 3500);
+        if (onShowAction) {
+          onShowAction("success", `Synced ${res.count} students with exact ranks & Mark Progress to Google Sheet!`);
+        }
       } else {
-        if (showAction)
-          showAction("success", "Rankings downloaded successfully!");
+        throw new Error(res?.error || res?.reason || "Sync failed");
       }
     } catch (err) {
-      console.error("PDF download error:", err);
-      if (showAction)
-        showAction("error", err.message || "Failed to generate PDF.");
+      console.error("RankPreview sheet sync error:", err);
+      if (onShowAction) {
+        onShowAction("error", "Google Sheet sync failed: " + (err?.message || "Unknown error"));
+      }
+    } finally {
+      setIsSyncingSheets(false);
     }
-    setDownloadingPdf(false);
   };
 
   return (
@@ -7311,9 +7617,9 @@ function RankPreview({ students }) {
             gap: "12px",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             <h2 className="premium-title" style={{ margin: 0 }}>
-              Rank Preview & Tie-Breaking Analysis
+              Rank Preview &amp; Tie-Breaking Analysis
             </h2>
             {refreshedStatus && (
               <span
@@ -7332,8 +7638,9 @@ function RankPreview({ students }) {
               </span>
             )}
           </div>
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <button
+              type="button"
               onClick={handleRefresh}
               style={{
                 padding: "8px 18px",
@@ -7357,13 +7664,59 @@ function RankPreview({ students }) {
             >
               <RotateCw size={16} /> Refresh Ranks
             </button>
+
+            <button
+              type="button"
+              onClick={handleSyncToGoogleSheet}
+              disabled={isSyncingSheets || rankedStudents.length === 0}
+              style={{
+                padding: "8px 18px",
+                borderRadius: "10px",
+                border: "1px solid #16a34a",
+                background: isSyncingSheets
+                  ? "#15803d"
+                  : "linear-gradient(135deg, #22c55e, #15803d)",
+                color: "#fff",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor:
+                  isSyncingSheets || rankedStudents.length === 0
+                    ? "not-allowed"
+                    : "pointer",
+                opacity: rankedStudents.length === 0 ? 0.6 : 1,
+                fontFamily: "Inter, sans-serif",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "7px",
+                boxShadow: "0 4px 14px rgba(22, 163, 74, 0.28)",
+                transition: "all 0.2s",
+              }}
+              title="Sync this exact Rank Preview table to Google Sheets"
+            >
+              <RefreshCw
+                size={15}
+                className={isSyncingSheets ? "animate-spin" : ""}
+              />
+              <span>
+                {isSyncingSheets ? "Syncing to Sheet..." : "Sync to Sheet"}
+              </span>
+              <span
+                style={{
+                  width: "8px",
+                  height: "8px",
+                  borderRadius: "50%",
+                  background: webhookUrl ? "#bbf7d0" : "#fde68a",
+                  boxShadow: webhookUrl ? "0 0 6px #bbf7d0" : "none",
+                }}
+              />
+            </button>
           </div>
         </div>
         <p className="subtitle">
-          Students sorted by <strong>Score</strong> \u2193 \u2192{" "}
-          <strong>Jadeed</strong> \u2193 \u2192 <strong>Jadeed Pages</strong>{" "}
-          \u2193 \u2192 <strong>Attendance</strong> \u2193 \u2014 live ranking
-          updates as teachers enter marks
+          Students sorted by <strong>Score</strong> ↓ →{" "}
+          <strong>Jadeed</strong> ↓ → <strong>Jadeed Pages</strong>{" "}
+          ↓ → <strong>Attendance</strong> ↓ — live ranking updates as teachers
+          fill Mark Progress
         </p>
       </div>
 
@@ -7380,13 +7733,14 @@ function RankPreview({ students }) {
             borderRadius: "16px",
             border: "1px solid var(--glass-border)",
             background: "#fff",
+            boxShadow: "0 8px 24px rgba(61, 43, 31, 0.06)",
           }}
         >
           <table
             style={{
               width: "100%",
               borderCollapse: "collapse",
-              fontSize: "0.9rem",
+              fontSize: "0.88rem",
             }}
           >
             <thead>
@@ -7396,61 +7750,62 @@ function RankPreview({ students }) {
                   color: "#fff",
                 }}
               >
-                <th style={{ padding: "14px 16px", textAlign: "left" }}>
-                  Rank
+                <th style={{ padding: "14px 14px", textAlign: "left", whiteSpace: "nowrap" }}>
+                  email
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "left" }}>
-                  Student
+                <th style={{ padding: "14px 14px", textAlign: "left", whiteSpace: "nowrap" }}>
+                  phone number
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "center" }}>
-                  Score
+                <th style={{ padding: "14px 14px", textAlign: "left", whiteSpace: "nowrap" }}>
+                  name
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "center" }}>
-                  Jadeed
+                <th style={{ padding: "14px 14px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  wekly score
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "center" }}>
-                  Jadeed Pages
+                <th style={{ padding: "14px 14px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  total Jadeed
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "center" }}>
-                  Attendance
+                <th style={{ padding: "14px 14px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  marhala rank
                 </th>
-                <th style={{ padding: "14px 16px", textAlign: "left" }}>
-                  Tie-Break Info
+                <th style={{ padding: "14px 14px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  over all rank
+                </th>
+                <th style={{ padding: "14px 14px", textAlign: "center", whiteSpace: "nowrap" }}>
+                  data update for latest week
                 </th>
               </tr>
             </thead>
             <tbody>
               {rankedStudents.map((s, i) => (
                 <tr
-                  key={s.id || i}
+                  key={s.student_id || s.id || i}
                   style={{
                     borderBottom: "1px solid #f0ede8",
                     background: i % 2 === 0 ? "#fcfaf5" : "#fff",
                   }}
                 >
-                  <td style={{ padding: "12px 16px", fontWeight: 900 }}>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        width: "36px",
-                        height: "36px",
-                        borderRadius: "50%",
-                        background:
-                          s.rank <= 3
-                            ? "linear-gradient(135deg, #d4af37, #b88a1d)"
-                            : "#f0ede8",
-                        color: s.rank <= 3 ? "#fff" : "#3d2b1f",
-                        fontSize: "0.85rem",
-                      }}
-                    >
-                      {s.rank <= 3
-                        ? ["\U0001F3C6", "\U0001F948", "\U0001F949"][s.rank - 1]
-                        : s.rank}
-                    </span>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      color: "#475569",
+                      fontSize: "0.82rem",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {s.email || "—"}
                   </td>
-                  <td style={{ padding: "12px 16px" }}>
+                  <td
+                    style={{
+                      padding: "12px 14px",
+                      color: "#475569",
+                      fontSize: "0.82rem",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {s.phone || "—"}
+                  </td>
+                  <td style={{ padding: "12px 14px" }}>
                     <div
                       style={{
                         display: "flex",
@@ -7466,6 +7821,7 @@ function RankPreview({ students }) {
                           overflow: "hidden",
                           background: "#f0ede8",
                           flexShrink: 0,
+                          position: "relative",
                         }}
                       >
                         {cleanPhotoUrl(s.photoUrl || s.photo_url || s.avatar_url || s.photo || "") ? (
@@ -7483,20 +7839,21 @@ function RankPreview({ students }) {
                               if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = "flex";
                             }}
                           />
-                        ) : (
-                          <div
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: "14px",
-                            }}
-                          >
-                            \U0001F464
-                          </div>
-                        )}
+                        ) : null}
+                        <div
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            display: cleanPhotoUrl(s.photoUrl || s.photo_url || s.avatar_url || s.photo || "") ? "none" : "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "13px",
+                            fontWeight: 700,
+                            color: "#8c6b2d",
+                          }}
+                        >
+                          {(s.name || s.full_name || "S").charAt(0).toUpperCase()}
+                        </div>
                       </div>
                       <div>
                         <div
@@ -7511,14 +7868,14 @@ function RankPreview({ students }) {
                           </span>
                           {s.rankChange === "up" && (
                             <ArrowUp
-                              size={16}
+                              size={15}
                               strokeWidth={3}
                               className="rank-arrow-premium rank-arrow-up"
                             />
                           )}
                           {s.rankChange === "down" && (
                             <ArrowDown
-                              size={16}
+                              size={15}
                               strokeWidth={3}
                               className="rank-arrow-premium rank-arrow-down"
                             />
@@ -7536,19 +7893,25 @@ function RankPreview({ students }) {
                           )}
                         </div>
                         {s.arabic_name && (
-                          <div style={{ fontSize: "0.8rem", color: "#d4af37" }}>
+                          <div style={{ fontSize: "0.78rem", color: "#d4af37" }}>
                             {s.arabic_name}
+                          </div>
+                        )}
+                        {s.tieInfo && (
+                          <div style={{ fontSize: "0.7rem", color: "#b88a1d" }}>
+                            {s.tieInfo}
                           </div>
                         )}
                       </div>
                     </div>
                   </td>
-                  <td style={{ padding: "12px 16px", textAlign: "center" }}>
+                  <td style={{ padding: "12px 14px", textAlign: "center" }}>
                     <div
                       style={{
-                        width: "40px",
-                        height: "40px",
-                        borderRadius: "50%",
+                        minWidth: "42px",
+                        height: "36px",
+                        padding: "0 8px",
+                        borderRadius: "999px",
                         background:
                           s.score >= 80
                             ? "#d4af37"
@@ -7565,85 +7928,56 @@ function RankPreview({ students }) {
                     >
                       {s.score}
                     </div>
-                    <div
-                      style={{
-                        fontSize: "0.7rem",
-                        color: "#aaa",
-                        marginTop: "2px",
-                      }}
-                    >
-                      out of 100
-                    </div>
                   </td>
                   <td
                     style={{
-                      padding: "12px 16px",
+                      padding: "12px 14px",
                       textAlign: "center",
                       fontWeight: 600,
+                      color: "#3d2b1f",
+                      direction: "rtl",
+                      whiteSpace: "nowrap",
                     }}
                   >
-                    <span
-                      style={{ color: s.jadeed >= 15 ? "#2e7d32" : "#3d2b1f" }}
-                    >
-                      {s.jadeed}
-                    </span>
-                    <div style={{ fontSize: "0.7rem", color: "#aaa" }}>
-                      max 20
-                    </div>
+                    {s.totalJadeedDisplay}
                   </td>
-                  <td
-                    style={{
-                      padding: "12px 16px",
-                      textAlign: "center",
-                      fontWeight: 600,
-                    }}
-                  >
+                  <td style={{ padding: "12px 14px", textAlign: "center", fontWeight: 700, color: "#3d2b1f" }}>
+                    {s.marhalaRank || "—"}
+                  </td>
+                  <td style={{ padding: "12px 14px", textAlign: "center", fontWeight: 900 }}>
                     <span
                       style={{
-                        color: s.jadeedPages >= 3 ? "#b8860b" : "#3d2b1f",
-                      }}
-                    >
-                      {s.jadeedPages}
-                    </span>
-                    <div style={{ fontSize: "0.7rem", color: "#aaa" }}>
-                      pages
-                    </div>
-                  </td>
-                  <td style={{ padding: "12px 16px", textAlign: "center" }}>
-                    <div
-                      style={{
-                        display: "flex",
+                        display: "inline-flex",
+                        alignItems: "center",
                         justifyContent: "center",
-                        gap: "3px",
+                        width: "32px",
+                        height: "32px",
+                        borderRadius: "50%",
+                        background:
+                          s.rank <= 3
+                            ? "linear-gradient(135deg, #d4af37, #b88a1d)"
+                            : "#f0ede8",
+                        color: s.rank <= 3 ? "#fff" : "#3d2b1f",
+                        fontSize: "0.85rem",
                       }}
                     >
-                      {Array.from({ length: 6 }, (_, j) => (
-                        <Sparkles
-                          key={j}
-                          size={12}
-                          color={j < s.attendance ? "#d4af37" : "#e0ddd8"}
-                          fill={j < s.attendance ? "#d4af37" : "transparent"}
-                        />
-                      ))}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "0.7rem",
-                        color: "#aaa",
-                        marginTop: "2px",
-                      }}
-                    >
-                      {s.attendance}/6
-                    </div>
+                      {s.rank}
+                    </span>
                   </td>
-                  <td
-                    style={{
-                      padding: "12px 16px",
-                      fontSize: "0.8rem",
-                      color: s.tieInfo ? "#b88a1d" : "#999",
-                    }}
-                  >
-                    {s.tieInfo || "\u2014"}
+                  <td style={{ padding: "12px 14px", textAlign: "center" }}>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        padding: "4px 14px",
+                        borderRadius: "999px",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        background: s.dataUpdated ? "#dcfce7" : "#fef3c7",
+                        color: s.dataUpdated ? "#166534" : "#92400e",
+                      }}
+                    >
+                      {s.dataUpdated ? "Yes" : "No"}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -7666,25 +8000,21 @@ function RankPreview({ students }) {
         <strong style={{ color: "#3d2b1f" }}>Tie-Breaking Order:</strong>
         <ol style={{ margin: "8px 0 0", paddingLeft: "20px" }}>
           <li>
-            <strong>Total Score</strong> (descending) \u2014 highest marks first
+            <strong>Total Score</strong> (descending) — highest marks first
           </li>
           <li>
-            <strong>Jadeed (New Lines)</strong> (descending) \u2014 more new
+            <strong>Jadeed (New Lines)</strong> (descending) — more new
             lines = higher rank
           </li>
           <li>
-            <strong>Jadeed Pages (Safahat)</strong> (descending) \u2014 more
+            <strong>Jadeed Pages (Safahat)</strong> (descending) — more
             pages covered = higher rank
           </li>
           <li>
-            <strong>Attendance Count</strong> (descending) \u2014 better
+            <strong>Attendance Count</strong> (descending) — better
             attendance = higher rank
           </li>
         </ol>
-        <p style={{ marginTop: "8px", fontStyle: "italic" }}>
-          Ranks are unique and sequential \u2014 no two students share the same
-          rank.
-        </p>
       </div>
     </div>
   );
@@ -9264,6 +9594,59 @@ const shortMiqaatType = (type) => {
   return type;
 };
 
+let fatemiIcsMiqaatsPromise = null;
+async function loadFatemiIcsMiqaats(fatemiCal) {
+  const cal = fatemiCal || getFatemiCalendarMap();
+  if (!fatemiIcsMiqaatsPromise) {
+    fatemiIcsMiqaatsPromise = (async () => {
+      let icsEvents = [];
+      const endpoints = [
+        "/api/portal-proxy?action=fatemi-ics",
+        "https://137-23-60-182.sslip.io/api/portal-proxy?action=fatemi-ics",
+      ];
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep, { signal: AbortSignal.timeout(8000) });
+          if (r.ok) {
+            const j = await r.json();
+            if (j && j.success && Array.isArray(j.events)) {
+              icsEvents = j.events;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const combined = [];
+      const seen = new Set();
+      for (const ev of icsEvents) {
+        const hijri = cal.gregToHijri?.[ev.date];
+        if (!hijri) continue;
+        const mm = Number(hijri.m);
+        const dd = Number(hijri.d);
+        if (!(mm >= 1 && mm <= 7 && dd >= 1 && dd <= 30)) continue;
+        const hijriDate = `${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+        const normName = String(ev.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const key = `${hijriDate}|${normName}`;
+        if (!normName || seen.has(key)) continue;
+        seen.add(key);
+        combined.push({
+          id: ev.id || `ics_${ev.date}`,
+          name: ev.name,
+          type: ev.type || "Event",
+          hijri_date: hijriDate,
+          greg_date: ev.date,
+          description: ev.description || "",
+        });
+      }
+
+      combined.sort((a, b) => String(a.hijri_date).localeCompare(String(b.hijri_date)));
+      return combined;
+    })();
+  }
+  return fatemiIcsMiqaatsPromise;
+}
+
 const WHATSAPP_LEAVE_CHAT_CSS = `
   .wac-modal-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -9877,20 +10260,10 @@ function ChildLeaveApply({
   })();
 
   useEffect(() => {
-    supabase
-      .from("miqaat_calendar")
-      .select("*")
-      .order("id")
-      .then(({ data }) => {
-        if (data) {
-          setMiqaats(
-            data.filter((q) => {
-              const mm = Number(String(q.hijri_date || "").split("-")[0]);
-              return mm >= 1 && mm <= 7;
-            }),
-          );
-        }
-      });
+    let active = true;
+    loadFatemiIcsMiqaats(fatemiCal).then((list) => {
+      if (active && Array.isArray(list)) setMiqaats(list);
+    });
     const todayFi = getFatemiInfo(getLocalDateKey());
     if (
       Number(todayFi.year) === FATEMI_YEAR_1448 &&
@@ -12782,12 +13155,18 @@ function ParentPortal({
 
   const unreadNotifs = useMemo(() => {
     return (notifications || [])
-      .filter((n) => n && n.id && !dismissedNotifs.includes(n.id))
+      .filter(
+        (n) =>
+          n &&
+          n.id &&
+          !dismissedNotifs.includes(n.id) &&
+          !viewedNotifIds.includes(n.id),
+      )
       .sort(
         (a, b) =>
           new Date(b.created_at || 0) - new Date(a.created_at || 0),
       );
-  }, [notifications, dismissedNotifs]);
+  }, [notifications, dismissedNotifs, viewedNotifIds]);
 
   const unreadCount = unreadNotifs.length;
   const latestNotif = unreadNotifs[0] || null;
@@ -12819,10 +13198,7 @@ function ParentPortal({
       } catch {}
       return next;
     });
-    if (onClearAllNotifs && ids.length > 0) {
-      onClearAllNotifs(ids);
-    }
-  }, [unreadNotifs, onClearAllNotifs]);
+  }, [unreadNotifs]);
 
   const [activeCall, setActiveCall] = useState(null);
   const [activeSessions, setActiveSessions] = useState({});
@@ -13401,6 +13777,7 @@ function ParentPortal({
     event?.stopPropagation?.();
     event?.nativeEvent?.stopImmediatePropagation?.();
     if (!notification) return;
+    markNotifAsViewed(notification.id);
     notificationOpenedAtRef.current = Date.now();
     setSelectedNotification({ ...notification });
   };
@@ -15050,6 +15427,44 @@ function ParentPortal({
               </div>
             )}
 
+            <div className="support-bot-home-btn-wrapper">
+              <button
+                type="button"
+                className="support-bot-home-btn"
+                onClick={() => setActivePage("AI Assistance")}
+              >
+                <span className="support-bot-btn-left">
+                  <span className="support-bot-icon-badge" aria-hidden="true">
+                    <svg
+                      width="22"
+                      height="22"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="support-bot-text-group">
+                    <span className="support-bot-title-row">
+                      <span className="support-bot-title">AI Technical Support</span>
+                      <span className="support-bot-pill">24/7 Instant Help</span>
+                    </span>
+                    <span className="support-bot-subtitle">
+                      Get instant guidance on Hifz progress, attendance, leave &amp; portal features
+                    </span>
+                  </span>
+                </span>
+                <span className="support-bot-btn-cta">
+                  <span>Chat Now</span>
+                  <ChevronRight size={17} />
+                </span>
+              </button>
+            </div>
+
             {pageVisibility["Online Tahfeez"] !== false &&
               (() => {
                 const currentChild = studentProfile || allProfiles[0] || {};
@@ -15130,15 +15545,17 @@ function ParentPortal({
                 return (
                   <div
                     style={{
+                      gridColumn: "1 / -1",
+                      width: "100%",
                       background: "linear-gradient(135deg, #FFFCF5, #FFFDF8)",
                       border: isAvailable
                         ? "1px solid rgba(34, 197, 94, 0.4)"
                         : isBusy
                           ? "1px solid rgba(245, 158, 11, 0.4)"
                           : "1px solid rgba(148, 163, 184, 0.35)",
-                      borderRadius: "16px",
-                      padding: "20px 24px",
-                      marginBottom: "24px",
+                      borderRadius: "20px",
+                      padding: "20px 26px",
+                      marginBottom: "0",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
@@ -15375,27 +15792,6 @@ function ParentPortal({
                 );
               }}
             />
-
-            <div className="support-bot-home-btn-wrapper">
-              <button
-                className="support-bot-home-btn"
-                onClick={() => setActivePage("AI Assistance")}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                </svg>
-                AI Technical Support
-              </button>
-            </div>
 
             <div className="premium-quick-panel card-appear">
               <div className="quick-panel-header">
@@ -23985,7 +24381,7 @@ function AdminPortal({
           const s = String(st || "Pending")
             .trim()
             .toLowerCase();
-          return s !== "approved" && s !== "rejected";
+          return !s.includes("approv") && !s.includes("reject");
         };
 
         let count = 0;
@@ -24101,7 +24497,7 @@ function AdminPortal({
     },
     {
       label: "Teachers",
-      value: teacherSummaries.length,
+      value: (teacherProfiles || []).length,
       icon: "GraduationCap",
       navigateTo: "Staff Profiles",
       pct: 100,
@@ -25883,7 +26279,14 @@ function AdminPortal({
             </Suspense>
           ) : null}
           {activePage === "Rank Preview" ? (
-            <RankPreview students={students} />
+            <RankPreview
+              students={students}
+              weeklyResults={[...(weeklyResults || []), ...(weeklyResultsArchive || [])]}
+              isKibar={isKibarPortal}
+              reportSettings={reportSettings}
+              onShowAction={onShowAction}
+              onRefreshData={onRefresh}
+            />
           ) : null}
           {activePage === "Student Registry" ? (
             <div style={{ padding: "40px", textAlign: "center" }}>
@@ -31251,8 +31654,8 @@ function AdminPortal({
                                   handleAssignClick({
                                     student_id: student.student_id,
                                     teacher_id: tid,
-                                    original_teacher_id: student.original_teacher_id || tid,
-                                    badal_teacher_id: student.badal_teacher_id || null,
+                                    original_teacher_id: tid,
+                                    badal_teacher_id: null,
                                   });
                                 }
                               }}
@@ -37846,12 +38249,18 @@ function TeacherPortal({
 
   const unreadNotifs = useMemo(() => {
     return (teacherFilteredNotifications || [])
-      .filter((n) => n && n.id && !dismissedNotifs.includes(n.id))
+      .filter(
+        (n) =>
+          n &&
+          n.id &&
+          !dismissedNotifs.includes(n.id) &&
+          !viewedNotifIds.includes(n.id),
+      )
       .sort(
         (a, b) =>
           new Date(b.created_at || 0) - new Date(a.created_at || 0),
       );
-  }, [teacherFilteredNotifications, dismissedNotifs]);
+  }, [teacherFilteredNotifications, dismissedNotifs, viewedNotifIds]);
 
   const unreadCount = unreadNotifs.length;
   const latestNotif = unreadNotifs[0] || null;
@@ -39312,20 +39721,11 @@ function TeacherPortal({
 
   useEffect(() => {
     if (activePage !== "Apply Leave") return;
-    supabase
-      .from("miqaat_calendar")
-      .select("*")
-      .order("id")
-      .then(({ data }) => {
-        if (data) {
-          setTeacherMiqaats(
-            data.filter((q) => {
-              const mm = Number(String(q.hijri_date || "").split("-")[0]);
-              return mm >= 1 && mm <= 7;
-            }),
-          );
-        }
-      });
+    let active = true;
+    loadFatemiIcsMiqaats(getFatemiCalendarMap()).then((list) => {
+      if (active && Array.isArray(list)) setTeacherMiqaats(list);
+    });
+    return () => { active = false; };
   }, [activePage]);
 
   /*
@@ -39990,6 +40390,7 @@ function TeacherPortal({
             group: selectedGroup || s.group || s.groupName || "",
             status: targetStatus,
             time: targetTime,
+            photo_url: s.photo_url || s.avatar_url || s.photo || "",
           };
         });
         syncDataToNativeWidgets({
@@ -40146,6 +40547,7 @@ function TeacherPortal({
           group: selectedGroup || s.group || s.groupName || "",
           status: status,
           time: nowTime,
+          photo_url: s.photo_url || s.avatar_url || s.photo || "",
         }));
         syncDataToNativeWidgets({
           teacher: {
@@ -40222,10 +40624,27 @@ function TeacherPortal({
     if (!overviewStudents || overviewStudents.length === 0) return;
 
     try {
+      // Preserve any pending widget marks that haven't been drained into React state yet
+      const pendingWidgetList = peekPendingWidgetActions();
+      const pendingStudentMap = {};
+      for (const act of pendingWidgetList) {
+        if (act?.type === "student_attendance" && act.student_id && act.status) {
+          const actDate = act.attendance_date || currentDate;
+          if (actDate === currentDate) {
+            pendingStudentMap[String(act.student_id).trim().toLowerCase()] = {
+              status: act.status,
+              time: act.time || "",
+            };
+          }
+        }
+      }
+
       const rosterForWidgets = overviewStudents.map((s) => {
         const sid = String(s.student_id || s.id || "").trim().toLowerCase();
         const rawSid = String(s.student_id || s.id || "").trim();
+        const pendingOverride = pendingStudentMap[sid];
         const st =
+          pendingOverride?.status ||
           studentAttendance[sid]?.[currentDate] ||
           studentAttendance[rawSid]?.[currentDate] ||
           (s.id && studentAttendance[String(s.id).toLowerCase()]?.[currentDate]) ||
@@ -40235,6 +40654,7 @@ function TeacherPortal({
           s.attendance_status ||
           "";
         const savedTime =
+          pendingOverride?.time ||
           (typeof window !== "undefined" &&
             (localStorage.getItem(`mauze_att_time_${s.student_id}_${currentDate}`) ||
              localStorage.getItem(`mauze_att_time_${sid}_${currentDate}`) ||
@@ -40246,6 +40666,7 @@ function TeacherPortal({
           group: selectedGroup || s.group || s.groupName || "",
           status: st,
           time: savedTime,
+          photo_url: s.photo_url || s.avatar_url || s.photo || "",
         };
       });
 
@@ -40284,11 +40705,55 @@ function TeacherPortal({
             action.student_id &&
             action.status
           ) {
+            const targetDate = action.attendance_date || currentDate;
+            if (action.time && typeof window !== "undefined") {
+              try {
+                const sidLower = String(action.student_id).trim().toLowerCase();
+                localStorage.setItem(`mauze_att_time_${action.student_id}_${targetDate}`, action.time);
+                localStorage.setItem(`mauze_att_time_${sidLower}_${targetDate}`, action.time);
+              } catch (_) {}
+            }
             await handleMarkAttendance(
               action.student_id,
-              action.attendance_date || currentDate,
+              targetDate,
               action.status
             );
+          } else if (
+            action.type === "teacher_self_attendance" &&
+            action.status
+          ) {
+            const tId = String(action.teacher_id || user?.id || teacherIdentity || "");
+            const tName = String(action.teacher_name || teacherIdentity || user?.name || "Teacher");
+            const tSection = String(action.section || (sectionKibar ? "kibar" : "atfal"));
+            const attDate = action.attendance_date || currentDate;
+            const attTime = action.attendance_time || "";
+            const payload = {
+              teacher_id: tId,
+              teacher_name: tName,
+              section: tSection,
+              attendance_date: attDate,
+              status: action.status,
+              attendance_time: attTime,
+              note: action.note || "Self-marked via Android Widget",
+              marked_at: new Date(action.timestamp || Date.now()).toISOString(),
+            };
+            try {
+              await supabase
+                .from("teacher_self_attendance")
+                .upsert(payload, { onConflict: "teacher_id,attendance_date" });
+            } catch (dbErr) {
+              console.warn("[App] Error syncing widget teacher self attendance:", dbErr);
+            }
+            if (typeof window !== "undefined" && tId) {
+              try {
+                localStorage.setItem(`mauze_att_locked_${tId}_${attDate}`, JSON.stringify(payload));
+                localStorage.setItem(`mauze_teacher_self_att_${tId}_${attDate}`, JSON.stringify(payload));
+                if (attTime) {
+                  localStorage.setItem(`mauze_att_time_${tId}_${attDate}`, attTime);
+                }
+                window.dispatchEvent(new CustomEvent("mauze-teacher-self-att-synced", { detail: payload }));
+              } catch (_) {}
+            }
           }
         }
       } catch (err) {
@@ -40296,18 +40761,31 @@ function TeacherPortal({
       }
     };
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        processPendingWidgetActions();
+      }
+    };
+
     processPendingWidgetActions();
     if (typeof window !== "undefined") {
       window.addEventListener("focus", processPendingWidgetActions);
-      return () => window.removeEventListener("focus", processPendingWidgetActions);
+      window.addEventListener("mauze-app-resumed", processPendingWidgetActions);
+      document.addEventListener("visibilitychange", handleVisibility);
+      return () => {
+        window.removeEventListener("focus", processPendingWidgetActions);
+        window.removeEventListener("mauze-app-resumed", processPendingWidgetActions);
+        document.removeEventListener("visibilitychange", handleVisibility);
+      };
     }
-  }, [currentDate, handleMarkAttendance]);
+  }, [currentDate, handleMarkAttendance, user, teacherIdentity, sectionKibar]);
 
   const openNotificationDetail = (event, notification) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
     event?.nativeEvent?.stopImmediatePropagation?.();
     if (!notification) return;
+    markNotifAsViewed(notification.id);
     notificationOpenedAtRef.current = Date.now();
     setSelectedNotification({ ...notification });
   };
@@ -41275,6 +41753,7 @@ function TeacherPortal({
               ? [{ id: "Hifz League", label: "Hifz League", icon: Trophy }]
               : []),
             { id: "Overview", label: "Performance", icon: Layers3 },
+            { id: "Result Board", label: "Result Board", icon: TrendingUp },
             { id: "Jadwal", label: "Jadwal", icon: Calendar },
             { id: "Inbox", label: "Inbox", icon: Bell },
             { id: "Badal", label: "Badal Update", icon: RotateCw },
@@ -42443,6 +42922,30 @@ function TeacherPortal({
                               .toLowerCase();
                             const todayStatus =
                               studentAttendance[sid]?.[currentDate];
+                            const csPhoto = cleanPhotoUrl(
+                              student.photo_url ||
+                                student.photoUrl ||
+                                student.avatar_url ||
+                                student.photo ||
+                                student.image ||
+                                (typeof localStorage !== "undefined"
+                                  ? localStorage.getItem(
+                                      `mauze_student_photo_${student.student_id}`,
+                                    ) ||
+                                    localStorage.getItem(
+                                      `mauze_photo_${student.student_id}`,
+                                    ) ||
+                                    (student.its
+                                      ? localStorage.getItem(
+                                          `mauze_student_photo_${student.its}`,
+                                        ) ||
+                                        localStorage.getItem(
+                                          `mauze_photo_${student.its}`,
+                                        )
+                                      : "")
+                                  : "") ||
+                                "",
+                            );
                             return (
                               <div
                                 key={student.student_id}
@@ -42450,8 +42953,30 @@ function TeacherPortal({
                               >
                                 <div className="cs-item-left">
                                   <div className="cs-avatar">
-                                    {student.name?.charAt(0)?.toUpperCase() ||
-                                      "?"}
+                                    {csPhoto ? (
+                                      <img
+                                        src={csPhoto}
+                                        alt={student.name || "Student"}
+                                        onError={(e) => {
+                                          e.currentTarget.style.display = "none";
+                                          const fb = e.currentTarget.nextSibling;
+                                          if (fb) fb.style.display = "flex";
+                                        }}
+                                      />
+                                    ) : null}
+                                    <span
+                                      className="cs-avatar-fallback"
+                                      style={{
+                                        display: csPhoto ? "none" : "flex",
+                                        width: "100%",
+                                        height: "100%",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                      }}
+                                    >
+                                      {student.name?.charAt(0)?.toUpperCase() ||
+                                        "?"}
+                                    </span>
                                   </div>
                                   <span className="cs-name">
                                     {student.name}
@@ -46962,7 +47487,15 @@ function TeacherPortal({
           />
         )}
 
-          {activePage === "Settings" ? (
+          {activePage === "Result Board" ? (
+            <TeacherResultBoard
+              groupStudents={overviewStudents}
+              allStudents={schoolData?.students || []}
+              weeklyResults={schoolData?.weeklyResults || []}
+              teacherName={teacherIdentity}
+              selectedGroup={selectedGroup}
+            />
+          ) : activePage === "Settings" ? (
             <>
               <SettingsPage
                 isDarkMode={isDarkMode}
@@ -48874,19 +49407,17 @@ export default function App() {
   }, []);
 
   const [loading, setLoading] = useState(() => {
-    // Cache-first: if cached auth exists, start with loading already false so the
-    // first paint is the restored portal (any age of cached data) — never a loading
-    // screen. Fresh data silently replaces the cached view in the background.
-    // Cached auth is only ever WRITTEN when the user chose "Remember me"
-    // (handleLoginSuccess), so its presence alone is sufficient — no need to re-read
-    // the rememberMe flag (which the Login page may store as "false" and would then
-    // wrongly force a loading screen on every open).
+    // Cache-first: only start with loading=false when BOTH cachedAuth AND
+    // usable cached portal data exist, so we never flash empty/zero data.
     try {
       const cachedAuthRaw = localStorage.getItem(STORAGE_KEYS.cachedAuth);
       if (!cachedAuthRaw) return true;
       const cachedAuth = JSON.parse(cachedAuthRaw);
       if (!cachedAuth?.userId || !cachedAuth?.role) return true;
-      return false;
+      const portalCacheRaw = localStorage.getItem("mauze_portal_cache");
+      if (!portalCacheRaw) return true;
+      const portalCache = JSON.parse(portalCacheRaw);
+      return !hasUsablePortalCache(portalCache);
     } catch (_) {
       return true;
     }
@@ -48944,7 +49475,10 @@ export default function App() {
       const raw = localStorage.getItem("mauze_portal_cache");
       if (!raw) return emptyParentData;
       const cache = JSON.parse(raw);
-      if (cache?.role === "parents" && cache?.parentData)
+      if (
+        (cache?.role === "parents" || cache?.role === "kibar-student") &&
+        cache?.parentData
+      )
         return cache.parentData;
       return emptyParentData;
     } catch (_) {
@@ -48965,7 +49499,11 @@ export default function App() {
           weeklyResultsArchive: [],
         };
       const cache = JSON.parse(raw);
-      if (cache?.role !== "parents" && cache?.schoolData)
+      if (
+        cache?.role !== "parents" &&
+        cache?.role !== "kibar-student" &&
+        cache?.schoolData
+      )
         return cache.schoolData;
       return {
         students: [],
@@ -48988,11 +49526,35 @@ export default function App() {
       };
     }
   });
+
+  // Eagerly preload & decode all student/teacher profile photos so avatars show instantaneously
+  useEffect(() => {
+    const list = [];
+    if (schoolData?.students?.length > 0) list.push(...schoolData.students);
+    if (parentData?.allProfiles?.length > 0) list.push(...parentData.allProfiles);
+    else if (parentData?.studentProfile) list.push(parentData.studentProfile);
+    if (list.length > 0) {
+      preloadStudentPhotos(list);
+    }
+  }, [schoolData?.students, parentData?.allProfiles, parentData?.studentProfile]);
   const [customGroups, setCustomGroups] = useState([]);
   const [teacherAttendance, setTeacherAttendance] = useState([]);
   const [teacherGroupFilter, setTeacherGroupFilter] = useState("All");
   const [adminTeacherFilter, setAdminTeacherFilter] = useState("All");
-  const [teacherProfiles, setTeacherProfiles] = useState([]);
+  const [teacherProfiles, setTeacherProfiles] = useState(() => {
+    try {
+      const raw = localStorage.getItem("mauze_portal_cache");
+      if (!raw) return [];
+      const cache = JSON.parse(raw);
+      return (
+        cache?.schoolData?.teacherProfiles ||
+        cache?.parentData?.teacherProfiles ||
+        []
+      );
+    } catch (_) {
+      return [];
+    }
+  });
   const [reportSettings, setReportSettings] = useState([]);
   const [jadwalSettings, setJadwalSettings] = useState([]);
   const teacherAdminAccessList = useMemo(() => {
@@ -49552,7 +50114,24 @@ export default function App() {
           created_at: tap.created_at || new Date().toISOString(),
           target_role: tap.target_role || "all",
           file_url: tap.file_url || tap.fileUrl || "",
+          redirect_page:
+            targetPage || tap.redirectPage || tap.redirect_page || "",
         };
+        try {
+          ["mauze-teacher-viewed-notifs", "mauze-parent-viewed-notifs"].forEach(
+            (storageKey) => {
+              const existing = JSON.parse(
+                localStorage.getItem(storageKey) || "[]",
+              );
+              if (!existing.includes(inboxId)) {
+                localStorage.setItem(
+                  storageKey,
+                  JSON.stringify([...existing, inboxId]),
+                );
+              }
+            },
+          );
+        } catch (_) {}
         setSelectedAnnouncement(notifObj);
       }
 
@@ -49925,7 +50504,7 @@ export default function App() {
                     access.role === "parents") &&
                     (cached.role === "parents" ||
                       cached.role === "kibar-student"));
-                if (isRoleMatch) {
+                if (isRoleMatch && hasUsablePortalCache(cached)) {
                   if (
                     (access.role === "parents" ||
                       access.role === "kibar-student") &&
@@ -49937,7 +50516,7 @@ export default function App() {
                   }
                   setLoading(false);
                 } else {
-                  // Role has changed! Show loading spinner and fetch new data
+                  // Role changed or cache is empty! Keep loader visible until fresh data loads
                   silentFetch = false;
                   setLoading(true);
                 }
@@ -50844,6 +51423,20 @@ export default function App() {
 
         setParentData(nextParentState);
         setTeacherProfiles(nextParentState.teacherProfiles || []);
+        if (!silent) {
+          const parentPhotoTargets =
+            nextParentState.allProfiles?.length > 0
+              ? nextParentState.allProfiles
+              : nextParentState.studentProfile
+                ? [nextParentState.studentProfile]
+                : [];
+          if (parentPhotoTargets.length > 0) {
+            await Promise.race([
+              preloadStudentPhotos(parentPhotoTargets),
+              new Promise((r) => setTimeout(r, 2000)),
+            ]);
+          }
+        }
         if (nextParentState?.studentProfile) {
           try {
             logParentDataHealth({
@@ -51330,6 +51923,12 @@ export default function App() {
           teacherProfiles: enrichedProfiles,
           weeklyResultsArchive: archiveData,
         });
+        if (!silent && Array.isArray(students) && students.length > 0) {
+          await Promise.race([
+            preloadStudentPhotos(students),
+            new Promise((r) => setTimeout(r, 2000)),
+          ]);
+        }
         try {
           // Store lightweight schoolData metadata in localStorage; large result/schedule
           // datasets are already indexed and persisted in IndexedDB by Firestore.
@@ -51561,7 +52160,8 @@ export default function App() {
                 String(student.muhaffiz_id).trim().toLowerCase() === u) ||
               (student.teacher_id &&
                 String(student.teacher_id).trim().toLowerCase() === u) ||
-              (student.original_teacher_id &&
+              (student.badal_teacher_id &&
+                student.original_teacher_id &&
                 String(student.original_teacher_id).trim().toLowerCase() ===
                 u) ||
               (student.badal_teacher_id &&
@@ -52492,23 +53092,15 @@ export default function App() {
     showAction("success", "Portal access granted successfully!");
   };
 
-  const [notificationsList, setNotificationsList] = useState([]);
+  const [rawNotificationsList, setRawNotificationsList] = useState([]);
   const [scheduledNotifs, setScheduledNotifs] = useState([]);
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [activeStatusAlert, setActiveStatusAlert] = useState(null);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState(null);
   const latestNotifIdRef = useRef(null);
 
-  useEffect(() => {
-    if (!user) return;
-
-    // Fetch both notification history and scheduled
-    fetchScheduledNotifs();
-
-    let notificationChannel;
-    let isActive = true;
-
-    const isNotifTargetForUser = (notif) => {
+  const isNotifTargetForUser = useCallback(
+    (notif) => {
       if (!notif) return false;
       if (portalRole === "admin" || portalRole === "kibar-admin") return true;
 
@@ -52682,11 +53274,27 @@ export default function App() {
       }
 
       return false;
-    };
+    },
+    [portalRole, user, portalAccess, teacherData, parentData],
+  );
+
+  const notificationsList = useMemo(() => {
+    return (rawNotificationsList || []).filter(isNotifTargetForUser);
+  }, [rawNotificationsList, isNotifTargetForUser]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    // Fetch both notification history and scheduled
+    fetchScheduledNotifs();
+
+    let notificationChannel;
+    let isActive = true;
 
     const setupNotifications = async () => {
       try {
-        // 1. Initial Fetch of History
+        // 1. Initial Fetch of History (store unfiltered list so reactive filter picks up
+        // portalAccess / teacherData / parentData once loaded)
         const { data } = await supabase
           .from("system_notifications")
           .select("*")
@@ -52694,8 +53302,8 @@ export default function App() {
           .limit(200);
 
         if (data) {
+          setRawNotificationsList(data);
           const myNotifs = data.filter(isNotifTargetForUser);
-          setNotificationsList(myNotifs);
           if (myNotifs.length > 0) latestNotifIdRef.current = myNotifs[0].id;
         }
 
@@ -52720,30 +53328,31 @@ export default function App() {
             },
             (payload) => {
               const newNotif = payload.new;
+              setRawNotificationsList((prev) => {
+                const combined = [newNotif, ...prev];
+                return combined.filter(
+                  (n, idx, self) =>
+                    idx === self.findIndex((t) => t.id === n.id),
+                );
+              });
               const isTargeted = isNotifTargetForUser(newNotif);
 
               if (isTargeted) {
-                setNotificationsList((prev) => {
-                  const combined = [newNotif, ...prev];
-                  // Strict unique-by-ID filtering to kill the "double card" bug
-                  const unique = combined.filter(
-                    (n, idx, self) =>
-                      idx === self.findIndex((t) => t.id === n.id),
-                  );
-                  if (
-                    unique.length === prev.length &&
-                    !prev.some((n) => n.id === newNotif.id)
-                  ) {
-                    // This means it was filtered out or something weird happened
-                  }
-                  return unique;
-                });
                 // Safely show notification with deduplication so FCM and DB listener never double-prompt
                 import("./fcmService.js")
                   .then((mod) => {
                     const fcm = mod.default;
                     const notifId = String(newNotif.id || newNotif.title || "");
-                    if (notifId && !fcm._isDuplicate(notifId)) {
+                    if (
+                      notifId &&
+                      !fcm._isDuplicate(notifId, {
+                        notification: {
+                          title: newNotif.title || "Mauze Tahfeez Update",
+                          body: newNotif.body || "",
+                        },
+                        data: { id: notifId },
+                      })
+                    ) {
                       fcm.showNotification({
                         notification: {
                           title: newNotif.title || "Mauze Tahfeez Update",
@@ -54011,8 +54620,11 @@ export default function App() {
       muhaffiz_name: resolvedTeacherName,
       teacher_id: resolvedTeacherId,
       muhaffiz_id: resolvedTeacherId,
-      original_teacher_id: original_teacher_id || resolvedTeacherId || null,
+      original_teacher_id: badal_teacher_id
+        ? original_teacher_id || resolvedTeacherId || null
+        : resolvedTeacherId || original_teacher_id || null,
       badal_teacher_id: badal_teacher_id || null,
+      updated_at: new Date().toISOString(),
       parent_user_id: parentRecord
         ? parentRecord.user_id || parentRecord.id
         : (parent_id?.includes("@") ? null : parent_id) || null,
@@ -54111,6 +54723,43 @@ export default function App() {
       .from(targetTable)
       .update(updatePayload)
       .eq("id", String(student_id));
+
+    // Also sync any duplicate profile IDs for this student so stale rows cannot override teacher_id
+    const dupProfileIds = Array.from(
+      new Set(
+        [
+          ...(existingStudent?.allIds || []),
+          ...(existingStudent?.allCandidateIds || []),
+        ]
+          .map((x) => String(x || "").trim())
+          .filter(
+            (x) =>
+              x &&
+              x !== String(student_id) &&
+              x !== String(numericStudentId) &&
+              x !== String(existingStudent?.its || "").trim(),
+          ),
+      ),
+    );
+    for (const dupId of dupProfileIds) {
+      await supabase
+        .from(targetTable)
+        .update({ ...updatePayload })
+        .eq("student_id", dupId)
+        .catch(() => {});
+      await supabase
+        .from(targetTable)
+        .update({ ...updatePayload })
+        .eq("id", dupId)
+        .catch(() => {});
+    }
+    if (existingStudent?.its && existingStudent.its !== "...") {
+      await supabase
+        .from(targetTable)
+        .update({ ...updatePayload })
+        .eq("its", String(existingStudent.its).trim())
+        .catch(() => {});
+    }
 
     if (isKibar && updatePayload.parent_user_id) {
       await supabase
@@ -54681,6 +55330,17 @@ export default function App() {
           return;
         }
 
+        if (table === "teacher_profiles" || table === "kibar_teacher_profiles") {
+          setSchoolData((prev) => ({
+            ...prev,
+            teacherProfiles: (prev.teacherProfiles || []).filter(
+              (tp) =>
+                String(tp?.[idField]) !== String(id) &&
+                String(tp?.id) !== String(id),
+            ),
+          }));
+        }
+
         // When deleting a student from child_profiles, also remove their
         // portal access entry so they don't get re-synthesized on next reload.
         const isChildProfilesDelete =
@@ -54890,6 +55550,20 @@ export default function App() {
         console.warn("Portal access sync warning:", accessError.message);
       }
     }
+
+    setSchoolData((prev) => {
+      const list = prev.teacherProfiles || [];
+      const existsIdx = list.findIndex(
+        (tp) =>
+          String(tp.id) === String(profilePayload.id) ||
+          (profilePayload.user_id && String(tp.user_id) === String(profilePayload.user_id)),
+      );
+      const nextList =
+        existsIdx >= 0
+          ? list.map((tp, idx) => (idx === existsIdx ? { ...tp, ...profilePayload } : tp))
+          : [...list, profilePayload];
+      return { ...prev, teacherProfiles: nextList };
+    });
 
     await loadPortalData(portalRole, user, parentData.studentProfile, {
       silent: true,
@@ -55284,157 +55958,7 @@ export default function App() {
   }
 
   if (loading) {
-    return (
-      <div className="premium-loader-container">
-        <style>{`
-          .premium-loader-container {
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            min-height: 100vh; min-height: 100dvh; width: 100vw;
-            background: radial-gradient(circle at center, #fffdf8 0%, #fbf5e6 100%);
-            position: fixed; inset: 0; z-index: 999999;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          }
-          
-          .premium-loader-card {
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            padding: 40px 30px; border-radius: 24px;
-            background: rgba(255, 255, 255, 0.55);
-            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(212, 175, 55, 0.25);
-            box-shadow: 0 20px 50px rgba(140, 115, 75, 0.1);
-            max-width: 320px; width: 85%;
-            text-align: center;
-            animation: loaderCardEnter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-          }
-          
-          @keyframes loaderCardEnter {
-            from { opacity: 0; transform: translateY(20px) scale(0.95); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-          }
-          
-          .premium-loader-glowing-ring {
-            position: relative; width: 80px; height: 80px;
-            display: grid; place-items: center; margin-bottom: 24px;
-          }
-          
-          .premium-loader-ring-pulse {
-            position: absolute; inset: 0; border-radius: 50%;
-            border: 2.5px solid #d4af37;
-            animation: loaderRingPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-          }
-          
-          .premium-loader-ring-pulse-delayed {
-            position: absolute; inset: 0; border-radius: 50%;
-            border: 2.5px solid #b8860b;
-            animation: loaderRingPulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-            animation-delay: 0.6s;
-          }
-          
-          .premium-loader-center-icon {
-            width: 54px; height: 54px; border-radius: 50%;
-            background: #ffffff;
-            border: 2px solid #d4af37;
-            display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 8px 24px rgba(212, 175, 55, 0.35);
-            z-index: 2;
-          }
-
-          .premium-loader-quran-img {
-            width: 44px;
-            height: 44px;
-            object-fit: contain;
-            transform-origin: center bottom;
-            animation: quranReveal 0.65s cubic-bezier(0.22, 1.5, 0.36, 1) both,
-                       quranFloat 3.2s ease-in-out 0.65s infinite;
-            filter: drop-shadow(0 4px 10px rgba(180, 130, 20, 0.42));
-            user-select: none;
-            -webkit-user-drag: none;
-          }
-
-          @keyframes quranReveal {
-            0%   { opacity: 0; transform: scale(0.2) translateY(10px) rotateX(25deg); }
-            60%  { opacity: 1; transform: scale(1.1) translateY(-3px) rotateX(-3deg); }
-            80%  { transform: scale(0.96) translateY(2px) rotateX(2deg); }
-            100% { opacity: 1; transform: scale(1) translateY(0) rotateX(0deg); }
-          }
-
-          @keyframes quranFloat {
-            0%   { transform: translateY(0px) rotate(0deg); }
-            30%  { transform: translateY(-4px) rotate(0.8deg); }
-            60%  { transform: translateY(-1px) rotate(-0.6deg); }
-            100% { transform: translateY(0px) rotate(0deg); }
-          }
-          
-          @keyframes loaderRingPulse {
-            0% { transform: scale(0.85); opacity: 0.8; }
-            100% { transform: scale(1.4); opacity: 0; }
-          }
-          
-          .premium-loader-title {
-            font-size: 1.2rem; font-weight: 800; color: #4a3820;
-            margin: 0 0 6px 0; letter-spacing: 0.03em;
-            background: linear-gradient(90deg, #4a3820 0%, #b8860b 50%, #4a3820 100%);
-            background-size: 200% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-            animation: shineText 3s linear infinite;
-          }
-          
-          @keyframes shineText {
-            to { background-position: 200% center; }
-          }
-          
-          .premium-loader-sub {
-            font-size: 0.8rem; color: #8a786a; margin: 0 0 24px 0; font-weight: 500;
-          }
-          
-          .premium-loader-progress-track {
-            width: 120px; height: 4px; background: rgba(212, 175, 55, 0.15);
-            border-radius: 2px; overflow: hidden; margin: 0 auto;
-          }
-          
-          .premium-loader-progress-bar {
-            height: 100%; width: 55%;
-            background: linear-gradient(90deg, #d4af37, #b8860b);
-            border-radius: 2px;
-            animation: loaderProgressCycle 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-          }
-          
-          @keyframes loaderProgressCycle {
-            0% { transform: translateX(-100%); }
-            100% { transform: translateX(200%); }
-          }
-        `}</style>
-        <div className="premium-loader-card">
-          <div className="premium-loader-glowing-ring">
-            <div className="premium-loader-ring-pulse" />
-            <div className="premium-loader-ring-pulse-delayed" />
-            <div
-              className="premium-loader-center-icon"
-              style={{
-                background: "#ffffff",
-                border: "2px solid #d4af37",
-                width: 54,
-                height: 54,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <img
-                src="/quran-3d-gold.png"
-                alt="Holy Quran"
-                className="premium-loader-quran-img"
-                draggable={false}
-              />
-            </div>
-          </div>
-          <h2 className="premium-loader-title">Mauze Tahfeez</h2>
-          <p className="premium-loader-sub">Entering....</p>
-          <div className="premium-loader-progress-track">
-            <div className="premium-loader-progress-bar" />
-          </div>
-        </div>
-      </div>
-    );
+    return <PremiumPortalLoader />;
   }
 
   return (
@@ -55444,6 +55968,11 @@ export default function App() {
       <AnnouncementDetailsModal
         announcement={selectedAnnouncement}
         onClose={() => setSelectedAnnouncement(null)}
+        onRedirect={(e, notif, rawRedirect) => {
+          const resolved = resolveRedirectPage(rawRedirect, portalRole);
+          if (resolved) setActivePage(resolved);
+          setSelectedAnnouncement(null);
+        }}
       />
       <div
         className={`app-portal-wrapper ${transitionDirection ? `mauze-page-anim-${transitionDirection}` : ""}`}
@@ -55894,6 +56423,7 @@ const PAGE_VISIBILITY_DEFAULTS = [
   { page_key: "My Group", role: "teacher", label: "Students" },
   { page_key: "Fill Result", role: "teacher", label: "Mark Progress" },
   { page_key: "Overview", role: "teacher", label: "Performance" },
+  { page_key: "Result Board", role: "teacher", label: "Result Board" },
   { page_key: "Jadwal", role: "teacher", label: "Jadwal" },
   { page_key: "Self Jadwal", role: "teacher", label: "Self Jadwal" },
   { page_key: "Inbox", role: "teacher", label: "Inbox" },

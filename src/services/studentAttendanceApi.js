@@ -1,8 +1,6 @@
 import { getIdToken } from "firebase/auth";
 import { auth, waitForAuthReady } from "../firebase/auth.js";
-import { ORACLE_API_BASE } from "../config/apiBase.js";
-
-const PROD_ATTENDANCE_API = `${ORACLE_API_BASE}/api/student-attendance`;
+import { getApiEndpoints } from "../config/apiBase.js";
 
 async function getAuthBearerToken(forceRefresh = false) {
   try {
@@ -15,42 +13,11 @@ async function getAuthBearerToken(forceRefresh = false) {
   }
 }
 
-function isCapacitorNative() {
-  if (typeof window === "undefined") return false;
-  try {
-    if (window.Capacitor?.isNativePlatform?.()) return true;
-    const proto = window.location?.protocol || "";
-    if (proto === "capacitor:" || proto === "ionic:" || proto === "file:") return true;
-    // Capacitor Android uses https://localhost as WebView origin
-    if (
-      window.location?.origin === "https://localhost" &&
-      window.Capacitor
-    ) {
-      return true;
-    }
-  } catch (_) {}
-  return false;
-}
-
 function getAttendanceApiEndpoints() {
   const custom = import.meta.env.VITE_ATTENDANCE_API_URL;
   if (custom) return [custom];
 
-  if (typeof window === "undefined") {
-    return [PROD_ATTENDANCE_API];
-  }
-
-  if (isCapacitorNative()) {
-    return [PROD_ATTENDANCE_API];
-  }
-
-  const origin = window.location?.origin || "";
-  if (origin && (origin.includes("localhost") || origin.includes("127.0.0.1"))) {
-    // Local Vite dev server proxies /api/student-attendance directly to api/student-attendance.js
-    return ["/api/student-attendance", PROD_ATTENDANCE_API];
-  }
-
-  return [PROD_ATTENDANCE_API];
+  return getApiEndpoints("/api/student-attendance");
 }
 
 async function requestAttendanceApi(method, pathSuffix = "", body = null) {

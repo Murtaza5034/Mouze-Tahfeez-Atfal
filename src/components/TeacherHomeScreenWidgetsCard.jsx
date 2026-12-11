@@ -70,6 +70,7 @@ export default function TeacherHomeScreenWidgetsCard({
       group: selectedGroup || s.group || s.groupName || "",
       status: st,
       time: savedTime,
+      photo_url: s.photo_url || s.avatar_url || s.photo || "",
     };
   });
 

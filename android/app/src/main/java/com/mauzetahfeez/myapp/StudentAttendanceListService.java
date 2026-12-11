@@ -2,14 +2,43 @@ package com.mauzetahfeez.myapp;
 
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.util.Base64;
+import android.util.LruCache;
+import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 public class StudentAttendanceListService extends RemoteViewsService {
+
+    private static final int AVATAR_SIZE_PX = 84;
+    private static final int MEMORY_CACHE_MAX_BYTES = 4 * 1024 * 1024; // 4 MB
+
+    private static final LruCache<String, Bitmap> AVATAR_MEMORY_CACHE =
+            new LruCache<String, Bitmap>(MEMORY_CACHE_MAX_BYTES) {
+                @Override
+                protected int sizeOf(String key, Bitmap value) {
+                    return value.getByteCount();
+                }
+            };
 
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
@@ -71,12 +100,25 @@ public class StudentAttendanceListService extends RemoteViewsService {
                 if (its.isEmpty()) its = student.optString("roll_no", "");
                 if (its.isEmpty()) its = student.optString("its_number", "");
 
+                String photoUrl = student.optString("photo_url", "");
+                if (photoUrl.isEmpty()) photoUrl = student.optString("avatar_url", "");
+                if (photoUrl.isEmpty()) photoUrl = student.optString("photo", "");
+
                 String status = student.optString("status", "").toLowerCase();
                 String time = student.optString("time", "");
 
-                // Initial for avatar
+                // Profile picture with crisp gold-ringed circular crop, falling back to initial badge
                 String initial = name.length() > 0 ? name.substring(0, 1).toUpperCase() : "S";
-                views.setTextViewText(R.id.item_student_avatar, initial);
+                Bitmap avatarBitmap = loadCircularAvatar(context, photoUrl);
+                if (avatarBitmap != null) {
+                    views.setImageViewBitmap(R.id.item_student_photo, avatarBitmap);
+                    views.setViewVisibility(R.id.item_student_photo, View.VISIBLE);
+                    views.setViewVisibility(R.id.item_student_avatar, View.GONE);
+                } else {
+                    views.setTextViewText(R.id.item_student_avatar, initial);
+                    views.setViewVisibility(R.id.item_student_avatar, View.VISIBLE);
+                    views.setViewVisibility(R.id.item_student_photo, View.GONE);
+                }
 
                 views.setTextViewText(R.id.item_student_name, name);
                 views.setTextViewText(R.id.item_student_its, its.isEmpty() ? "ID: " + id : "ITS: " + its);
@@ -146,6 +188,178 @@ public class StudentAttendanceListService extends RemoteViewsService {
         @Override
         public boolean hasStableIds() {
             return true;
+        }
+    }
+
+    private static Bitmap loadCircularAvatar(Context context, String rawUrl) {
+        if (rawUrl == null) return null;
+        String url = rawUrl.trim();
+        if (url.isEmpty() || "null".equalsIgnoreCase(url) || "undefined".equalsIgnoreCase(url)) {
+            return null;
+        }
+
+        String cacheKey = hashKey(url);
+        Bitmap cached = AVATAR_MEMORY_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) {
+            return cached;
+        }
+
+        File cacheDir = new File(context.getCacheDir(), "widget_avatars");
+        if (!cacheDir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            cacheDir.mkdirs();
+        }
+        File diskFile = new File(cacheDir, cacheKey + ".png");
+        if (diskFile.exists() && diskFile.length() > 0) {
+            Bitmap fromDisk = BitmapFactory.decodeFile(diskFile.getAbsolutePath());
+            if (fromDisk != null) {
+                AVATAR_MEMORY_CACHE.put(cacheKey, fromDisk);
+                return fromDisk;
+            }
+        }
+
+        Bitmap decoded = null;
+        if (url.startsWith("data:image/")) {
+            decoded = decodeDataUrl(url);
+        } else if (url.startsWith("http://") || url.startsWith("https://")) {
+            decoded = downloadBitmap(url);
+        }
+
+        if (decoded == null) {
+            return null;
+        }
+
+        Bitmap circular = toCircularGoldRingBitmap(decoded, AVATAR_SIZE_PX);
+        if (decoded != circular && !decoded.isRecycled()) {
+            decoded.recycle();
+        }
+        if (circular != null) {
+            AVATAR_MEMORY_CACHE.put(cacheKey, circular);
+            saveBitmapToDisk(circular, diskFile);
+        }
+        return circular;
+    }
+
+    private static Bitmap decodeDataUrl(String dataUrl) {
+        try {
+            int commaIdx = dataUrl.indexOf(',');
+            if (commaIdx < 0) return null;
+            String base64Part = dataUrl.substring(commaIdx + 1);
+            byte[] bytes = Base64.decode(base64Part, Base64.DEFAULT);
+            return decodeSampledBytes(bytes);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Bitmap downloadBitmap(String urlString) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlString);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(3500);
+            conn.setReadTimeout(4000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "MauzeTahfeez-AndroidWidget/1.0");
+            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+                byte[] data = new byte[8192];
+                int nRead;
+                while ((nRead = is.read(data, 0, data.length)) != -1) {
+                    buffer.write(data, 0, nRead);
+                }
+                return decodeSampledBytes(buffer.toByteArray());
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private static Bitmap decodeSampledBytes(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        int sampleSize = 1;
+        int minDim = Math.min(bounds.outWidth, bounds.outHeight);
+        while (minDim / (sampleSize * 2) >= AVATAR_SIZE_PX) {
+            sampleSize *= 2;
+        }
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sampleSize;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+    }
+
+    private static Bitmap toCircularGoldRingBitmap(Bitmap source, int sizePx) {
+        if (source == null) return null;
+        Bitmap output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+
+        float radius = sizePx / 2f;
+        float ringWidth = 3.0f;
+
+        // Center-crop scale matrix for BitmapShader
+        BitmapShader shader = new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix matrix = new Matrix();
+        float scale;
+        float dx = 0f;
+        float dy = 0f;
+        int w = source.getWidth();
+        int h = source.getHeight();
+        if (w * sizePx > sizePx * h) {
+            scale = (float) sizePx / (float) h;
+            dx = (sizePx - w * scale) * 0.5f;
+        } else {
+            scale = (float) sizePx / (float) w;
+            dy = (sizePx - h * scale) * 0.5f;
+        }
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(dx, dy);
+        shader.setLocalMatrix(matrix);
+
+        Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        imagePaint.setShader(shader);
+        canvas.drawCircle(radius, radius, radius - ringWidth * 0.5f, imagePaint);
+
+        // Subtle gold border ring matching widget aesthetic
+        Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        borderPaint.setStyle(Paint.Style.STROKE);
+        borderPaint.setStrokeWidth(ringWidth);
+        borderPaint.setColor(0xFFD4AF37);
+        canvas.drawCircle(radius, radius, radius - ringWidth * 0.5f, borderPaint);
+
+        return output;
+    }
+
+    private static void saveBitmapToDisk(Bitmap bitmap, File file) {
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String hashKey(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(input.hashCode());
         }
     }
 }

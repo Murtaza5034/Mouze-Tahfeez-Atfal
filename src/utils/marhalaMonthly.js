@@ -21,6 +21,7 @@ import {
   parseJadeed,
   getStudentIdCandidates,
 } from "./marhalaRanking.js";
+import { cleanPhotoUrl } from "./imageUtils.js";
 
 const normName = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -250,54 +251,27 @@ export function calculateMonthlyMarhalaResults(students = [], weeklyResults = []
     const marhala = getStudentMarhala(b.profile || {}, latest);
 
     const sProfile = b.profile || {};
-    const photo =
+    const photo = cleanPhotoUrl(
       sProfile.photoUrl ||
       sProfile.photo_url ||
       sProfile.avatar_url ||
       sProfile.photo ||
-      "";
-    const its = sProfile.its || "";
-    const student_id = sProfile.student_id || sProfile.id || b.pkey;
-    const teacherName =
-      sProfile.teacherName || sProfile.teacher_name || latest?.teacher_name || "";
+      ""
+    );
+  const its = sProfile.its || "";
+  const student_id = sProfile.student_id || sProfile.id || b.pkey;
+  const teacherName =
+    sProfile.teacherName || sProfile.teacher_name || latest?.teacher_name || "";
 
-    // Index weekly results by exact week_date and by weekNum (preferring Friday submissions)
-    const weeksByWeekNum = {};
-    const weeksByDate = {};
-    weeks.forEach((w) => {
-      if (w.week_date) {
-        const fi = getFatemiHijriMonth(w.week_date);
-        const weekNum = fi && fi.date ? Math.ceil(fi.date / 7) : 1;
-        const isFriday = new Date(w.week_date + "T12:00:00Z").getUTCDay() === 5;
-        const entry = {
-          weekIndex: weekNum,
-          weekNum,
-          week_date: w.week_date,
-          score: round1(effectiveScore(w)),
-          murajazah: Number(w.murajazah) || 0,
-          juz_hali: Number(w.juz_hali) || 0,
-          takhteet: Number(w.takhteet) || 0,
-          jadeed: Number(w.jadeed) || 0,
-          total_jadeed_pages: w.total_jadeed_pages ?? "",
-          attendance_count: Number(w.attendance_count) || 0,
-          attendance_max: 6,
-          wusool: {
-            juz: w.wusool_juz || "",
-            surah: w.wusool_surah || "",
-            page: w.wusool_page || "",
-          },
-        };
-        weeksByDate[w.week_date] = entry;
-        if (!weeksByWeekNum[weekNum] || isFriday) {
-          weeksByWeekNum[weekNum] = entry;
-        }
-      }
-    });
-
-    const weeksData = weeks.map((w) => {
+  // Index weekly results by exact week_date and by weekNum (preferring Friday submissions)
+  const weeksByWeekNum = {};
+  const weeksByDate = {};
+  weeks.forEach((w) => {
+    if (w.week_date) {
       const fi = getFatemiHijriMonth(w.week_date);
       const weekNum = fi && fi.date ? Math.ceil(fi.date / 7) : 1;
-      return {
+      const isFriday = new Date(w.week_date + "T12:00:00Z").getUTCDay() === 5;
+      const entry = {
         weekIndex: weekNum,
         weekNum,
         week_date: w.week_date,
@@ -315,209 +289,237 @@ export function calculateMonthlyMarhalaResults(students = [], weeklyResults = []
           page: w.wusool_page || "",
         },
       };
-    });
-
-    // Murajah and Juz Hali weekly max is 30 marks -> compute 4-week monthly average out of 100
-    const rawAvgMurajazah = avg((r) => r.murajazah);
-    const rawAvgJuzHali = avg((r) => r.juz_hali);
-    const avgMurajazah100 = round1((rawAvgMurajazah / 30) * 100);
-    const avgJuzHali100 = round1((rawAvgJuzHali / 30) * 100);
-
-    const row = {
-      pkey: b.pkey,
-      student_id,
-      its,
-      photo,
-      teacherName,
-      name: displayName,
-      arabic_name: b.profile?.arabic_name || "",
-      groupName: b.profile?.groupName || b.profile?.group_name || b.orphanGroup || "",
-      marhala,
-      monthKey: b.month,
-      weeksCount: n,
-      weeksData,
-      weeksByDate,
-      weeksByWeekNum,
-      avgScore,
-      avgMurajazah: avgMurajazah100,
-      avgMurajazahRaw: rawAvgMurajazah,
-      avgMurajazah100,
-      avgJuzHali: avgJuzHali100,
-      avgJuzHaliRaw: rawAvgJuzHali,
-      avgJuzHali100,
-      avgTakhteet: avg((r) => r.takhteet),
-      avgJadeedMarks: avg((r) => r.jadeed),
-      totalJadeed,
-      jadeedUnit: monthUnit,
-      prevJadeed: null,
-      jadeedTrend: "neutral",
-      attendanceTotal,
-      attendanceMax,
-      wusool: {
-        juz: latest?.wusool_juz || "",
-        surah: latest?.wusool_surah || "",
-        page: latest?.wusool_page || "",
-      },
-      weekDates: weeks.map((r) => r.week_date),
-      marhalaRank: null,
-      marhalaRankChange: null,
-      overallRank: null,
-      overallRankChange: null,
-    };
-    if (!monthRows[b.month]) monthRows[b.month] = [];
-    monthRows[b.month].push(row);
+      weeksByDate[w.week_date] = entry;
+      if (!weeksByWeekNum[weekNum] || isFriday) {
+        weeksByWeekNum[weekNum] = entry;
+      }
+    }
   });
 
-  // Rank WITHIN each (month, marhala) AND calculate Overall Full Atfal ranking.
-  const months = {};
-  Object.keys(monthRows).forEach((month) => {
-    const groups = {};
-    monthRows[month].forEach((row) => {
-      if (!groups[row.marhala]) groups[row.marhala] = [];
-      groups[row.marhala].push({ ...row, _basis: rankBasis(row) });
-    });
-    const rankedGroups = {};
-    Object.keys(groups).forEach((marhala) => {
-      const members = groups[marhala].sort((a, b) => compareBasis(a._basis, b._basis));
-      let prevRank = 1;
-      rankedGroups[marhala] = members.map((m, idx) => {
-        let currentRank = idx + 1;
-        if (idx > 0) {
-          const p = members[idx - 1]._basis;
-          const c = m._basis;
-          if (p.score === c.score && p.jadeed === c.jadeed && p.jadeedPages === c.jadeedPages && p.attendance === c.attendance) {
-            currentRank = prevRank;
-          }
-        }
-        prevRank = currentRank;
-        const out = { ...m, marhalaRank: currentRank };
-        delete out._basis;
-        return out;
-      });
-    });
+  const weeksData = weeks.map((w) => {
+    const fi = getFatemiHijriMonth(w.week_date);
+    const weekNum = fi && fi.date ? Math.ceil(fi.date / 7) : 1;
+    return {
+      weekIndex: weekNum,
+      weekNum,
+      week_date: w.week_date,
+      score: round1(effectiveScore(w)),
+      murajazah: Number(w.murajazah) || 0,
+      juz_hali: Number(w.juz_hali) || 0,
+      takhteet: Number(w.takhteet) || 0,
+      jadeed: Number(w.jadeed) || 0,
+      total_jadeed_pages: w.total_jadeed_pages ?? "",
+      attendance_count: Number(w.attendance_count) || 0,
+      attendance_max: 6,
+      wusool: {
+        juz: w.wusool_juz || "",
+        surah: w.wusool_surah || "",
+        page: w.wusool_page || "",
+      },
+    };
+  });
 
-    // OVERALL Full Atfal Student ranking across all Marhalas for this month
-    const allMembers = monthRows[month]
-      .map((row) => ({ ...row, _basis: rankBasis(row) }))
-      .sort((a, b) => compareBasis(a._basis, b._basis));
-    let prevAllRank = 1;
-    const allStudentsRanked = allMembers.map((m, idx) => {
+  // Murajah and Juz Hali weekly max is 30 marks -> compute 4-week monthly average out of 100
+  const rawAvgMurajazah = avg((r) => r.murajazah);
+  const rawAvgJuzHali = avg((r) => r.juz_hali);
+  const avgMurajazah100 = round1((rawAvgMurajazah / 30) * 100);
+  const avgJuzHali100 = round1((rawAvgJuzHali / 30) * 100);
+
+  const row = {
+    pkey: b.pkey,
+    student_id,
+    its,
+    photo,
+    teacherName,
+    name: displayName,
+    arabic_name: b.profile?.arabic_name || "",
+    groupName: b.profile?.groupName || b.profile?.group_name || b.orphanGroup || "",
+    marhala,
+    monthKey: b.month,
+    weeksCount: n,
+    weeksData,
+    weeksByDate,
+    weeksByWeekNum,
+    avgScore,
+    avgMurajazah: avgMurajazah100,
+    avgMurajazahRaw: rawAvgMurajazah,
+    avgMurajazah100,
+    avgJuzHali: avgJuzHali100,
+    avgJuzHaliRaw: rawAvgJuzHali,
+    avgJuzHali100,
+    avgTakhteet: avg((r) => r.takhteet),
+    avgJadeedMarks: avg((r) => r.jadeed),
+    totalJadeed,
+    jadeedUnit: monthUnit,
+    prevJadeed: null,
+    jadeedTrend: "neutral",
+    attendanceTotal,
+    attendanceMax,
+    wusool: {
+      juz: latest?.wusool_juz || "",
+      surah: latest?.wusool_surah || "",
+      page: latest?.wusool_page || "",
+    },
+    weekDates: weeks.map((r) => r.week_date),
+    marhalaRank: null,
+    marhalaRankChange: null,
+    overallRank: null,
+    overallRankChange: null,
+  };
+  if (!monthRows[b.month]) monthRows[b.month] = [];
+  monthRows[b.month].push(row);
+});
+
+// Rank WITHIN each (month, marhala) AND calculate Overall Full Atfal ranking.
+const months = {};
+Object.keys(monthRows).forEach((month) => {
+  const groups = {};
+  monthRows[month].forEach((row) => {
+    if (!groups[row.marhala]) groups[row.marhala] = [];
+    groups[row.marhala].push({ ...row, _basis: rankBasis(row) });
+  });
+  const rankedGroups = {};
+  Object.keys(groups).forEach((marhala) => {
+    const members = groups[marhala].sort((a, b) => compareBasis(a._basis, b._basis));
+    let prevRank = 1;
+    rankedGroups[marhala] = members.map((m, idx) => {
       let currentRank = idx + 1;
       if (idx > 0) {
-        const p = allMembers[idx - 1]._basis;
+        const p = members[idx - 1]._basis;
         const c = m._basis;
         if (p.score === c.score && p.jadeed === c.jadeed && p.jadeedPages === c.jadeedPages && p.attendance === c.attendance) {
-          currentRank = prevAllRank;
+          currentRank = prevRank;
         }
       }
-      prevAllRank = currentRank;
-      const out = { ...m, overallRank: currentRank, rank: currentRank };
+      prevRank = currentRank;
+      const out = { ...m, marhalaRank: currentRank };
       delete out._basis;
       return out;
     });
+  });
 
-    // Group all dates in this month by their Fatemi week number (e.g. 1, 2, 4, 5)
-    const weekNumDatesMap = {};
-    (monthRows[month] || []).forEach((row) => {
-      (row.weekDates || []).forEach((dStr) => {
-        const fi = getFatemiHijriMonth(dStr);
-        const wNum = fi && fi.date ? Math.ceil(fi.date / 7) : 1;
-        if (!weekNumDatesMap[wNum]) weekNumDatesMap[wNum] = new Set();
-        weekNumDatesMap[wNum].add(dStr);
-      });
+  // OVERALL Full Atfal Student ranking across all Marhalas for this month
+  const allMembers = monthRows[month]
+    .map((row) => ({ ...row, _basis: rankBasis(row) }))
+    .sort((a, b) => compareBasis(a._basis, b._basis));
+  let prevAllRank = 1;
+  const allStudentsRanked = allMembers.map((m, idx) => {
+    let currentRank = idx + 1;
+    if (idx > 0) {
+      const p = allMembers[idx - 1]._basis;
+      const c = m._basis;
+      if (p.score === c.score && p.jadeed === c.jadeed && p.jadeedPages === c.jadeedPages && p.attendance === c.attendance) {
+        currentRank = prevAllRank;
+      }
+    }
+    prevAllRank = currentRank;
+    const out = { ...m, overallRank: currentRank, rank: currentRank };
+    delete out._basis;
+    return out;
+  });
+
+  // Group all dates in this month by their Fatemi week number (e.g. 1, 2, 4, 5)
+  const weekNumDatesMap = {};
+  (monthRows[month] || []).forEach((row) => {
+    (row.weekDates || []).forEach((dStr) => {
+      const fi = getFatemiHijriMonth(dStr);
+      const wNum = fi && fi.date ? Math.ceil(fi.date / 7) : 1;
+      if (!weekNumDatesMap[wNum]) weekNumDatesMap[wNum] = new Set();
+      weekNumDatesMap[wNum].add(dStr);
     });
+  });
 
-    const distinctWeekNums = Object.keys(weekNumDatesMap)
-      .map(Number)
-      .sort((a, b) => a - b);
+  const distinctWeekNums = Object.keys(weekNumDatesMap)
+    .map(Number)
+    .sort((a, b) => a - b);
 
-    // Build exactly ONE column per distinct academic week (e.g. Week 1, Week 2, Week 4, Week 5)
-    const monthWeeksInfo = distinctWeekNums.map((wNum, idx) => {
-      const dates = Array.from(weekNumDatesMap[wNum]).sort();
-      // Prioritize Friday (day 5 in UTC) or standard submission date
-      const primaryDate = dates.find((d) => new Date(d + "T12:00:00Z").getUTCDay() === 5) || dates[0];
-      const fi = getFatemiHijriMonth(primaryDate);
-      let greg = "";
-      try {
-        const parts = primaryDate.split("-");
-        const dt = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-        greg = dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-      } catch (_) {}
-      const hijriText = fi && fi.date ? `${fi.date} ${fi.nameEn ? fi.nameEn.split(" ")[0] : "Rabi"}` : "";
-      return {
-        index: idx,
-        weekNum: wNum,
-        title: `Week ${idx + 1}`,
-        dateStr: primaryDate,
-        allDates: dates,
-        greg,
-        hijriText,
-        fullLabel: hijriText ? `${greg} • ${hijriText}` : greg,
-      };
-    });
-
-    const distinctMonthWeeks = monthWeeksInfo.map((w) => w.dateStr);
-
-    const sampleDate = distinctMonthWeeks[0] || (monthRows[month][0]?.weekDates?.[0]) || "";
-
-    months[month] = {
-      label: monthLabelOf(month, sampleDate),
-      groups: rankedGroups,
-      orderedMarhalas: sortMarhalaKeys(Object.keys(rankedGroups)),
-      allStudentsRanked,
-      distinctMonthWeeks,
-      monthWeeksInfo,
+  // Build exactly ONE column per distinct academic week (e.g. Week 1, Week 2, Week 4, Week 5)
+  const monthWeeksInfo = distinctWeekNums.map((wNum, idx) => {
+    const dates = Array.from(weekNumDatesMap[wNum]).sort();
+    // Prioritize Friday (day 5 in UTC) or standard submission date
+    const primaryDate = dates.find((d) => new Date(d + "T12:00:00Z").getUTCDay() === 5) || dates[0];
+    const fi = getFatemiHijriMonth(primaryDate);
+    let greg = "";
+    try {
+      const parts = primaryDate.split("-");
+      const dt = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+      greg = dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    } catch (_) { }
+    const hijriText = fi && fi.date ? `${fi.date} ${fi.nameEn ? fi.nameEn.split(" ")[0] : "Rabi"}` : "";
+    return {
+      index: idx,
+      weekNum: wNum,
+      title: `Week ${idx + 1}`,
+      dateStr: primaryDate,
+      allDates: dates,
+      greg,
+      hijriText,
+      fullLabel: hijriText ? `${greg} • ${hijriText}` : greg,
     };
   });
 
-  // Trends + rank movement vs nearest previous month with data (same marhala + overall).
-  const monthKeysAsc = Object.keys(months).sort();
-  const seenByStudent = {}; // pkey -> [{month, row}]
-  monthKeysAsc.forEach((month) => {
-    // Collect rows
-    (months[month].allStudentsRanked || []).forEach((row) => {
-      if (!seenByStudent[row.pkey]) seenByStudent[row.pkey] = [];
-      seenByStudent[row.pkey].push({ month, row });
+  const distinctMonthWeeks = monthWeeksInfo.map((w) => w.dateStr);
+
+  const sampleDate = distinctMonthWeeks[0] || (monthRows[month][0]?.weekDates?.[0]) || "";
+
+  months[month] = {
+    label: monthLabelOf(month, sampleDate),
+    groups: rankedGroups,
+    orderedMarhalas: sortMarhalaKeys(Object.keys(rankedGroups)),
+    allStudentsRanked,
+    distinctMonthWeeks,
+    monthWeeksInfo,
+  };
+});
+
+// Trends + rank movement vs nearest previous month with data (same marhala + overall).
+const monthKeysAsc = Object.keys(months).sort();
+const seenByStudent = {}; // pkey -> [{month, row}]
+monthKeysAsc.forEach((month) => {
+  // Collect rows
+  (months[month].allStudentsRanked || []).forEach((row) => {
+    if (!seenByStudent[row.pkey]) seenByStudent[row.pkey] = [];
+    seenByStudent[row.pkey].push({ month, row });
+  });
+});
+
+Object.values(seenByStudent).forEach((hist) => {
+  hist.forEach((entry, i) => {
+    if (i === 0) return;
+    const prevEntry = hist[i - 1];
+    const curr = entry.row;
+    // Jadeed TOTAL trend (same CONDITION A/B as weekly).
+    curr.prevJadeed = { value: prevEntry.row.totalJadeed, unit: prevEntry.row.jadeedUnit };
+    curr.jadeedTrend = curr.totalJadeed - prevEntry.row.totalJadeed >= 1 ? "up" : "down";
+    // Rank movement within the same Marhala.
+    if (prevEntry.row.marhala === curr.marhala && prevEntry.row.marhalaRank && curr.marhalaRank) {
+      if (curr.marhalaRank < prevEntry.row.marhalaRank) curr.marhalaRankChange = "up";
+      else if (curr.marhalaRank > prevEntry.row.marhalaRank) curr.marhalaRankChange = "down";
+      else curr.marhalaRankChange = "same";
+    }
+    // Overall rank movement
+    if (prevEntry.row.overallRank && curr.overallRank) {
+      if (curr.overallRank < prevEntry.row.overallRank) curr.overallRankChange = "up";
+      else if (curr.overallRank > prevEntry.row.overallRank) curr.overallRankChange = "down";
+      else curr.overallRankChange = "same";
+    }
+  });
+});
+
+// Sync overall rank changes back into groups
+monthKeysAsc.forEach((month) => {
+  const overallMap = new Map();
+  (months[month].allStudentsRanked || []).forEach((row) => {
+    overallMap.set(row.pkey, row);
+  });
+  Object.keys(months[month].groups).forEach((marhala) => {
+    months[month].groups[marhala] = months[month].groups[marhala].map((row) => {
+      const enriched = overallMap.get(row.pkey);
+      return enriched ? { ...row, ...enriched } : row;
     });
   });
+});
 
-  Object.values(seenByStudent).forEach((hist) => {
-    hist.forEach((entry, i) => {
-      if (i === 0) return;
-      const prevEntry = hist[i - 1];
-      const curr = entry.row;
-      // Jadeed TOTAL trend (same CONDITION A/B as weekly).
-      curr.prevJadeed = { value: prevEntry.row.totalJadeed, unit: prevEntry.row.jadeedUnit };
-      curr.jadeedTrend = curr.totalJadeed - prevEntry.row.totalJadeed >= 1 ? "up" : "down";
-      // Rank movement within the same Marhala.
-      if (prevEntry.row.marhala === curr.marhala && prevEntry.row.marhalaRank && curr.marhalaRank) {
-        if (curr.marhalaRank < prevEntry.row.marhalaRank) curr.marhalaRankChange = "up";
-        else if (curr.marhalaRank > prevEntry.row.marhalaRank) curr.marhalaRankChange = "down";
-        else curr.marhalaRankChange = "same";
-      }
-      // Overall rank movement
-      if (prevEntry.row.overallRank && curr.overallRank) {
-        if (curr.overallRank < prevEntry.row.overallRank) curr.overallRankChange = "up";
-        else if (curr.overallRank > prevEntry.row.overallRank) curr.overallRankChange = "down";
-        else curr.overallRankChange = "same";
-      }
-    });
-  });
-
-  // Sync overall rank changes back into groups
-  monthKeysAsc.forEach((month) => {
-    const overallMap = new Map();
-    (months[month].allStudentsRanked || []).forEach((row) => {
-      overallMap.set(row.pkey, row);
-    });
-    Object.keys(months[month].groups).forEach((marhala) => {
-      months[month].groups[marhala] = months[month].groups[marhala].map((row) => {
-        const enriched = overallMap.get(row.pkey);
-        return enriched ? { ...row, ...enriched } : row;
-      });
-    });
-  });
-
-  const orderedMonths = Object.keys(months).sort().reverse(); // latest first
-  return { months, orderedMonths, monthKeysAsc };
+const orderedMonths = Object.keys(months).sort().reverse(); // latest first
+return { months, orderedMonths, monthKeysAsc };
 }

@@ -5,6 +5,8 @@
  * between the React Web app / Capacitor WebView and native Android AppWidgets.
  */
 
+import { cleanPhotoUrl } from "./imageUtils";
+
 export function isWidgetBridgeAvailable() {
   return typeof window !== "undefined" && Boolean(window.MauzeWidgetBridge);
 }
@@ -72,6 +74,16 @@ export function syncDataToNativeWidgets({
       students: Array.isArray(students)
         ? students.map((s) => {
             const rawStatus = String(s.status || s.todayStatus || s.attendance_status || "").trim().toLowerCase();
+            const rawPhoto =
+              s.photo_url ||
+              s.avatar_url ||
+              s.photo ||
+              s.profile_pic ||
+              s.profile_picture ||
+              s.image_url ||
+              s.student_photo ||
+              "";
+            const photoUrl = cleanPhotoUrl(rawPhoto);
             return {
               id: String(s.student_id || s.id || ""),
               name: String(s.name || s.student_name || s.full_name || "Student"),
@@ -79,6 +91,7 @@ export function syncDataToNativeWidgets({
               group: String(s.group || s.group_name || s.groupName || ""),
               status: rawStatus,
               time: String(s.time || s.attendance_time || ""),
+              photo_url: photoUrl || "",
             };
           })
         : [],
@@ -129,6 +142,21 @@ export function syncDataToNativeWidgets({
   } catch (err) {
     console.warn("[WidgetSync] Error syncing data to native widgets:", err);
     return false;
+  }
+}
+
+/**
+ * Read any pending widget actions without clearing the queue.
+ */
+export function peekPendingWidgetActions() {
+  if (!isWidgetBridgeAvailable()) return [];
+  try {
+    const raw = window.MauzeWidgetBridge.getPendingWidgetActions();
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list : [];
+  } catch (_) {
+    return [];
   }
 }
 

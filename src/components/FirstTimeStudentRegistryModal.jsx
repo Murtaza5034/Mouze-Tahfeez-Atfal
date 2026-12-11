@@ -17,7 +17,7 @@ import {
   Hash,
 } from "lucide-react";
 import "./FirstTimeStudentRegistryModal.css";
-import { compressImageToDataUrl } from "../utils/imageUtils.js";
+import { compressImageToDataUrl, cleanPhotoUrl } from "../utils/imageUtils.js";
 
 export default function FirstTimeStudentRegistryModal({
   user,
@@ -348,8 +348,8 @@ export default function FirstTimeStudentRegistryModal({
                 <span>Student Photo (Optional)</span>
               </label>
               <div className="first-time-photo-box">
-                {photoUrl ? (
-                  <img src={photoUrl} alt="Preview" className="first-time-photo-preview" />
+                {cleanPhotoUrl(photoUrl) ? (
+                  <img src={cleanPhotoUrl(photoUrl)} alt="Preview" className="first-time-photo-preview" />
                 ) : (
                   <div className="first-time-photo-placeholder">
                     <User size={26} />

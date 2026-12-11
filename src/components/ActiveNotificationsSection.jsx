@@ -84,7 +84,7 @@ export function NotificationDetailModal({
 
   const modalContent = (
     <div
-      className="mauze-notif-modal-backdrop"
+      className="notif-overlay-backdrop fade-in"
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
@@ -92,140 +92,121 @@ export function NotificationDetailModal({
       }}
     >
       <div
-        className="mauze-notif-modal-dialog"
+        className="notif-overlay-card"
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="mauze-modal-top-bar"
-          style={{
-            background: isUrgent
-              ? "linear-gradient(90deg, #e74c3c 0%, #ff7675 100%)"
-              : isSuccess
-              ? "linear-gradient(90deg, #27ae60 0%, #2ecc71 100%)"
-              : "linear-gradient(90deg, #d4af37 0%, #f4e295 50%, #b8860b 100%)",
-          }}
-        />
+        <button
+          type="button"
+          className="notif-modal-corner-close"
+          onClick={onClose}
+          aria-label="Close dialog"
+          title="Close"
+        >
+          <X size={18} />
+        </button>
 
-        {/* Modal Header */}
-        <div className="mauze-modal-header">
-          <div className="mauze-modal-header-meta">
+        {/* Modal Header Banner (matches original Inbox Details style) */}
+        <div className="notif-modal-banner">
+          <div className="notif-modal-banner-top">
             <span
-              className={`mauze-modal-type-pill ${
-                isUrgent ? "urgent" : isSuccess ? "success" : ""
-              }`}
+              className="notif-modal-type-badge"
+              style={{
+                backgroundColor: isUrgent
+                  ? "rgba(220, 38, 38, 0.16)"
+                  : isSuccess
+                  ? "rgba(22, 163, 74, 0.16)"
+                  : "rgba(37, 99, 235, 0.16)",
+                color: isUrgent ? "#f87171" : isSuccess ? "#4ade80" : "#60a5fa",
+                borderColor: isUrgent
+                  ? "rgba(248, 113, 113, 0.3)"
+                  : isSuccess
+                  ? "rgba(74, 222, 128, 0.3)"
+                  : "rgba(96, 165, 250, 0.3)",
+              }}
             >
-              {isUrgent ? (
-                <AlertCircle size={12} />
-              ) : isSuccess ? (
-                <CheckCircle size={12} />
-              ) : (
-                <Sparkles size={12} />
-              )}
-              {typeLabel}
+              <span className="notif-modal-badge-letter">
+                {isUrgent ? "!" : isSuccess ? "✓" : "G"}
+              </span>
+              <span>{typeLabel}</span>
             </span>
-            <span className="mauze-modal-date">{fullDate}</span>
+
+            {fullDate && (
+              <span className="notif-modal-timestamp">
+                <Clock size={12} />
+                {fullDate}
+              </span>
+            )}
           </div>
 
-          <h2 className="mauze-modal-title">{notification.title || "Notification"}</h2>
-
-          <button
-            type="button"
-            className="mauze-modal-close-btn"
-            onClick={onClose}
-            aria-label="Close dialog"
-            title="Close"
-          >
-            <X size={18} />
-          </button>
+          <h2 className="notif-modal-title">{notification.title || "Notification Detail"}</h2>
         </div>
 
         {/* Scrollable Modal Body */}
-        <div className="mauze-modal-body">
-          <p className="mauze-modal-text">{notification.body || "No additional text provided."}</p>
+        <div className="notif-modal-body">
+          <div className="notif-modal-text-content">
+            {notification.body || "No additional text provided."}
+          </div>
 
           {notification.file_url && (
-            <div className="mauze-modal-attachment-card">
-              <h4 className="mauze-modal-attachment-heading">
-                <Paperclip size={14} /> Attached Document / Media
-              </h4>
+            <div className="notif-modal-attachment-box">
+              <div className="notif-attachment-header">
+                <Paperclip size={15} />
+                <span>Attached File</span>
+              </div>
 
               {isImageFile(notification.file_url) ? (
-                <div style={{ textAlign: "center" }}>
+                <div className="notif-image-preview-wrap">
                   <img
                     src={notification.file_url}
                     alt="Attachment Preview"
-                    className="mauze-modal-image-preview"
+                    className="notif-image-preview"
                   />
-                  <button
-                    type="button"
-                    className="mauze-modal-download-btn"
-                    style={{ marginTop: "12px", width: "100%", justifyContent: "center" }}
-                    onClick={async () => {
-                      const { downloadFile } = await import("../downloadUtils.js");
-                      downloadFile(
-                        notification.file_url,
-                        getFileNameFromUrl(notification.file_url)
-                      );
-                    }}
-                  >
-                    <Download size={15} /> Download Full Image
-                  </button>
                 </div>
               ) : (
-                <div className="mauze-modal-file-row">
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-                    <FileArchive size={22} style={{ color: "var(--primary-gold)", flexShrink: 0 }} />
-                    <span className="mauze-modal-file-name" title={getFileNameFromUrl(notification.file_url)}>
-                      {getFileNameFromUrl(notification.file_url)}
-                    </span>
+                <div className="notif-file-info-row">
+                  <div className="file-icon-square">
+                    <FileArchive size={22} />
                   </div>
-                  <button
-                    type="button"
-                    className="mauze-modal-download-btn"
-                    onClick={async () => {
-                      const { downloadFile } = await import("../downloadUtils.js");
-                      downloadFile(
-                        notification.file_url,
-                        getFileNameFromUrl(notification.file_url)
-                      );
-                    }}
-                  >
-                    <Download size={14} /> Download
-                  </button>
+                  <span className="file-name-text" title={getFileNameFromUrl(notification.file_url)}>
+                    {getFileNameFromUrl(notification.file_url)}
+                  </span>
                 </div>
               )}
+
+              <button
+                type="button"
+                className="notif-download-btn"
+                onClick={async () => {
+                  const { downloadFile } = await import("../downloadUtils.js");
+                  downloadFile(
+                    notification.file_url,
+                    getFileNameFromUrl(notification.file_url)
+                  );
+                }}
+              >
+                <Download size={15} />
+                <span>Download Attachment</span>
+              </button>
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="mauze-modal-footer">
-          <span className="mauze-modal-watermark">Mauze Tahfeez • Galiakot</span>
-
-          <div className="mauze-modal-footer-btns">
-            {rawRedirect && (
-              <button
-                type="button"
-                className="mauze-modal-goto-btn"
-                onClick={() => {
-                  onClose();
-                  if (onRedirect) onRedirect(notification);
-                }}
-              >
-                <span>Go to Page</span>
-                <ChevronRight size={15} />
-              </button>
-            )}
-
+        {rawRedirect && (
+          <div className="notif-modal-footer">
             <button
               type="button"
-              className="mauze-modal-close-action-btn"
-              onClick={onClose}
+              className="notif-modal-action-btn"
+              onClick={() => {
+                onClose();
+                if (onRedirect) onRedirect(notification);
+              }}
             >
-              Close
+              <span>Open Page</span>
+              <ChevronRight size={17} />
             </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

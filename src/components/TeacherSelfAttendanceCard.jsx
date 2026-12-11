@@ -24,6 +24,7 @@ import {
   fetchAttendanceSettings,
   checkAttendanceWindow,
   calculateHaversineDistanceMeters,
+  getEffectiveDistanceMeters,
   getExactUserLocation,
   getInstantUserLocation,
   requestDeviceLocationPermission,
@@ -107,7 +108,22 @@ export default function TeacherSelfAttendanceCard({
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // Geolocation state
-  const [userCoords, setUserCoords] = useState(null); // { lat, lng, accuracy }
+  const [userCoords, setUserCoords] = useState(null); // { lat, lng, accuracy, timestamp }
+  const updateUserCoordsSafely = useCallback((next) => {
+    if (!next || next.lat == null || next.lng == null) return;
+    const stamped = { ...next, timestamp: next.timestamp || Date.now() };
+    setUserCoords((prev) => {
+      if (!prev || prev.lat == null) return stamped;
+      const ageMs = Date.now() - (prev.timestamp || 0);
+      const prevAcc = Number(prev.accuracy) || 999;
+      const nextAcc = Number(stamped.accuracy) || 999;
+      // Keep a recent high-accuracy fix instead of letting a noisy coarse fix overwrite it
+      if (ageMs < 15000 && nextAcc > prevAcc * 2 && nextAcc > 35) {
+        return prev;
+      }
+      return stamped;
+    });
+  }, []);
   const [locationStatus, setLocationStatus] = useState("locating"); // 'locating' | 'granted' | 'denied' | 'error'
   const [locationError, setLocationError] = useState(null);
 
@@ -314,7 +330,7 @@ export default function TeacherSelfAttendanceCard({
         }
       }
       if (pos && pos.lat != null && pos.lng != null) {
-        setUserCoords(pos);
+        updateUserCoordsSafely(pos);
         setLocationStatus("granted");
         fetchLocation._inflight = false;
         return pos;
@@ -358,31 +374,35 @@ export default function TeacherSelfAttendanceCard({
 
   const configuredRadius = Number(settings.radius) || DEFAULT_ATTENDANCE_SETTINGS.radius;
 
-  // Strict Geofence rule: inside if distance <= radius
+  const effectiveDistanceMeters = useMemo(() => {
+    return getEffectiveDistanceMeters(distanceMeters, userCoords?.accuracy);
+  }, [distanceMeters, userCoords?.accuracy]);
+
+  // Accuracy-aware Geofence rule: inside if effective distance (after indoor GPS drift allowance) <= radius
   const isInsideGeofence = useMemo(() => {
-    if (distanceMeters == null) return false;
-    return distanceMeters <= configuredRadius;
-  }, [distanceMeters, configuredRadius]);
+    if (effectiveDistanceMeters == null) return false;
+    return effectiveDistanceMeters <= configuredRadius;
+  }, [effectiveDistanceMeters, configuredRadius]);
 
   // Proximity states
   // 1-step away: within 1 to 3 meters outside the boundary
   const isOneStepAway = useMemo(() => {
-    if (distanceMeters == null || isInsideGeofence) return false;
-    return distanceMeters > configuredRadius && distanceMeters <= configuredRadius + 3;
-  }, [distanceMeters, isInsideGeofence, configuredRadius]);
+    if (effectiveDistanceMeters == null || isInsideGeofence) return false;
+    return effectiveDistanceMeters > configuredRadius && effectiveDistanceMeters <= configuredRadius + 3;
+  }, [effectiveDistanceMeters, isInsideGeofence, configuredRadius]);
 
   // Approaching: within 3 to 25 meters outside boundary
   const isApproaching = useMemo(() => {
-    if (distanceMeters == null || isInsideGeofence || isOneStepAway) return false;
-    return distanceMeters > configuredRadius + 3 && distanceMeters <= configuredRadius + 25;
-  }, [distanceMeters, isInsideGeofence, isOneStepAway, configuredRadius]);
+    if (effectiveDistanceMeters == null || isInsideGeofence || isOneStepAway) return false;
+    return effectiveDistanceMeters > configuredRadius + 3 && effectiveDistanceMeters <= configuredRadius + 25;
+  }, [effectiveDistanceMeters, isInsideGeofence, isOneStepAway, configuredRadius]);
 
   // Steps remaining to enter boundary
   const stepsToBoundary = useMemo(() => {
-    if (distanceMeters == null || isInsideGeofence) return 0;
-    const diff = distanceMeters - configuredRadius;
+    if (effectiveDistanceMeters == null || isInsideGeofence) return 0;
+    const diff = effectiveDistanceMeters - configuredRadius;
     return Math.max(1, Math.round(diff / 0.8));
-  }, [distanceMeters, isInsideGeofence, configuredRadius]);
+  }, [effectiveDistanceMeters, isInsideGeofence, configuredRadius]);
 
   // -------------------------------------------------------------------------
   // 6. Fetch Today's Attendance Record for Current Teacher
@@ -567,7 +587,7 @@ export default function TeacherSelfAttendanceCard({
               accuracy: pos.coords.accuracy,
               source: "watch",
             };
-            setUserCoords(next);
+            updateUserCoordsSafely(next);
             setLocationStatus("granted");
           },
           () => {},
@@ -611,15 +631,25 @@ export default function TeacherSelfAttendanceCard({
       }
     };
 
+    const handleWidgetSynced = (e) => {
+      const detail = e?.detail;
+      if (detail && detail.attendance_date === todayKey && detail.status) {
+        setTodayRecord(detail);
+        autoMarkTriggeredRef.current = true;
+      }
+    };
+
     window.addEventListener("mauze-app-resumed", handleResume);
     window.addEventListener("focus", handleResume);
     window.addEventListener("mauze-gps-disabled", handleGpsDisabled);
+    window.addEventListener("mauze-teacher-self-att-synced", handleWidgetSynced);
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       window.removeEventListener("mauze-app-resumed", handleResume);
       window.removeEventListener("focus", handleResume);
       window.removeEventListener("mauze-gps-disabled", handleGpsDisabled);
+      window.removeEventListener("mauze-teacher-self-att-synced", handleWidgetSynced);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [windowStatus.isInWindow, isAlreadyMarked, fetchLocation]);
@@ -710,11 +740,35 @@ export default function TeacherSelfAttendanceCard({
       );
     }
 
-    if (activeDist > configuredRadius) {
+    let activeEffectiveDist = getEffectiveDistanceMeters(activeDist, activeCoords?.accuracy);
+
+    if (activeEffectiveDist == null || activeEffectiveDist > configuredRadius) {
+      // Quick fresh GPS check before rejecting in case teacher just stepped inside range
+      try {
+        const freshPos = await getInstantUserLocation(2000);
+        if (freshPos && freshPos.lat != null && freshPos.lng != null) {
+          const freshDist = calculateHaversineDistanceMeters(
+            freshPos.lat,
+            freshPos.lng,
+            settings.venue_lat,
+            settings.venue_lng
+          );
+          const freshEffective = getEffectiveDistanceMeters(freshDist, freshPos.accuracy);
+          if (freshEffective != null && (activeEffectiveDist == null || freshEffective < activeEffectiveDist)) {
+            activeCoords = freshPos;
+            activeDist = freshDist;
+            activeEffectiveDist = freshEffective;
+            updateUserCoordsSafely(freshPos);
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (activeEffectiveDist > configuredRadius) {
       if (onShowAction) {
         onShowAction(
           "error",
-          `Cannot mark attendance: You are ${Math.round(activeDist)}m away. You must be strictly within ${configuredRadius}m of ${settings.venue_name}.`
+          `Cannot mark attendance: You are ${Math.round(activeDist)}m away. You must be within ${configuredRadius}m of ${settings.venue_name}.`
         );
       }
       return;

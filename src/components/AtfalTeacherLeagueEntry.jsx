@@ -27,6 +27,7 @@ import {
   subscribeToLeagueLockConfig,
   checkWeekLockStatus,
 } from "../utils/leagueLockManager";
+import { cleanPhotoUrl } from "../utils/imageUtils";
 
 // ---------------------------------------------------------------------------
 // ISLAMIC MONTHS CONFIGURATION (Matching the 4-page PDF reference)
@@ -284,7 +285,7 @@ export default function AtfalTeacherLeagueEntry({
       id: String(s.student_id || s.id || ""),
       student_id: String(s.student_id || s.id || ""),
       name: s.name || s.full_name || s.student_name || "Student",
-      photo_url: s.photo_url || s.avatar_url || s.photoUrl || null,
+      photo_url: cleanPhotoUrl(s.photo_url || s.photoUrl || s.avatar_url || s.photo || "") || null,
       its_id: s.its_id || s.its || "",
       group_name: s.group_name || s.group || "Atfal",
     }));
@@ -498,7 +499,7 @@ export default function AtfalTeacherLeagueEntry({
       ...targetDoc,
       student_id: sIdStr,
       student_name: matchedStudent?.name || targetDoc.student_name || "Student",
-      photo_url: matchedStudent?.photo_url || matchedStudent?.photoUrl || matchedStudent?.photo || targetDoc?.photo_url || null,
+      photo_url: cleanPhotoUrl(matchedStudent?.photo_url || matchedStudent?.photoUrl || matchedStudent?.photo || targetDoc?.photo_url || "") || null,
       teacher_id: currentUserId || targetDoc.teacher_id || "",
       teacher_name: teacherIdentity || targetDoc.teacher_name || "Teacher",
       year: "1448H",

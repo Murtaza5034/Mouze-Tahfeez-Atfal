@@ -1,5 +1,6 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import "./PremiumVideoPlayer.css";
+import { apiUrl } from "../config/apiBase.js";
 import {
   Play,
   Pause,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   RotateCw,
   PictureInPicture,
+  RefreshCw,
 } from "lucide-react";
 
 function formatTime(seconds) {
@@ -23,17 +25,28 @@ function formatTime(seconds) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function resolveMediaUrl(rawUrl) {
+  if (!rawUrl) return "";
+  const str = String(rawUrl).trim();
+  if (!str) return "";
+  if (str.startsWith("data:") || str.startsWith("blob:")) return str;
+  if (str.startsWith("/api/")) return apiUrl(str);
+  return str;
+}
+
 // Convert various YouTube / Vimeo / Drive URLs to embeddable player URLs
 function getEmbedUrl(rawUrl) {
   if (!rawUrl) return null;
   const str = String(rawUrl).trim();
 
   // YouTube
-  if (str.includes("youtube.com/watch")) {
-    const urlObj = new URL(str);
-    const v = urlObj.searchParams.get("v");
-    if (v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=0&rel=0`;
-  }
+  try {
+    if (str.includes("youtube.com/watch")) {
+      const urlObj = new URL(str);
+      const v = urlObj.searchParams.get("v");
+      if (v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=0&rel=0`;
+    }
+  } catch (_) {}
   if (str.includes("youtu.be/")) {
     const parts = str.split("youtu.be/")[1];
     const id = parts ? parts.split("?")[0] : null;
@@ -66,9 +79,12 @@ export default function PremiumVideoPlayer({
 }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
+  const timelineRef = useRef(null);
   const hideControlsTimerRef = useRef(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState(0);
@@ -80,18 +96,52 @@ export default function PremiumVideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
 
+  const resolvedVideoUrl = useMemo(() => resolveMediaUrl(videoUrl), [videoUrl]);
+  const resolvedPosterUrl = useMemo(() => resolveMediaUrl(posterUrl), [posterUrl]);
   const embedUrl = getEmbedUrl(videoUrl);
 
+  // Reset playback state when source changes
+  useEffect(() => {
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setErrorMsg("");
+    setCurrentTime(0);
+    setDuration(0);
+    setBuffered(0);
+    setShowControls(true);
+  }, [resolvedVideoUrl]);
+
   const togglePlay = useCallback(() => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || errorMsg) return;
     if (videoRef.current.paused) {
-      videoRef.current.play().catch(() => {});
-      setIsPlaying(true);
+      const playPromise = videoRef.current.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          })
+          .catch(() => {
+            setIsPlaying(false);
+          });
+      } else {
+        setIsPlaying(true);
+      }
     } else {
       videoRef.current.pause();
       setIsPlaying(false);
     }
-  }, []);
+  }, [errorMsg]);
+
+  const handleRetry = () => {
+    if (!videoRef.current) return;
+    setErrorMsg("");
+    setIsBuffering(true);
+    videoRef.current.load();
+    videoRef.current.play().catch(() => {
+      setIsBuffering(false);
+    });
+  };
 
   const handleSkip = useCallback((amount) => {
     if (!videoRef.current) return;
@@ -152,26 +202,57 @@ export default function PremiumVideoPlayer({
     } catch (_) {}
   };
 
-  const handleSeek = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const pos = (e.clientX - rect.left) / rect.width;
-    const seekTime = Math.max(0, Math.min(duration, pos * duration));
-    if (videoRef.current) {
+  const seekToClientX = useCallback(
+    (clientX) => {
+      const el = timelineRef.current;
+      if (!el || !videoRef.current || !duration) return;
+      const rect = el.getBoundingClientRect();
+      const pos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const seekTime = pos * duration;
       videoRef.current.currentTime = seekTime;
       setCurrentTime(seekTime);
+    },
+    [duration]
+  );
+
+  const handleTimelinePointerDown = (e) => {
+    e.stopPropagation();
+    setIsDragging(true);
+    seekToClientX(e.clientX);
+    if (e.currentTarget.setPointerCapture) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch (_) {}
     }
   };
 
-  // Auto-hide controls when playing and mouse is inactive
+  const handleTimelinePointerMove = (e) => {
+    if (!isDragging) return;
+    seekToClientX(e.clientX);
+  };
+
+  const handleTimelinePointerUp = (e) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    seekToClientX(e.clientX);
+  };
+
+  // Auto-hide controls when playing and pointer is inactive
   const showAndScheduleHide = useCallback(() => {
     setShowControls(true);
     if (hideControlsTimerRef.current) clearTimeout(hideControlsTimerRef.current);
     if (isPlaying) {
       hideControlsTimerRef.current = setTimeout(() => {
-        if (!showSpeedMenu) setShowControls(false);
-      }, 2500);
+        if (!showSpeedMenu && !isDragging) setShowControls(false);
+      }, 2800);
     }
-  }, [isPlaying, showSpeedMenu]);
+  }, [isPlaying, showSpeedMenu, isDragging]);
+
+  useEffect(() => {
+    return () => {
+      if (hideControlsTimerRef.current) clearTimeout(hideControlsTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -181,45 +262,79 @@ export default function PremiumVideoPlayer({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Time & Buffer updater
+  // Time, Buffer, Waiting & Error listeners
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
+    const updateBuffer = () => {
+      if (video.buffered.length > 0 && video.duration > 0) {
+        const lastBuffered = video.buffered.end(video.buffered.length - 1);
+        setBuffered((lastBuffered / video.duration) * 100);
+      }
+    };
+
     const onTimeUpdate = () => {
       if (!isDragging) setCurrentTime(video.currentTime);
-      if (video.buffered.length > 0) {
-        const lastBuffered = video.buffered.end(video.buffered.length - 1);
-        setBuffered((lastBuffered / (video.duration || 1)) * 100);
-      }
+      updateBuffer();
     };
     const onLoadedMetadata = () => {
       setDuration(video.duration || 0);
+      setIsBuffering(false);
+      setErrorMsg("");
       if (autoPlay) {
         video.play().then(() => setIsPlaying(true)).catch(() => {});
       }
     };
-    const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    const onPlay = () => {
+      setIsPlaying(true);
+      setErrorMsg("");
+    };
+    const onPlaying = () => {
+      setIsPlaying(true);
+      setIsBuffering(false);
+    };
+    const onPause = () => {
+      setIsPlaying(false);
+      setIsBuffering(false);
+    };
+    const onWaiting = () => setIsBuffering(true);
+    const onCanPlay = () => setIsBuffering(false);
     const onEnded = () => {
       setIsPlaying(false);
+      setIsBuffering(false);
       setShowControls(true);
+    };
+    const onError = () => {
+      setIsPlaying(false);
+      setIsBuffering(false);
+      setErrorMsg("Unable to load this video. Please check your connection and try again.");
     };
 
     video.addEventListener("timeupdate", onTimeUpdate);
+    video.addEventListener("progress", updateBuffer);
     video.addEventListener("loadedmetadata", onLoadedMetadata);
     video.addEventListener("play", onPlay);
+    video.addEventListener("playing", onPlaying);
     video.addEventListener("pause", onPause);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("canplay", onCanPlay);
     video.addEventListener("ended", onEnded);
+    video.addEventListener("error", onError);
 
     return () => {
       video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("progress", updateBuffer);
       video.removeEventListener("loadedmetadata", onLoadedMetadata);
       video.removeEventListener("play", onPlay);
+      video.removeEventListener("playing", onPlaying);
       video.removeEventListener("pause", onPause);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("canplay", onCanPlay);
       video.removeEventListener("ended", onEnded);
+      video.removeEventListener("error", onError);
     };
-  }, [autoPlay, isDragging]);
+  }, [autoPlay, isDragging, resolvedVideoUrl]);
 
   // If external iframe embed (YouTube/Vimeo/Drive)
   if (embedUrl) {
@@ -246,21 +361,43 @@ export default function PremiumVideoPlayer({
       ref={containerRef}
       onMouseMove={showAndScheduleHide}
       onMouseEnter={showAndScheduleHide}
+      onTouchStart={showAndScheduleHide}
       onMouseLeave={() => isPlaying && setShowControls(false)}
     >
       <div className="premium-player-aspect">
         <video
           ref={videoRef}
-          src={videoUrl}
-          poster={posterUrl}
+          src={resolvedVideoUrl}
+          poster={resolvedPosterUrl || undefined}
           className="premium-video-element"
           playsInline
-          onClick={togglePlay}
           preload="metadata"
+          crossOrigin="anonymous"
+          onClick={() => {
+            showAndScheduleHide();
+            togglePlay();
+          }}
         />
 
+        {/* Buffering Spinner */}
+        {isBuffering && !errorMsg && (
+          <div className="player-status-overlay" style={{ pointerEvents: "none" }}>
+            <div className="player-spinner" />
+          </div>
+        )}
+
+        {/* Error Overlay */}
+        {errorMsg && (
+          <div className="player-status-overlay">
+            <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{errorMsg}</div>
+            <button type="button" className="player-retry-btn" onClick={handleRetry}>
+              <RefreshCw size={15} /> Retry Video
+            </button>
+          </div>
+        )}
+
         {/* Big Center Play Overlay Button */}
-        {!isPlaying && (
+        {!isPlaying && !isBuffering && !errorMsg && (
           <button
             type="button"
             className="player-center-play"
@@ -280,8 +417,11 @@ export default function PremiumVideoPlayer({
         >
           {/* Progress Timeline Scrubber */}
           <div
+            ref={timelineRef}
             className="player-timeline-wrapper"
-            onClick={handleSeek}
+            onPointerDown={handleTimelinePointerDown}
+            onPointerMove={handleTimelinePointerMove}
+            onPointerUp={handleTimelinePointerUp}
             role="slider"
             aria-valuemin={0}
             aria-valuemax={duration}

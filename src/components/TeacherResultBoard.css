@@ -1,0 +1,411 @@
+/* Mauze Tahfeez - Premium Teacher Group Result Board */
+
+.trb-root {
+  padding: 12px 14px 96px;
+  max-width: 900px;
+  margin: 0 auto;
+  animation: trbFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes trbFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.trb-hero {
+  background: linear-gradient(135deg, #fffdf8 0%, #f8eed9 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.42);
+  border-radius: 22px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 12px 30px rgba(140, 115, 75, 0.1);
+}
+
+.trb-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.trb-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trb-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #d4af37, #9b7829);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(155, 120, 41, 0.3);
+  flex-shrink: 0;
+}
+
+.trb-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--deep-brown, #3d2c18);
+  letter-spacing: -0.01em;
+}
+
+.trb-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted, #7a664c);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trb-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  display: inline-block;
+}
+
+.trb-toggle-all-btn {
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  background: rgba(255, 255, 255, 0.85);
+  color: #8a641b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.trb-toggle-all-btn:hover {
+  background: #d4af37;
+  color: #fff;
+  border-color: #d4af37;
+}
+
+.trb-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 600px) {
+  .trb-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.trb-summary-box {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.trb-summary-val {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #8a641b;
+  line-height: 1.2;
+}
+
+.trb-summary-lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7a664c;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Accordion Name Tab Bar List */
+.trb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trb-item {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(212, 175, 55, 0.28);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(61, 44, 24, 0.06);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  animation: trbItemSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes trbItemSlide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.trb-item.open {
+  border-color: #c5a059;
+  box-shadow: 0 14px 30px rgba(140, 115, 75, 0.14);
+}
+
+.trb-name-bar {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.2s ease;
+}
+
+.trb-name-bar:hover {
+  background: rgba(212, 175, 55, 0.08);
+}
+
+.trb-item.open .trb-name-bar {
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.12), rgba(212, 175, 55, 0.03));
+  border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+}
+
+.trb-name-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.trb-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #d4af37;
+  flex-shrink: 0;
+  background: #f3e6c8;
+}
+
+.trb-avatar-fallback {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c5a059, #8d6822);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 10px rgba(141, 104, 34, 0.25);
+  flex-shrink: 0;
+}
+
+.trb-name-text {
+  min-width: 0;
+}
+
+.trb-student-name {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #3d2c18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trb-student-sub {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #7a664c;
+  margin-top: 2px;
+}
+
+.trb-name-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.trb-mini-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(212, 175, 55, 0.16);
+  color: #8a641b;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.trb-mini-pill.pending {
+  background: rgba(148, 163, 184, 0.14);
+  color: #64748b;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.trb-chevron {
+  color: #8a641b;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trb-item.open .trb-chevron {
+  transform: rotate(180deg);
+}
+
+/* Smooth Slide-Down / Slide-Up Accordion Body */
+.trb-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trb-item.open .trb-collapse {
+  grid-template-rows: 1fr;
+}
+
+.trb-collapse-inner {
+  overflow: hidden;
+}
+
+.trb-card-body {
+  padding: 16px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trb-item.open .trb-card-body {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.trb-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .trb-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.trb-metric-card {
+  border-radius: 16px;
+  padding: 12px 12px;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  background: #fcfaf5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trb-metric-card.score {
+  background: linear-gradient(135deg, #fffdf8, #f9eed4);
+  border-color: rgba(212, 175, 55, 0.45);
+}
+
+.trb-metric-card.jadeed {
+  background: linear-gradient(135deg, #f4fbf7, #e7f6ed);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.trb-metric-card.overall {
+  background: linear-gradient(135deg, #f6f8ff, #eaefff);
+  border-color: rgba(79, 70, 229, 0.26);
+}
+
+.trb-metric-card.marhala {
+  background: linear-gradient(135deg, #fff8f3, #feede2);
+  border-color: rgba(234, 88, 12, 0.26);
+}
+
+.trb-metric-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6e5a42;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.trb-metric-value {
+  font-size: 1.22rem;
+  font-weight: 900;
+  color: #3d2c18;
+  line-height: 1.2;
+}
+
+.trb-metric-card.jadeed .trb-metric-value {
+  color: #065f46;
+}
+
+.trb-metric-card.overall .trb-metric-value {
+  color: #3730a3;
+}
+
+.trb-metric-card.marhala .trb-metric-value {
+  color: #9a3412;
+}
+
+.trb-metric-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #7a664c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trb-card-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #7a664c;
+}
+
+.trb-empty {
+  text-align: center;
+  padding: 40px 20px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px dashed rgba(212, 175, 55, 0.4);
+  border-radius: 20px;
+  color: #7a664c;
+  font-weight: 600;
+}

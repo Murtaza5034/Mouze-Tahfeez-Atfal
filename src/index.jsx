@@ -41,7 +41,7 @@ initNativeAppUpdate().catch(() => {});
         keysToRemove.push(k);
       } else if (k.startsWith('mauze_photo_') || k.startsWith('mauze_student_photo_') || k === 'activeChildPhoto') {
         const val = storage.getItem(k);
-        if (val && (val.startsWith('data:image/') || val.length > 100000)) {
+        if (val && val.length > 100000) {
           keysToRemove.push(k);
         }
       } else if (k === 'mauze_portal_cache') {
