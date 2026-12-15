@@ -149,7 +149,7 @@ export default function SearchableSelect({
         top: coords?.top ?? 0,
         left: coords?.left ?? 0,
         width: coords?.width ?? '100%',
-        maxWidth: 'min(92vw, 420px)',
+        maxWidth: '92vw',
         right: 'auto',
         zIndex: 2147483000,
         visibility: coords ? 'visible' : 'hidden',

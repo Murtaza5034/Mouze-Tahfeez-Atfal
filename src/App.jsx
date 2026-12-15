@@ -39518,22 +39518,24 @@ function TeacherPortal({
     );
     const allSchoolStudents = schoolData?.students || [];
 
-    /* NEW APPROACH: Also get students from child_profiles.badal_teacher_id where badal_teacher_id matches the teacher */
-    const fromBadalColumn = allSchoolStudents.filter((s) => {
-      const sid = String(s.student_id).trim().toLowerCase();
-      if (existingIds.has(sid)) return false;
-      return (
-        s.badal_teacher_id &&
-        matchedIds.some(
-          (uid) => String(s.badal_teacher_id).trim() === String(uid).trim(),
-        )
-      );
-    });
+    const todayStr = getToday();
+    const isDailyExpiredAssignment = (a) =>
+      Boolean(a) &&
+      (a.badal_mode === "daily" || Boolean(a.badal_date)) &&
+      String(a.badal_date || "") !== todayStr;
+
+    const expiredDailyStudentIds = new Set(
+      (badalAssignments || [])
+        .filter((a) => isDailyExpiredAssignment(a))
+        .map((a) => String(a.student_id || "").trim().toLowerCase())
+        .filter(Boolean),
+    );
 
     const fromAssignments = (badalAssignments || [])
       .filter(
         (a) =>
           a.status === "active" &&
+          !isDailyExpiredAssignment(a) &&
           matchedIds.some((uid) => String(a.teacher_id) === String(uid)),
       )
       .filter((a) => {
@@ -39551,6 +39553,18 @@ function TeacherPortal({
         return fromSchool || fromProfiles;
       })
       .filter(Boolean);
+
+    /* NEW APPROACH: Also get students from child_profiles.badal_teacher_id where badal_teacher_id matches the teacher */
+    const fromBadalColumn = allSchoolStudents.filter((s) => {
+      const sid = String(s.student_id).trim().toLowerCase();
+      if (existingIds.has(sid) || expiredDailyStudentIds.has(sid)) return false;
+      return (
+        s.badal_teacher_id &&
+        matchedIds.some(
+          (uid) => String(s.badal_teacher_id).trim() === String(uid).trim(),
+        )
+      );
+    });
 
     const combinedBadal = [...fromBadalColumn, ...fromAssignments];
     const seenBadalIds = new Set();
@@ -39629,8 +39643,32 @@ function TeacherPortal({
   ]);
 
   const visibleStudents = useMemo(() => {
+    const todayStr = getToday();
+    const expiredDailyIds = new Set(
+      (badalAssignments || [])
+        .filter(
+          (a) =>
+            (a?.badal_mode === "daily" || Boolean(a?.badal_date)) &&
+            String(a?.badal_date || "") !== todayStr,
+        )
+        .map((a) => String(a.student_id || "").trim().toLowerCase())
+        .filter(Boolean),
+    );
     return filteredStudents.filter((student) => {
-      if (student.badal_teacher_id) {
+      const sidKey = String(student.student_id || "").trim().toLowerCase();
+      const activeAssignment = (badalAssignments || []).find(
+        (a) =>
+          a?.status === "active" &&
+          String(a.student_id || "").trim().toLowerCase() === sidKey &&
+          !(
+            (a?.badal_mode === "daily" || Boolean(a?.badal_date)) &&
+            String(a?.badal_date || "") !== todayStr
+          ),
+      );
+      const effectiveBadalId = expiredDailyIds.has(sidKey)
+        ? activeAssignment?.teacher_id || null
+        : student.badal_teacher_id || activeAssignment?.teacher_id || null;
+      if (effectiveBadalId) {
         const isOriginal = currentTeacherIds.some(
           (uid) =>
             String(
@@ -39638,13 +39676,13 @@ function TeacherPortal({
             ).trim() === uid.trim(),
         );
         const isBadal = currentTeacherIds.some(
-          (uid) => String(student.badal_teacher_id).trim() === uid.trim(),
+          (uid) => String(effectiveBadalId).trim() === uid.trim(),
         );
         if (isOriginal && !isBadal) return false;
       }
       return true;
     });
-  }, [filteredStudents, currentTeacherIds]);
+  }, [filteredStudents, currentTeacherIds, badalAssignments]);
 
   const overviewStudents = useMemo(() => {
     const seen = new Set();
@@ -40028,20 +40066,51 @@ function TeacherPortal({
           }
         };
 
-        // Add from badal_assignments
+        const todayStr = getToday();
+        const isDailyExpired = (a) =>
+          Boolean(a) &&
+          (a.badal_mode === "daily" || Boolean(a.badal_date)) &&
+          String(a.badal_date || "") !== todayStr;
+        const activeLeaveIds = new Set(
+          (leavesRes.data || [])
+            .map((lb) => String(lb.student_id || "").trim().toLowerCase())
+            .filter(Boolean),
+        );
+        const expiredDailyStudentIds = new Set();
+
+        // Add from badal_assignments (auto-expire daily badals after 12:00 AM midnight)
         (assignmentsRes.data || []).forEach((a) => {
-          if (a.student_id) {
-            addRecord({
-              ...a,
-              student_id: String(a.student_id),
-              _source: "badal_assignments",
-            });
+          if (!a?.student_id) return;
+          const sid = String(a.student_id);
+          const sidLower = sid.trim().toLowerCase();
+          if (isDailyExpired(a) && !activeLeaveIds.has(sidLower)) {
+            expiredDailyStudentIds.add(sidLower);
+            const BADAL_TABLE = sectionKibar
+              ? "kibar_badal_assignments"
+              : "badal_assignments";
+            supabase
+              .from(BADAL_TABLE)
+              .update({ status: "inactive" })
+              .eq("student_id", sid)
+              .catch(() => {});
+            supabase
+              .from(CHILD_PROFILES_TABLE)
+              .update({ badal_teacher_id: null })
+              .eq("student_id", sid)
+              .catch(() => {});
+            return;
           }
+          addRecord({
+            ...a,
+            student_id: sid,
+            _source: "badal_assignments",
+          });
         });
 
         // Add from child_profiles
         (childProfilesRes.data || []).forEach((cp) => {
           const sid = String(cp.student_id);
+          if (expiredDailyStudentIds.has(sid.trim().toLowerCase())) return;
           const isMyOriginal =
             isMatch(cp.original_teacher_id) ||
             isMatch(cp.teacher_id) ||
@@ -40263,22 +40332,76 @@ function TeacherPortal({
             if (p.is_active === false) return false;
             return true;
           });
+          const schoolBySid = new Map();
+          (schoolData?.students || []).forEach((s) => {
+            const k = String(s?.student_id || s?.id || "").trim().toLowerCase();
+            if (k) schoolBySid.set(k, s);
+          });
+          const resolveTeacherName = (tid) => {
+            if (!tid) return "";
+            const tKey = String(tid).trim().toLowerCase();
+            const tp = (teacherProfiles || []).find(
+              (p) =>
+                String(p.user_id || "").trim().toLowerCase() === tKey ||
+                String(p.id || "").trim().toLowerCase() === tKey,
+            );
+            if (tp?.full_name) return tp.full_name;
+            const pa = (schoolData?.portalAccessList || []).find(
+              (a) =>
+                String(a.user_id || "").trim().toLowerCase() === tKey ||
+                String(a.id || "").trim().toLowerCase() === tKey,
+            );
+            return pa?.full_name || "";
+          };
           setAllSchoolStudents(
-            filtered.map((p) => ({
-              student_id: p.student_id || p.id,
-              name: p.full_name || "",
-              arabic_name: fixArabicScript(p.arabic_name),
-              groupName: p.group_name || "Ungrouped",
-              photoUrl: cleanPhotoUrl(p.photo_url || ""),
-              full_name: p.full_name,
-              group_name: p.group_name,
-              class: p.class,
-              gender: p.gender || "male",
-              original_teacher_id: p.original_teacher_id || null,
-              badal_teacher_id: p.badal_teacher_id || null,
-              muhaffiz_id: p.teacher_id || null,
-              teacherName: p.teacher_name || "",
-            })),
+            filtered
+              .map((p) => {
+                const sid = p.student_id || p.id;
+                const base = schoolBySid.get(String(sid || "").trim().toLowerCase());
+                const resolvedName = String(
+                  p.full_name ||
+                    p.name ||
+                    p.student_name ||
+                    base?.name ||
+                    base?.full_name ||
+                    "",
+                ).trim();
+                if (!resolvedName) return null;
+                const rawGroup = String(
+                  p.group_name || p.group || p.sabaq_group || base?.groupName || "",
+                ).trim();
+                const cleanGroup =
+                  rawGroup && rawGroup.toLowerCase() !== "ungrouped" ? rawGroup : "";
+                const resolvedTeacher =
+                  String(
+                    p.teacher_name ||
+                      p.muhaffiz_name ||
+                      base?.teacherName ||
+                      resolveTeacherName(
+                        p.original_teacher_id || p.teacher_id || p.muhaffiz_id,
+                      ) ||
+                      "",
+                  ).trim();
+                return {
+                  ...(base || {}),
+                  student_id: sid,
+                  name: resolvedName,
+                  arabic_name: fixArabicScript(p.arabic_name || base?.arabic_name),
+                  groupName: cleanGroup || base?.class || p.class || "",
+                  photoUrl: cleanPhotoUrl(p.photo_url || base?.photoUrl || ""),
+                  full_name: resolvedName,
+                  group_name: cleanGroup,
+                  class: p.class || base?.class || "",
+                  gender: p.gender || base?.gender || "male",
+                  original_teacher_id:
+                    p.original_teacher_id || base?.original_teacher_id || null,
+                  badal_teacher_id:
+                    p.badal_teacher_id || base?.badal_teacher_id || null,
+                  muhaffiz_id: p.teacher_id || base?.muhaffiz_id || null,
+                  teacherName: resolvedTeacher,
+                };
+              })
+              .filter(Boolean),
           );
         }
       });
@@ -40448,38 +40571,75 @@ function TeacherPortal({
             .eq("student_id", sid)
             .catch(() => {});
 
+          const dailyAssignmentPayload = {
+            student_id: sid,
+            teacher_id: String(teacherId),
+            original_teacher_id: originalTeacherId
+              ? String(originalTeacherId)
+              : null,
+            student_name: student?.name || student?.full_name || "Student",
+            status: "active",
+            badal_date: weekDate,
+            badal_mode: "daily",
+          };
+
           await supabase
             .from(BADAL_TABLE)
-            .upsert(
-              {
-                student_id: sid,
-                teacher_id: String(teacherId),
-                original_teacher_id: originalTeacherId
-                  ? String(originalTeacherId)
-                  : null,
-                student_name: student?.name || student?.full_name || "Student",
-                status: "active",
-              },
-              { onConflict: "student_id" },
-            )
+            .upsert(dailyAssignmentPayload, { onConflict: "student_id" })
             .catch(() => {});
 
           if (sectionKibar) {
             await supabase
               .from("badal_assignments")
-              .upsert(
-                {
-                  student_id: sid,
-                  teacher_id: String(teacherId),
-                  original_teacher_id: originalTeacherId
-                    ? String(originalTeacherId)
-                    : null,
-                  student_name: student?.name || student?.full_name || "Student",
-                  status: "active",
-                },
-                { onConflict: "student_id" },
-              )
+              .upsert(dailyAssignmentPayload, { onConflict: "student_id" })
               .catch(() => {});
+          }
+
+          setBadalAssignments((prev) => {
+            const list = Array.isArray(prev) ? prev : [];
+            const nextRec = {
+              ...dailyAssignmentPayload,
+              _source: "badal_assignments",
+            };
+            const exists = list.some(
+              (a) =>
+                String(a.student_id || "").trim().toLowerCase() ===
+                sid.trim().toLowerCase(),
+            );
+            return exists
+              ? list.map((a) =>
+                  String(a.student_id || "").trim().toLowerCase() ===
+                  sid.trim().toLowerCase()
+                    ? nextRec
+                    : a,
+                )
+              : [nextRec, ...list];
+          });
+          if (student) {
+            setBadalStudentProfiles((prev) => {
+              const list = Array.isArray(prev) ? prev : [];
+              const updatedStudent = {
+                ...student,
+                student_id: sid,
+                name: student.name || student.full_name || "Student",
+                badal_teacher_id: String(teacherId),
+                original_teacher_id:
+                  student.original_teacher_id || originalTeacherId || null,
+              };
+              const exists = list.some(
+                (s) =>
+                  String(s.student_id || "").trim().toLowerCase() ===
+                  sid.trim().toLowerCase(),
+              );
+              return exists
+                ? list.map((s) =>
+                    String(s.student_id || "").trim().toLowerCase() ===
+                    sid.trim().toLowerCase()
+                      ? updatedStudent
+                      : s,
+                  )
+                : [updatedStudent, ...list];
+            });
           }
 
           // Update local state immediately so the Badal teacher sees the shifted student
@@ -45175,31 +45335,62 @@ function TeacherPortal({
                         return false;
                       };
                       const byTeacher = new Map();
+                      const seenOptionIds = new Set();
+                      const resolveOptTeacher = (s) => {
+                        if (s.teacherName && s.teacherName.trim()) return s.teacherName.trim();
+                        const tid = String(s.original_teacher_id || s.muhaffiz_id || s.teacher_id || "").trim().toLowerCase();
+                        if (tid) {
+                          const tp = (teacherProfiles || []).find(
+                            (p) =>
+                              String(p.user_id || "").trim().toLowerCase() === tid ||
+                              String(p.id || "").trim().toLowerCase() === tid,
+                          );
+                          if (tp?.full_name) return tp.full_name;
+                          const pa = (schoolData?.portalAccessList || []).find(
+                            (a) =>
+                              String(a.user_id || "").trim().toLowerCase() === tid ||
+                              String(a.id || "").trim().toLowerCase() === tid,
+                          );
+                          if (pa?.full_name) return pa.full_name;
+                        }
+                        const g = String(s.groupName || s.group_name || "").trim();
+                        return g && g.toLowerCase() !== "ungrouped" ? g : "All Students";
+                      };
                       (universalStudents || [])
                         .filter((s) => {
                           if (!s) return false;
+                          const sidKey = String(s.student_id || "").trim().toLowerCase();
+                          if (!sidKey || seenOptionIds.has(sidKey)) return false;
+                          const displayName = String(s.name || s.full_name || s.student_name || "").trim();
+                          if (!displayName) return false;
                           if (isTeacherOrStaffProfile(s, teacherProfiles)) return false;
                           if (isBadalKibar(s)) return false;
-                          const nm = normalizeText(s.name || s.full_name || "");
+                          const nm = normalizeText(displayName);
                           if (nm.includes("demo") || nm.startsWith("demo")) return false;
+                          seenOptionIds.add(sidKey);
                           return true;
                         })
                         .forEach((s) => {
-                          const tName =
-                            s.teacherName || s.groupName || "Unassigned";
+                          const tName = resolveOptTeacher(s);
                           if (!byTeacher.has(tName)) byTeacher.set(tName, []);
                           byTeacher.get(tName).push(s);
                         });
                       const opts = [];
                       byTeacher.forEach((list, tName) => {
-                        list.forEach((s) =>
+                        list.forEach((s) => {
+                          const displayName = String(s.name || s.full_name || s.student_name || "").trim();
+                          const rawSub = String(s.groupName || s.class || "").trim();
+                          const cleanSub =
+                            rawSub && rawSub.toLowerCase() !== "ungrouped" && rawSub !== tName
+                              ? rawSub
+                              : "";
                           opts.push({
                             value: String(s.student_id),
-                            label: `${s.name}${s.arabic_name ? ` (${s.arabic_name})` : ""}`,
-                            sub: s.groupName || s.class || "",
+                            label: `${displayName}${s.arabic_name ? ` (${s.arabic_name})` : ""}`,
+                            sub: cleanSub,
                             group: tName,
-                          }),
-                        );
+                          });
+                        });
                       });
                       return opts;
                     })()}
