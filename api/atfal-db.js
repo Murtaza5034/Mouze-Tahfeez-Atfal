@@ -187,7 +187,9 @@ function matchFilterRaw(row, f) {
     case "like":
     case "ilike": {
       if (v === undefined || v === null) return false;
-      const pattern = String(f.val || "").replace(/%/g, ".*").replace(/_/g, ".");
+      const rawPattern = String(f.val || "").slice(0, 200);
+      const escaped = rawPattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = escaped.replace(/%/g, ".*").replace(/_/g, ".");
       const re = new RegExp(`^${pattern}$`, f.op === "ilike" ? "i" : "");
       return re.test(String(v));
     }
@@ -579,19 +581,64 @@ export default async function handler(req, res) {
         return await handleParentWidgetGet(req, res, url, prisma);
       }
       if (url.searchParams.get("imageProxy") === "1") {
-        const targetUrl = req.query?.url || url.searchParams.get("url");
+        const targetUrl = String(req.query?.url || url.searchParams.get("url") || "").trim();
         if (!targetUrl) {
           return res.status(400).json({ error: "Missing url query parameter" });
         }
-        const upstream = await fetch(targetUrl);
+        let parsedTarget;
+        try {
+          parsedTarget = new URL(targetUrl);
+        } catch (_) {
+          return res.status(400).json({ error: "Invalid url query parameter" });
+        }
+        if (parsedTarget.protocol !== "https:" && parsedTarget.protocol !== "http:") {
+          return res.status(400).json({ error: "Unsupported URL protocol" });
+        }
+        const host = parsedTarget.hostname.toLowerCase();
+        const isPrivateHost =
+          host === "localhost" ||
+          host === "0.0.0.0" ||
+          host === "::1" ||
+          host === "[::1]" ||
+          host.endsWith(".local") ||
+          host.endsWith(".internal") ||
+          /^127\./.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^169\.254\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+          /^(fc|fd|fe80)/i.test(host);
+        if (isPrivateHost) {
+          return res.status(403).json({ error: "Forbidden target host" });
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        let upstream;
+        try {
+          upstream = await fetch(parsedTarget.toString(), {
+            signal: controller.signal,
+            redirect: "error",
+          });
+        } finally {
+          clearTimeout(timer);
+        }
         if (!upstream.ok) {
           return res.status(upstream.status).json({ error: `Upstream HTTP ${upstream.status}` });
         }
-        const contentType = upstream.headers.get("content-type") || "image/jpeg";
+        const contentType = String(upstream.headers.get("content-type") || "").toLowerCase();
+        if (!contentType.startsWith("image/")) {
+          return res.status(415).json({ error: "Target URL did not return an image" });
+        }
+        const contentLen = Number(upstream.headers.get("content-length") || 0);
+        if (contentLen > 10 * 1024 * 1024) {
+          return res.status(413).json({ error: "Image too large" });
+        }
         const arrayBuffer = await upstream.arrayBuffer();
+        if (arrayBuffer.byteLength > 10 * 1024 * 1024) {
+          return res.status(413).json({ error: "Image too large" });
+        }
         const dataUrl = `data:${contentType};base64,${Buffer.from(arrayBuffer).toString("base64")}`;
-        res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
         res.setHeader("Cache-Control", "public, max-age=86400");
         return res.status(200).json({ dataUrl });
       }
@@ -610,9 +657,12 @@ export default async function handler(req, res) {
     const isPublicRankingRead = action === "select" && table === "atfal_gem_league";
     const isMediaRead = (method === "GET" || method === "HEAD") && (req.url?.includes("media=") || req.url?.includes("mediaId="));
     const isMediaUpload = action === "upload_media" || action === "uploadMedia";
-    const isMediaDelete = action === "delete_media" || action === "deleteMedia";
 
-    if (!isPublicRankingRead && !isMediaRead && !isMediaUpload && !isMediaDelete) {
+    if (table && !/^[a-zA-Z0-9_]{1,64}$/.test(table)) {
+      return res.status(400).json({ success: false, error: "Invalid table identifier" });
+    }
+
+    if (!isPublicRankingRead && !isMediaRead && !isMediaUpload) {
       await requireAuthenticatedRequest(req);
     } else {
       try {

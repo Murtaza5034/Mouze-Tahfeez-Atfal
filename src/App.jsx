@@ -3218,7 +3218,76 @@ const APP_LOCK_KEYS = {
   locked: "mauze-app-locked",
 };
 
-function hashPin(pin) {
+function sha256Hex(ascii) {
+  const rightRotate = (val, amt) => (val >>> amt) | (val << (32 - amt));
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let result = "";
+  const words = [];
+  const asciiBitLength = ascii.length * 8;
+  const hash = (sha256Hex._h = sha256Hex._h || []);
+  const k = (sha256Hex._k = sha256Hex._k || []);
+  let primeCounter = k.length;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  const padded = ascii + "\x80";
+  let msg = padded;
+  while ((msg.length % 64) - 56) msg += "\x00";
+  for (let i = 0; i < msg.length; i++) {
+    const j = msg.charCodeAt(i);
+    if (j >> 8) return "";
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+  const h = hash.slice(0);
+  for (let j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = h.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15],
+        w2 = w[i - 2];
+      const a = h[0],
+        e = h[4];
+      const temp1 =
+        h[7] +
+        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+        ((e & h[5]) ^ (~e & h[6])) +
+        k[i] +
+        (w[i] =
+          i < 16
+            ? w[i]
+            : (w[i - 16] +
+                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+                w[i - 7] +
+                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |
+              0);
+      const temp2 =
+        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+        ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+      h[0] = (temp1 + temp2) | 0;
+      h.pop();
+      h.unshift((temp1 + temp2) | 0);
+      h[4] = (h[4] + temp1) | 0;
+    }
+    for (let i = 0; i < 8; i++) h[i] = (h[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (h[i] >> (j * 8)) & 255;
+      result += (b < 16 ? "0" : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+function legacyHashPin(pin) {
   let hash = 0;
   for (let i = 0; i < pin.length; i++) {
     const char = pin.charCodeAt(i);
@@ -3226,6 +3295,40 @@ function hashPin(pin) {
     hash = hash & hash;
   }
   return "pin_" + Math.abs(hash).toString(36);
+}
+
+function derivePinDigest(pin, saltHex) {
+  const utf8 = unescape(encodeURIComponent(String(pin || "")));
+  let digest = sha256Hex(`${saltHex}:${utf8}`);
+  for (let i = 0; i < 2000; i++) {
+    digest = sha256Hex(`${digest}:${saltHex}:${i}`);
+  }
+  return digest;
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function hashPin(pin) {
+  const saltBytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(saltBytes);
+  } else {
+    for (let i = 0; i < saltBytes.length; i++) {
+      saltBytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const saltHex = Array.from(saltBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const digest = derivePinDigest(pin, saltHex);
+  return `v2$${saltHex}$${digest}`;
 }
 
 function isAppLockEnabled() {
@@ -3249,7 +3352,22 @@ function setAppLockedState(locked) {
 }
 
 function verifyPin(inputPin) {
-  return hashPin(inputPin) === getStoredPinHash();
+  const stored = getStoredPinHash();
+  if (!stored) return false;
+  if (stored.startsWith("v2$")) {
+    const parts = stored.split("$");
+    if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
+    const computed = derivePinDigest(inputPin, parts[1]);
+    return constantTimeEqual(computed, parts[2]);
+  }
+  // Backward-compatible verification for legacy hashes; auto-upgrade to salted SHA-256 on match
+  if (constantTimeEqual(legacyHashPin(inputPin), stored)) {
+    try {
+      localStorage.setItem(APP_LOCK_KEYS.pin, hashPin(inputPin));
+    } catch (_) {}
+    return true;
+  }
+  return false;
 }
 
 const ARABIC_MONTHS = [
@@ -6624,14 +6742,27 @@ function TahfeezReportCard({
       ? weeklyResult.fatemi_till_date
       : tillFatemi.date;
 
+  const fromMonthNum = weeklyResult?.fatemi_from_month
+    ? Number(weeklyResult.fatemi_from_month)
+    : null;
+  const tillMonthNum = weeklyResult?.fatemi_till_month
+    ? Number(weeklyResult.fatemi_till_month)
+    : null;
+  const fromMonthArabic = fromMonthNum ? ARABIC_MONTHS[fromMonthNum - 1] : null;
+  const tillMonthArabic = tillMonthNum ? ARABIC_MONTHS[tillMonthNum - 1] : null;
+
   const displayMonthName =
-    weeklyResult?.fatemi_till_month_name ||
-    weeklyResult?.fatemi_month_name ||
-    (weeklyResult?.fatemi_till_month && ARABIC_MONTHS[Number(weeklyResult.fatemi_till_month) - 1]) ||
-    (weeklyResult?.fatemi_from_month && ARABIC_MONTHS[Number(weeklyResult.fatemi_from_month) - 1]) ||
-    (fromFatemi.month === tillFatemi.month
-      ? tillFatemi.monthName
-      : `${fromFatemi.monthName} / ${tillFatemi.monthName}`);
+    fromMonthArabic && tillMonthArabic
+      ? fromMonthNum === tillMonthNum
+        ? tillMonthArabic
+        : `${fromMonthArabic} / ${tillMonthArabic}`
+      : weeklyResult?.fatemi_till_month_name ||
+        weeklyResult?.fatemi_month_name ||
+        tillMonthArabic ||
+        fromMonthArabic ||
+        (fromFatemi.month === tillFatemi.month
+          ? tillFatemi.monthName
+          : `${fromFatemi.monthName} / ${tillFatemi.monthName}`);
   const hMain = report.main_heading;
   const hSub = report.sub_heading;
   const hWusool = report.wusool_heading;
@@ -6914,7 +7045,25 @@ function TahfeezReportCard({
                 className="meta-val arabic-kanz"
                 style={{ fontFamily: "'Al-Kanz','Kanz al Marjaan',serif" }}
               >
-                {displayMonthName}
+                {typeof displayMonthName === "string" &&
+                displayMonthName.includes("/")
+                  ? displayMonthName.split("/").map((part, idx, arr) => (
+                      <React.Fragment key={idx}>
+                        {part.trim()}
+                        {idx < arr.length - 1 && (
+                          <span
+                            style={{
+                              fontFamily:
+                                "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+                              margin: "0 4px",
+                            }}
+                          >
+                            /
+                          </span>
+                        )}
+                      </React.Fragment>
+                    ))
+                  : displayMonthName}
               </span>
             </div>
             <div className="meta-col">
@@ -38357,18 +38506,30 @@ function TeacherPortal({
     Math.min(selectedFromD + 5, 30)
   );
 
-  const activeFatemiMonth = Number(
+  const activeFatemiFromMonth = Number(
     teacherForms.result.fatemi_from_month ||
-    teacherForms.result.fatemi_till_month ||
     savedGroupFatemi?.fatemi_from_month ||
     selectedFromM ||
     1
   );
 
-  const maxDaysInSelectedMonth =
-    activeFatemiMonth === 12
+  const activeFatemiTillMonth = Number(
+    teacherForms.result.fatemi_till_month ||
+    savedGroupFatemi?.fatemi_till_month ||
+    selectedTillM ||
+    activeFatemiFromMonth ||
+    1
+  );
+
+  const maxDaysInFromMonth =
+    activeFatemiFromMonth === 12
       ? 30
-      : (activeFatemiMonth % 2 === 1 ? 30 : 29);
+      : (activeFatemiFromMonth % 2 === 1 ? 30 : 29);
+
+  const maxDaysInTillMonth =
+    activeFatemiTillMonth === 12
+      ? 30
+      : (activeFatemiTillMonth % 2 === 1 ? 30 : 29);
 
   const activeFatemiFromDate = Math.min(
     Math.max(
@@ -38380,7 +38541,7 @@ function TeacherPortal({
       ),
       1
     ),
-    maxDaysInSelectedMonth
+    maxDaysInFromMonth
   );
 
   const activeFatemiTillDate = Math.min(
@@ -38389,34 +38550,39 @@ function TeacherPortal({
         teacherForms.result.fatemi_till_date ||
         savedGroupFatemi?.fatemi_till_date ||
         selectedTillD ||
-        Math.min(activeFatemiFromDate + 5, maxDaysInSelectedMonth)
+        Math.min(activeFatemiFromDate + 5, maxDaysInTillMonth)
       ),
       1
     ),
-    maxDaysInSelectedMonth
+    maxDaysInTillMonth
   );
 
-  const activeFatemiMonthName =
+  const activeFatemiFromMonthName =
+    ARABIC_MONTHS[activeFatemiFromMonth - 1] || "";
+
+  const activeFatemiTillMonthName =
+    ARABIC_MONTHS[activeFatemiTillMonth - 1] ||
     teacherForms.result.fatemi_till_month_name ||
     savedGroupFatemi?.fatemi_till_month_name ||
-    ARABIC_MONTHS[activeFatemiMonth - 1] ||
     "";
 
   const handleGroupFatemiRangeChange = useCallback(
-    (newM, newFromD, newTillD) => {
-      const m = Number(newM);
-      const maxDays = m === 12 ? 30 : (m % 2 === 1 ? 30 : 29);
-      const fD = Math.min(Math.max(Number(newFromD) || 1, 1), maxDays);
-      const tD = Math.min(Math.max(Number(newTillD) || fD, 1), maxDays);
-      const monthName = ARABIC_MONTHS[m - 1] || "";
+    (newFromM, newFromD, newTillM, newTillD) => {
+      const fM = Number(newFromM);
+      const tM = Number(newTillM);
+      const maxFromDays = fM === 12 ? 30 : (fM % 2 === 1 ? 30 : 29);
+      const maxTillDays = tM === 12 ? 30 : (tM % 2 === 1 ? 30 : 29);
+      const fD = Math.min(Math.max(Number(newFromD) || 1, 1), maxFromDays);
+      const tD = Math.min(Math.max(Number(newTillD) || fD, 1), maxTillDays);
+      const tillMonthName = ARABIC_MONTHS[tM - 1] || "";
 
-      let fromGreg = fatemiCal.hijriToGreg[`${m}-${fD}`] || getToday();
-      let tillGreg = fatemiCal.hijriToGreg[`${m}-${tD}`] || fromGreg;
+      let fromGreg = fatemiCal.hijriToGreg[`${fM}-${fD}`] || getToday();
+      let tillGreg = fatemiCal.hijriToGreg[`${tM}-${tD}`] || fromGreg;
 
       const dateObj = {
-        fatemi_from_month: m,
-        fatemi_till_month: m,
-        fatemi_till_month_name: monthName,
+        fatemi_from_month: fM,
+        fatemi_till_month: tM,
+        fatemi_till_month_name: tillMonthName,
         fatemi_from_date: fD,
         fatemi_till_date: tD,
         from_date: fromGreg,
@@ -38440,22 +38606,28 @@ function TeacherPortal({
     [fatemiCal, setTeacherForms]
   );
 
-  const handleGroupMonthChange = (e) => {
-    const newM = Number(e.target.value);
-    const newMaxDays = newM === 12 ? 30 : (newM % 2 === 1 ? 30 : 29);
+  const handleGroupFromMonthChange = (e) => {
+    const newFromM = Number(e.target.value);
+    const newMaxDays = newFromM === 12 ? 30 : (newFromM % 2 === 1 ? 30 : 29);
     const fD = Math.min(activeFatemiFromDate, newMaxDays);
+    handleGroupFatemiRangeChange(newFromM, fD, activeFatemiTillMonth, activeFatemiTillDate);
+  };
+
+  const handleGroupTillMonthChange = (e) => {
+    const newTillM = Number(e.target.value);
+    const newMaxDays = newTillM === 12 ? 30 : (newTillM % 2 === 1 ? 30 : 29);
     const tD = Math.min(activeFatemiTillDate, newMaxDays);
-    handleGroupFatemiRangeChange(newM, fD, tD);
+    handleGroupFatemiRangeChange(activeFatemiFromMonth, activeFatemiFromDate, newTillM, tD);
   };
 
   const handleGroupFromDateChange = (e) => {
     const newFromD = Number(e.target.value);
-    handleGroupFatemiRangeChange(activeFatemiMonth, newFromD, activeFatemiTillDate);
+    handleGroupFatemiRangeChange(activeFatemiFromMonth, newFromD, activeFatemiTillMonth, activeFatemiTillDate);
   };
 
   const handleGroupTillDateChange = (e) => {
     const newTillD = Number(e.target.value);
-    handleGroupFatemiRangeChange(activeFatemiMonth, activeFatemiFromDate, newTillD);
+    handleGroupFatemiRangeChange(activeFatemiFromMonth, activeFatemiFromDate, activeFatemiTillMonth, newTillD);
   };
 
   // Auto-sync initial Fatemi date values into teacherForms.result if not yet present
@@ -39796,19 +39968,22 @@ function TeacherPortal({
         "student_id, full_name, name, original_teacher_id, teacher_id, muhaffiz_id, badal_teacher_id, teacher_name, muhaffiz_name",
       )
       .not("badal_teacher_id", "is", null)
-      .then((r) => ({ data: r?.data || [] }))
-      .catch(() =>
-        supabase
+      .then((r) => {
+        if (!r?.error && Array.isArray(r?.data)) {
+          return { data: r.data };
+        }
+        return supabase
           .rpc(
             sectionKibar
               ? "get_all_kibar_child_profiles"
               : "get_all_child_profiles",
           )
-          .then((r) => ({
-            data: (r?.data || []).filter((cp) => cp.badal_teacher_id),
+          .then((rpcRes) => ({
+            data: (rpcRes?.data || []).filter((cp) => cp.badal_teacher_id),
           }))
-          .catch(() => ({ data: [] })),
-      );
+          .catch(() => ({ data: [] }));
+      })
+      .catch(() => ({ data: [] }));
 
     // 3. teacher_leave_badals
     const leavesQuery = supabase
@@ -39939,34 +40114,82 @@ function TeacherPortal({
         setBadalAssignments(combined);
 
         // Fetch detailed profiles and progress for all these badal students
+        const baseProgress = Array.isArray(progressRes?.data)
+          ? progressRes.data
+          : [];
+        setBadalProgress(baseProgress);
+
         const studentIds = Array.from(seen);
         if (studentIds.length > 0) {
-          if (progressRes.data && progressRes.data.length > 0) {
-            setBadalProgress(progressRes.data);
-          } else {
-            supabase
-              .from("badal_progress")
-              .select("*")
-              .in("student_id", studentIds)
-              .order("week_date", { ascending: false })
-              .then(({ data: pData }) => {
-                if (pData) setBadalProgress(pData);
-              })
-              .catch(() => { });
-          }
+          supabase
+            .from("badal_progress")
+            .select("*")
+            .in("student_id", studentIds)
+            .order("week_date", { ascending: false })
+            .order("created_at", { ascending: false })
+            .then(({ data: pData }) => {
+              if (Array.isArray(pData) && pData.length > 0) {
+                setBadalProgress((prev) => {
+                  const byKey = new Map();
+                  [...pData, ...(prev || [])].forEach((row) => {
+                    const k = row?.id
+                      ? `id:${row.id}`
+                      : `${String(row?.student_id || "").trim().toLowerCase()}|${row?.week_date || ""}|${row?.teacher_id || ""}`;
+                    if (!byKey.has(k)) byKey.set(k, row);
+                  });
+                  return Array.from(byKey.values()).sort(
+                    (a, b) =>
+                      new Date(b.week_date || b.created_at || 0) -
+                        new Date(a.week_date || a.created_at || 0) ||
+                      new Date(b.created_at || 0) - new Date(a.created_at || 0),
+                  );
+                });
+              }
+            })
+            .catch(() => { });
 
           supabase
             .from(CHILD_PROFILES_TABLE)
             .select("*")
             .in("student_id", studentIds)
-            .then(({ data: cData }) => {
-              if (cData) {
+            .then(({ data: cData, error: cErr }) => {
+              if (!cErr && Array.isArray(cData) && cData.length > 0) {
                 setBadalStudentProfiles(
                   cData.map((c) => ({
                     ...c,
                     name: c.full_name || c.name || "",
                   })),
                 );
+              } else {
+                const idSet = new Set(
+                  studentIds.map((id) => String(id).trim().toLowerCase()),
+                );
+                supabase
+                  .rpc(
+                    sectionKibar
+                      ? "get_all_kibar_child_profiles"
+                      : "get_all_child_profiles",
+                  )
+                  .then(({ data: rpcData }) => {
+                    if (Array.isArray(rpcData)) {
+                      setBadalStudentProfiles(
+                        rpcData
+                          .filter((c) =>
+                            idSet.has(
+                              String(c.student_id || c.id || "")
+                                .trim()
+                                .toLowerCase(),
+                            ),
+                          )
+                          .map((c) => ({
+                            ...c,
+                            student_id: c.student_id || c.id,
+                            name: c.full_name || c.name || "",
+                          })),
+                      );
+                    }
+                  })
+                  .catch(() => { });
               }
             })
             .catch(() => { });
@@ -40101,50 +40324,91 @@ function TeacherPortal({
       notes: raw.notes || null,
       ...(todayAtt ? { attendance: todayAtt } : {}),
     };
-    const { data: existing } = await supabase
+    const { data: existingRows } = await supabase
       .from("badal_progress")
       .select("id")
       .eq("student_id", sidStr)
       .eq("week_date", weekDate)
-      .maybeSingle();
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const existing = existingRows?.[0] || null;
     let error;
+    let savedRow = null;
     if (existing) {
-      ({ error } = await supabase
+      const res = await supabase
         .from("badal_progress")
         .update(payload)
-        .eq("id", existing.id));
+        .eq("id", existing.id)
+        .select();
+      error = res.error;
+      savedRow = res.data?.[0] || null;
     } else {
-      ({ error } = await supabase.from("badal_progress").insert(payload));
+      const res = await supabase.from("badal_progress").insert(payload).select();
+      error = res.error;
+      savedRow = res.data?.[0] || null;
     }
     if (error) {
       if (onShowAction) onShowAction("error", error.message);
     } else {
       if (onShowAction) onShowAction("success", "Badal progress saved!");
+      const newEntry = savedRow || {
+        ...payload,
+        id: existing?.id || Date.now().toString(),
+        created_at: new Date().toISOString(),
+      };
+      const sidLower = sidStr.trim().toLowerCase();
       setBadalProgress((prev) => {
-        const newEntry = {
-          ...payload,
-          id: existing?.id || Date.now().toString(),
-          created_at: new Date().toISOString(),
-        };
-        if (existing) {
-          return prev.map((p) =>
-            String(p.student_id) === String(studentId) &&
-              String(p.week_date) === weekDate
+        const list = Array.isArray(prev) ? prev : [];
+        const hasMatch = list.some(
+          (p) =>
+            String(p.student_id || "").trim().toLowerCase() === sidLower &&
+            String(p.week_date) === weekDate,
+        );
+        if (hasMatch) {
+          return list.map((p) =>
+            String(p.student_id || "").trim().toLowerCase() === sidLower &&
+            String(p.week_date) === weekDate
               ? newEntry
               : p,
           );
         }
-        return [newEntry, ...prev];
+        return [newEntry, ...list];
+      });
+      setBadalTabProgress((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        if (
+          String(selectedBadalOriginal || "").trim().toLowerCase() !== sidLower &&
+          !list.some(
+            (p) => String(p.student_id || "").trim().toLowerCase() === sidLower,
+          )
+        ) {
+          return list;
+        }
+        const hasMatch = list.some(
+          (p) =>
+            String(p.student_id || "").trim().toLowerCase() === sidLower &&
+            String(p.week_date) === weekDate,
+        );
+        if (hasMatch) {
+          return list.map((p) =>
+            String(p.student_id || "").trim().toLowerCase() === sidLower &&
+            String(p.week_date) === weekDate
+              ? newEntry
+              : p,
+          );
+        }
+        return [newEntry, ...list];
       });
       setBadalProgressDraft((prev) => {
         const next = { ...prev };
         delete next[studentId];
         return next;
       });
-      /* BADAL FLOW: Notify the original teacher that badal progress was updated */
+      /* BADAL FLOW: Shift student to Badal teacher & notify original teacher */
       try {
         const sid = String(studentId);
         const student =
+          (universalStudents || []).find((s) => String(s.student_id) === sid) ||
           filteredStudents.find((s) => String(s.student_id) === sid) ||
           (schoolData?.students || []).find(
             (s) => String(s.student_id) === sid,
@@ -40153,9 +40417,103 @@ function TeacherPortal({
         const originalTeacherId =
           student?.original_teacher_id ||
           student?.muhaffiz_id ||
+          student?.teacher_id ||
           badalAssignments.find(
             (a) => String(a.student_id) === sid && a.status === "active",
-          )?.original_teacher_id;
+          )?.original_teacher_id ||
+          null;
+
+        const isSameAsOriginal =
+          originalTeacherId &&
+          (String(originalTeacherId).trim() === String(teacherId).trim() ||
+            currentTeacherIds.some(
+              (cid) => String(cid).trim() === String(originalTeacherId).trim(),
+            ));
+
+        if (!isSameAsOriginal) {
+          const CHILD_TABLE = sectionKibar
+            ? "kibar_child_profiles"
+            : "child_profiles";
+          const BADAL_TABLE = sectionKibar
+            ? "kibar_badal_assignments"
+            : "badal_assignments";
+          const childPatch = { badal_teacher_id: String(teacherId) };
+          if (!student?.original_teacher_id && originalTeacherId) {
+            childPatch.original_teacher_id = String(originalTeacherId);
+          }
+
+          await supabase
+            .from(CHILD_TABLE)
+            .update(childPatch)
+            .eq("student_id", sid)
+            .catch(() => {});
+
+          await supabase
+            .from(BADAL_TABLE)
+            .upsert(
+              {
+                student_id: sid,
+                teacher_id: String(teacherId),
+                original_teacher_id: originalTeacherId
+                  ? String(originalTeacherId)
+                  : null,
+                student_name: student?.name || student?.full_name || "Student",
+                status: "active",
+              },
+              { onConflict: "student_id" },
+            )
+            .catch(() => {});
+
+          if (sectionKibar) {
+            await supabase
+              .from("badal_assignments")
+              .upsert(
+                {
+                  student_id: sid,
+                  teacher_id: String(teacherId),
+                  original_teacher_id: originalTeacherId
+                    ? String(originalTeacherId)
+                    : null,
+                  student_name: student?.name || student?.full_name || "Student",
+                  status: "active",
+                },
+                { onConflict: "student_id" },
+              )
+              .catch(() => {});
+          }
+
+          // Update local state immediately so the Badal teacher sees the shifted student
+          // and the original teacher sees them in the Resume modal
+          setSchoolData((current) => ({
+            ...current,
+            students: (current.students || []).map((s) =>
+              String(s.student_id) === sid
+                ? {
+                    ...s,
+                    badal_teacher_id: String(teacherId),
+                    original_teacher_id:
+                      s.original_teacher_id || originalTeacherId || null,
+                  }
+                : s,
+            ),
+          }));
+          setAllSchoolStudents((prev) =>
+            (prev || []).map((s) =>
+              String(s.student_id) === sid
+                ? {
+                    ...s,
+                    badal_teacher_id: String(teacherId),
+                    original_teacher_id:
+                      s.original_teacher_id || originalTeacherId || null,
+                  }
+                : s,
+            ),
+          );
+          if (typeof loadPortalData === "function") {
+            loadPortalData(portalRole, user, null, { silent: true });
+          }
+        }
+
         if (originalTeacherId) {
           const childName = student?.name || "a child";
           const badalTeacherName =
@@ -40236,12 +40594,23 @@ function TeacherPortal({
         .from("badal_assignments")
         .update({ status: "inactive" })
         .eq("student_id", sid);
+      if (sectionKibar) {
+        await supabase
+          .from("kibar_badal_assignments")
+          .update({ status: "inactive" })
+          .eq("student_id", sid);
+      }
 
       // Optimistically update local state so UI reflects resume instantly
       setBadalAssignments((prev) =>
         (prev || []).filter((a) => String(a.student_id) !== sid),
       );
       setBadalStudentProfiles((prev) =>
+        (prev || []).map((s) =>
+          String(s.student_id) === sid ? { ...s, badal_teacher_id: null } : s,
+        ),
+      );
+      setAllSchoolStudents((prev) =>
         (prev || []).map((s) =>
           String(s.student_id) === sid ? { ...s, badal_teacher_id: null } : s,
         ),
@@ -43214,7 +43583,10 @@ function TeacherPortal({
                     )
                     : null;
                   const badalProgressData = badalProgress
-                    .filter((p) => String(p.student_id) === sid)
+                    .filter(
+                      (p) =>
+                        String(p.student_id || "").trim().toLowerCase() === sid,
+                    )
                     .sort(
                       (a, b) => new Date(b.created_at) - new Date(a.created_at),
                     );
@@ -43552,20 +43924,20 @@ function TeacherPortal({
                     <div className="mp-date-range-grid">
                       <div className="mp-date-range-field">
                         <label className="mp-date-range-label">
-                          <span>Month</span>
+                          <span>From Month</span>
                           <span
                             className="arabic-kanz"
                             style={{
                               fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
                             }}
                           >
-                            شهر
+                            من شهر
                           </span>
                         </label>
                         <select
                           className="mp-date-range-select kanz-font"
-                          value={activeFatemiMonth}
-                          onChange={handleGroupMonthChange}
+                          value={activeFatemiFromMonth}
+                          onChange={handleGroupFromMonthChange}
                           disabled={
                             selectedResultLocked || !canTeacherFillProgress
                           }
@@ -43605,7 +43977,7 @@ function TeacherPortal({
                           }}
                         >
                           {Array.from(
-                            { length: maxDaysInSelectedMonth },
+                            { length: maxDaysInFromMonth },
                             (_, i) => i + 1,
                           ).map((d) => (
                             <option
@@ -43616,6 +43988,37 @@ function TeacherPortal({
                               }}
                             >
                               {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="mp-date-range-field">
+                        <label className="mp-date-range-label">
+                          <span>Till Month</span>
+                          <span
+                            className="arabic-kanz"
+                            style={{
+                              fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                            }}
+                          >
+                            إلى شهر
+                          </span>
+                        </label>
+                        <select
+                          className="mp-date-range-select kanz-font"
+                          value={activeFatemiTillMonth}
+                          onChange={handleGroupTillMonthChange}
+                          disabled={
+                            selectedResultLocked || !canTeacherFillProgress
+                          }
+                          style={{
+                            fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
+                          }}
+                        >
+                          {FATEMI_MONTHS_1448.map((m) => (
+                            <option key={m.m} value={m.m}>
+                              {m.m}. {m.ar} ({m.en})
                             </option>
                           ))}
                         </select>
@@ -43645,7 +44048,7 @@ function TeacherPortal({
                           }}
                         >
                           {Array.from(
-                            { length: maxDaysInSelectedMonth },
+                            { length: maxDaysInTillMonth },
                             (_, i) => i + 1,
                           ).map((d) => (
                             <option
@@ -43683,8 +44086,9 @@ function TeacherPortal({
                           fontFamily: "'Al-Kanz','Kanz al Marjaan',serif",
                         }}
                       >
-                        {activeFatemiFromDate} إلى {activeFatemiTillDate}{" "}
-                        {activeFatemiMonthName}
+                        {activeFatemiFromMonth === activeFatemiTillMonth
+                          ? `${activeFatemiFromDate} إلى ${activeFatemiTillDate} ${activeFatemiTillMonthName}`
+                          : `${activeFatemiFromDate} ${activeFatemiFromMonthName} إلى ${activeFatemiTillDate} ${activeFatemiTillMonthName}`}
                       </span>
                     </div>
                   </div>
@@ -45931,74 +46335,113 @@ function TeacherPortal({
                   .filter((p) => {
                     const match =
                       String(p.user_id) === String(rawId) ||
+                      String(p.id) === String(rawId) ||
                       (p.full_name &&
                         normalizeText(p.full_name) ===
                         normalizeText(teacherIdentity));
-                    return match && p.user_id;
+                    return match && (p.user_id || p.id);
                   })
                   .forEach((p) => {
-                    if (!allUserIds.includes(String(p.user_id)))
+                    if (p.user_id && !allUserIds.includes(String(p.user_id)))
                       allUserIds.push(String(p.user_id));
+                    if (p.id && !allUserIds.includes(String(p.id)))
+                      allUserIds.push(String(p.id));
                   });
 
+                const idMatchesSet = new Set(
+                  allUserIds.map((uid) => String(uid).trim().toLowerCase()),
+                );
+                const matchesTeacherId = (val) =>
+                  Boolean(val) &&
+                  idMatchesSet.has(String(val).trim().toLowerCase());
+
+                const today = new Date().toISOString().slice(0, 10);
                 const myBadalStudents = [];
                 const seenBadal = new Set();
+                const addBadalStudent = (s) => {
+                  if (!s?.student_id) return;
+                  const sid = String(s.student_id);
+                  const sidNorm = sid.trim().toLowerCase();
+                  if (seenBadal.has(sidNorm)) return;
+                  seenBadal.add(sidNorm);
+                  myBadalStudents.push({
+                    student: s,
+                    student_id: sid,
+                    type: "badal",
+                    original_teacher_id:
+                      s.original_teacher_id || s.muhaffiz_id || s.teacher_id,
+                    badalTeacherInfo: null,
+                  });
+                };
+
                 (filteredStudents || []).forEach((s) => {
-                  if (
-                    s.badal_teacher_id &&
-                    allUserIds.some(
-                      (uid) => String(s.badal_teacher_id) === String(uid),
-                    )
-                  ) {
-                    const sid = String(s.student_id);
-                    if (!seenBadal.has(sid)) {
-                      seenBadal.add(sid);
-                      myBadalStudents.push({
-                        student: s,
-                        student_id: sid,
-                        type: "badal",
-                        original_teacher_id:
-                          s.original_teacher_id || s.muhaffiz_id,
-                        badalTeacherInfo: null,
-                      });
-                    }
+                  if (matchesTeacherId(s.badal_teacher_id)) {
+                    addBadalStudent(s);
                   }
                 });
                 (badalStudentProfiles || []).forEach((s) => {
+                  if (matchesTeacherId(s.badal_teacher_id)) {
+                    addBadalStudent(s);
+                  }
+                });
+                (universalStudents || []).forEach((s) => {
+                  if (matchesTeacherId(s.badal_teacher_id)) {
+                    addBadalStudent(s);
+                  }
+                });
+                (badalAssignments || []).forEach((a) => {
                   if (
-                    s.badal_teacher_id &&
-                    allUserIds.some(
-                      (uid) => String(s.badal_teacher_id) === String(uid),
-                    )
+                    a?.status !== "inactive" &&
+                    matchesTeacherId(a?.teacher_id || a?.badal_teacher_id)
                   ) {
-                    const sid = String(s.student_id);
-                    if (!seenBadal.has(sid)) {
-                      seenBadal.add(sid);
-                      myBadalStudents.push({
-                        student: s,
+                    const sid = String(a.student_id || "");
+                    const matched =
+                      (universalStudents || []).find(
+                        (s) =>
+                          String(s.student_id || "").trim().toLowerCase() ===
+                          sid.trim().toLowerCase(),
+                      ) ||
+                      (badalStudentProfiles || []).find(
+                        (s) =>
+                          String(s.student_id || "").trim().toLowerCase() ===
+                          sid.trim().toLowerCase(),
+                      ) || {
                         student_id: sid,
-                        type: "badal",
-                        original_teacher_id:
-                          s.original_teacher_id || s.muhaffiz_id,
-                        badalTeacherInfo: null,
-                      });
+                        name: a.student_name || "Student",
+                        original_teacher_id: a.original_teacher_id || null,
+                        badal_teacher_id: a.teacher_id || a.badal_teacher_id,
+                      };
+                    addBadalStudent(matched);
+                  }
+                });
+                (badalProgress || []).forEach((p) => {
+                  const isTodayEntry =
+                    p.week_date === today ||
+                    (p.created_at && p.created_at.slice(0, 10) === today);
+                  if (isTodayEntry && matchesTeacherId(p.teacher_id)) {
+                    const sid = String(p.student_id || "");
+                    const matched = (universalStudents || []).find(
+                      (s) =>
+                        String(s.student_id || "").trim().toLowerCase() ===
+                        sid.trim().toLowerCase(),
+                    );
+                    if (
+                      matched &&
+                      !matchesTeacherId(
+                        matched.original_teacher_id || matched.muhaffiz_id,
+                      )
+                    ) {
+                      addBadalStudent(matched);
                     }
                   }
                 });
+
                 const originalStudentsList = (universalStudents || [])
-                  .filter((s) =>
-                    allUserIds.some(
-                      (uid) =>
-                        String(s.original_teacher_id || s.muhaffiz_id) ===
-                        String(uid),
-                    ),
-                  )
                   .filter(
                     (s) =>
-                      !allUserIds.some(
-                        (uid) =>
-                          String(s.badal_teacher_id || "") === String(uid),
-                      ),
+                      matchesTeacherId(
+                        s.original_teacher_id || s.muhaffiz_id || s.teacher_id,
+                      ) && !matchesTeacherId(s.badal_teacher_id),
                   )
                   .map((s) => {
                     const badalTeacherInfo =
@@ -46013,17 +46456,17 @@ function TeacherPortal({
                       student_id: s.student_id,
                       type: "original",
                       original_teacher_id:
-                        s.original_teacher_id || s.muhaffiz_id,
+                        s.original_teacher_id || s.muhaffiz_id || s.teacher_id,
                       badalTeacherInfo,
                     };
                   });
                 const allTabs = [...myBadalStudents, ...originalStudentsList];
-                const today = new Date().toISOString().slice(0, 10);
                 const filledTodayByMe = (sid) =>
                   badalProgress.some(
                     (p) =>
-                      String(p.student_id) === String(sid) &&
-                      String(p.teacher_id) === String(rawId) &&
+                      String(p.student_id || "").trim().toLowerCase() ===
+                        String(sid || "").trim().toLowerCase() &&
+                      matchesTeacherId(p.teacher_id) &&
                       (p.week_date === today ||
                         (p.created_at && p.created_at.slice(0, 10) === today)),
                   );
@@ -46086,17 +46529,44 @@ function TeacherPortal({
                                       setBadalTabAttendance({});
                                     } else {
                                       setSelectedBadalOriginal(sid);
+                                      setBadalTabProgress([]);
                                       setBadalTabLoading(true);
+                                      const queryIds = Array.from(
+                                        new Set(
+                                          [
+                                            sid,
+                                            student?.student_id,
+                                            student?.its,
+                                            student?.id,
+                                            sInfo?.student_id,
+                                            sInfo?.its,
+                                            sInfo?.id,
+                                          ]
+                                            .filter(Boolean)
+                                            .map((v) => String(v).trim()),
+                                        ),
+                                      );
                                       supabase
                                         .from("badal_progress")
                                         .select("*")
-                                        .eq("student_id", String(sid))
+                                        .in(
+                                          "student_id",
+                                          queryIds.length > 0 ? queryIds : [sid],
+                                        )
                                         .order("week_date", {
+                                          ascending: false,
+                                        })
+                                        .order("created_at", {
                                           ascending: false,
                                         })
                                         .then(({ data }) => {
                                           setBadalTabLoading(false);
-                                          if (data) setBadalTabProgress(data);
+                                          setBadalTabProgress(
+                                            Array.isArray(data) ? data : [],
+                                          );
+                                        })
+                                        .catch(() => {
+                                          setBadalTabLoading(false);
                                         });
                                       fetchStudentAttendance({
                                         section: sectionKibar ? "kibar" : "atfal",
@@ -46210,12 +46680,53 @@ function TeacherPortal({
                             const sid = String(selectedItem.student_id);
                             const student = selectedItem.student;
                             const sidKey = sid.trim().toLowerCase();
-                            const displayData =
-                              badalTabProgress.length > 0 &&
-                                String(badalTabProgress[0]?.student_id) ===
-                                String(sid)
+                            const studentCandidateIds = new Set(
+                              [
+                                sid,
+                                student?.student_id,
+                                student?.its,
+                                student?.id,
+                              ]
+                                .filter(Boolean)
+                                .map((v) => String(v).trim().toLowerCase()),
+                            );
+                            const tabEntriesForStudent = (
+                              Array.isArray(badalTabProgress)
                                 ? badalTabProgress
-                                : [];
+                                : []
+                            ).filter((p) =>
+                              studentCandidateIds.has(
+                                String(p.student_id || "").trim().toLowerCase(),
+                              ),
+                            );
+                            const cachedEntriesForStudent = (
+                              Array.isArray(badalProgress) ? badalProgress : []
+                            ).filter((p) =>
+                              studentCandidateIds.has(
+                                String(p.student_id || "").trim().toLowerCase(),
+                              ),
+                            );
+                            const mergedByKey = new Map();
+                            [
+                              ...tabEntriesForStudent,
+                              ...cachedEntriesForStudent,
+                            ].forEach((entry) => {
+                              const k = entry?.week_date
+                                ? `${String(entry?.student_id || "").trim().toLowerCase()}|${entry.week_date}|${String(entry?.teacher_id || "").trim().toLowerCase()}`
+                                : entry?.id
+                                  ? `id:${entry.id}`
+                                  : `${String(entry?.student_id || "").trim().toLowerCase()}|${entry?.created_at || ""}`;
+                              if (!mergedByKey.has(k)) mergedByKey.set(k, entry);
+                            });
+                            const displayData = Array.from(
+                              mergedByKey.values(),
+                            ).sort(
+                              (a, b) =>
+                                new Date(b.week_date || b.created_at || 0) -
+                                  new Date(a.week_date || a.created_at || 0) ||
+                                new Date(b.created_at || 0) -
+                                  new Date(a.created_at || 0),
+                            );
                             const safeParse = (v) => {
                               if (!v) return null;
                               try {
@@ -46347,7 +46858,7 @@ function TeacherPortal({
                               .slice(0, 10);
                             const hasTodayEntry = displayData.some(
                               (p) =>
-                                String(p.teacher_id) === String(rawId) &&
+                                matchesTeacherId(p.teacher_id) &&
                                 (p.week_date === currentWeek ||
                                   (p.created_at &&
                                     p.created_at.slice(0, 10) ===

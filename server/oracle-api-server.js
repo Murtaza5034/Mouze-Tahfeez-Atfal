@@ -8,6 +8,7 @@ import http from "http";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import dotenv from "dotenv";
+import { isAllowedOrigin } from "../lib/corsSecurity.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,7 +50,7 @@ function serveStaticDist(req, res, pathname) {
 
   const relPath = decodedPath === "/" ? "index.html" : decodedPath.replace(/^\/+/, "");
   let targetPath = path.resolve(DIST_DIR, relPath);
-  if (!targetPath.startsWith(DIST_DIR)) return false;
+  if (targetPath !== DIST_DIR && !targetPath.startsWith(DIST_DIR + path.sep)) return false;
 
   if (fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()) {
     targetPath = path.join(targetPath, "index.html");
@@ -128,19 +129,30 @@ async function getHandler(relPath) {
 }
 
 function parseBody(req) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (req.method === "GET" || req.method === "HEAD") {
       resolve(undefined);
       return;
     }
     const chunks = [];
     let totalBytes = 0;
+    let aborted = false;
     const MAX_BYTES = 25 * 1024 * 1024; // 25MB limit for media/PDF uploads
     req.on("data", (chunk) => {
+      if (aborted) return;
       totalBytes += chunk.length;
-      if (totalBytes <= MAX_BYTES) chunks.push(chunk);
+      if (totalBytes > MAX_BYTES) {
+        aborted = true;
+        const err = new Error("Payload too large");
+        err.statusCode = 413;
+        req.destroy();
+        reject(err);
+        return;
+      }
+      chunks.push(chunk);
     });
     req.on("end", () => {
+      if (aborted) return;
       const raw = Buffer.concat(chunks).toString("utf8");
       if (!raw) {
         resolve(undefined);
@@ -155,20 +167,50 @@ function parseBody(req) {
       }
       resolve(raw);
     });
-    req.on("error", () => resolve(undefined));
+    req.on("error", () => {
+      if (!aborted) resolve(undefined);
+    });
   });
 }
 
 function setCorsHeaders(req, res) {
-  const origin = req.headers.origin || "*";
-  res.setHeader("Access-Control-Allow-Origin", origin);
+  const origin = req.headers.origin || "";
   res.setHeader("Vary", "Origin");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
+
+  if (origin && isAllowedOrigin(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Requested-With, X-Cron-Secret"
+    "Content-Type, Authorization, X-Requested-With, X-Cron-Secret, X-Section"
   );
-  res.setHeader("Access-Control-Allow-Credentials", "true");
+}
+
+const apiRateBuckets = new Map();
+function checkApiRateLimit(ip, pathname) {
+  const isSensitive =
+    pathname === "/api/reset-password" ||
+    pathname === "/api/submit-admission" ||
+    pathname === "/api/portal-proxy";
+  if (!isSensitive) return true;
+  const key = `${ip}:${pathname}`;
+  const now = Date.now();
+  const windowMs = 60 * 1000;
+  const maxReq = pathname === "/api/reset-password" ? 10 : 30;
+  const rec = apiRateBuckets.get(key);
+  if (!rec || now > rec.resetAt) {
+    apiRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (rec.count >= maxReq) return false;
+  rec.count += 1;
+  return true;
 }
 
 function enhanceRes(res) {
@@ -204,6 +246,14 @@ function enhanceRes(res) {
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(req, res);
 
+  const reqOrigin = req.headers.origin || "";
+  if (reqOrigin && !isAllowedOrigin(reqOrigin)) {
+    res.statusCode = 403;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ success: false, error: "Forbidden origin" }));
+    return;
+  }
+
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
     res.end();
@@ -212,6 +262,18 @@ const server = http.createServer(async (req, res) => {
 
   const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   let pathname = parsedUrl.pathname.replace(/\/+$/, "") || "/";
+
+  const clientIp = String(
+    req.headers["x-forwarded-for"]?.split(",")[0] ||
+    req.socket?.remoteAddress ||
+    "unknown"
+  ).trim();
+  if (!checkApiRateLimit(clientIp, pathname)) {
+    res.statusCode = 429;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ success: false, error: "Too many requests. Please slow down." }));
+    return;
+  }
 
   if (pathname === "/health" || pathname === "/api/health") {
     res.setHeader("Content-Type", "application/json");
@@ -252,10 +314,11 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     console.error(`[Oracle API] Error in ${pathname}:`, err);
     if (!res.headersSent) {
-      res.statusCode = 500;
+      res.statusCode = err?.statusCode || 500;
       res.setHeader("Content-Type", "application/json");
     }
-    res.end(JSON.stringify({ success: false, error: err?.message || "Internal Oracle API error" }));
+    const safeMsg = err?.statusCode && err.statusCode < 500 ? err.message : "Internal server error";
+    res.end(JSON.stringify({ success: false, error: safeMsg }));
   }
 });
 

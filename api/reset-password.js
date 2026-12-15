@@ -3,6 +3,23 @@ import { getAuth } from 'firebase-admin/auth';
 import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { isAllowedOrigin, setSecurityAndCorsHeaders } from '../lib/corsSecurity.js';
+
+const resetRateBuckets = new Map();
+const RESET_WINDOW_MS = 15 * 60 * 1000;
+const RESET_MAX_ATTEMPTS = 8;
+
+function checkResetRateLimit(key) {
+  const now = Date.now();
+  const rec = resetRateBuckets.get(key);
+  if (!rec || now > rec.resetAt) {
+    resetRateBuckets.set(key, { count: 1, resetAt: now + RESET_WINDOW_MS });
+    return true;
+  }
+  if (rec.count >= RESET_MAX_ATTEMPTS) return false;
+  rec.count += 1;
+  return true;
+}
 
 const FALLBACK_SA = {
   type: "service_account",
@@ -72,16 +89,29 @@ function getAdminAuth() {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  setSecurityAndCorsHeaders(req, res);
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+
+  const origin = req.headers?.origin || "";
+  if (origin && !isAllowedOrigin(origin)) {
+    return res.status(403).json({ error: "Forbidden origin" });
+  }
 
   if (req.method === "OPTIONS") {
-    return res.status(200).end();
+    return res.status(204).end();
   }
 
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  const clientIp = String(
+    req.headers?.["x-forwarded-for"]?.split(",")[0] ||
+    req.socket?.remoteAddress ||
+    "unknown"
+  ).trim();
+  if (!checkResetRateLimit(`ip:${clientIp}`)) {
+    return res.status(429).json({ error: "Too many password reset attempts. Please try again later." });
   }
 
   try {
@@ -100,8 +130,14 @@ export default async function handler(req, res) {
     if (!targetEmail && !targetUserId) {
       return res.status(400).json({ error: "target_email or target_user_id required" });
     }
-    if (!newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: "Password must be at least 6 characters" });
+    if (targetEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(targetEmail)) {
+      return res.status(400).json({ error: "Invalid email format" });
+    }
+    if (!newPassword || newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: "Password must be between 6 and 128 characters" });
+    }
+    if (targetEmail && !checkResetRateLimit(`email:${targetEmail}`)) {
+      return res.status(429).json({ error: "Too many password reset attempts for this account. Please try again later." });
     }
 
     const auth = getAdminAuth();
@@ -151,6 +187,6 @@ export default async function handler(req, res) {
     }
   } catch (err) {
     console.error("Reset password error:", err);
-    return res.status(500).json({ error: err.message || "Failed to update password" });
+    return res.status(500).json({ error: "Failed to update password" });
   }
 }

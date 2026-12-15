@@ -1624,23 +1624,29 @@ export function loadTeacherProfiles() {
 }
 loadTeacherProfiles();
 
+import { getPrisma } from '../lib/prisma.js';
+
+async function getPrismaForBot() {
+  if (!process.env.DATABASE_URL && !process.env.DATABASE_URL_POOLED && !process.env.POSTGRES_URL) {
+    process.env.DATABASE_URL = 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
+  }
+  return getPrisma();
+}
+
 let isSyncingPostgres = false;
 export async function syncFromPostgres() {
   if (isSyncingPostgres) return;
   isSyncingPostgres = true;
-  let client = null;
   try {
-    const pgMod = await import('pg').catch(() => null);
-    if (!pgMod) return;
-    const pg = pgMod.default || pgMod;
-    const dbUrl = process.env.DATABASE_URL || 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
-    client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 10000 });
-    await client.connect();
+    const prisma = await getPrismaForBot();
 
     // 1. Sync child profiles (replace stale seed entries with authoritative live PostgreSQL state)
-    const stuRes = await client.query("SELECT doc_id, data FROM atfal_records WHERE table_name = 'child_profiles'");
+    const childRows = await prisma.atfalRecord.findMany({
+      where: { table_name: 'child_profiles' },
+      select: { doc_id: true, data: true }
+    });
     const pgRosterByKey = new Map();
-    for (const row of stuRes.rows) {
+    for (const row of childRows) {
       const d = row.data || {};
       const prog = String(d.program || '').toLowerCase();
       const sec = String(d.section || 'atfal').toLowerCase();
@@ -1690,7 +1696,7 @@ export async function syncFromPostgres() {
       firestoreStudentsMap.set(s.student_id, s);
       firestoreStudentsMap.set(s.its, s);
     }
-    if (stuRes.rows.length > 0) {
+    if (childRows.length > 0) {
       const freshRoster = Array.from(pgRosterByKey.values());
       embeddedRoster.length = 0;
       embeddedRoster.push(...freshRoster);
@@ -1699,11 +1705,14 @@ export async function syncFromPostgres() {
       }
       assignmentSnapshotSeeded = true;
     }
-    console.log(`[WHATSAPP BOT] 🐘 Synced ${stuRes.rows.length} students directly from PostgreSQL! (Total in roster: ${embeddedRoster.length})`);
+    console.log(`[WHATSAPP BOT] 🐘 Synced ${childRows.length} students directly from PostgreSQL! (Total in roster: ${embeddedRoster.length})`);
 
     // 2. Sync teacher profiles
-    const tRes = await client.query("SELECT doc_id, data FROM atfal_records WHERE table_name = 'teacher_profiles'");
-    for (const row of tRes.rows) {
+    const teacherRows = await prisma.atfalRecord.findMany({
+      where: { table_name: 'teacher_profiles' },
+      select: { doc_id: true, data: true }
+    });
+    for (const row of teacherRows) {
       const d = row.data || {};
       const name = d.full_name || d.name || '';
       if (!name) continue;
@@ -1757,16 +1766,22 @@ export async function syncFromPostgres() {
         }
       }
     }
-    console.log(`[WHATSAPP BOT] 🐘 Synced ${tRes.rows.length} teacher profiles directly from PostgreSQL! (Total: ${teacherProfilesList.length})`);
+    console.log(`[WHATSAPP BOT] 🐘 Synced ${teacherRows.length} teacher profiles directly from PostgreSQL! (Total: ${teacherProfilesList.length})`);
 
     // 3. Sync latest mark progress & weekly_results from PostgreSQL
-    const resResult = await client.query(`
-      SELECT data FROM atfal_records 
-      WHERE table_name = 'weekly_results' 
-      ORDER BY COALESCE(data->>'week_date', data->>'till_date', '') ASC, created_at ASC
-    `);
+    const resultRows = await prisma.atfalRecord.findMany({
+      where: { table_name: 'weekly_results' },
+      select: { data: true, created_at: true },
+      orderBy: { created_at: 'asc' }
+    });
+    resultRows.sort((a, b) => {
+      const da = String(a.data?.week_date || a.data?.till_date || '');
+      const db = String(b.data?.week_date || b.data?.till_date || '');
+      if (da !== db) return da.localeCompare(db);
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
     let progressCount = 0;
-    for (const row of resResult.rows) {
+    for (const row of resultRows) {
       const d = row.data || {};
       const sid = String(d.student_id || d.studentId || d.id || '').trim();
       const its = String(d.its || d.its_id || '').trim();
@@ -1775,9 +1790,10 @@ export async function syncFromPostgres() {
       saveWeeklyResultRecord(d);
 
       // Update matching student in embeddedRoster
-      const sMatch = embeddedRoster.find(item => 
-        (sid && (item.student_id === sid || item.id === sid)) ||
-        (its && String(item.its) === its)
+      const sidLower = sid.toLowerCase();
+      const sMatch = embeddedRoster.find(item =>
+        (sid && (String(item.student_id || '').trim().toLowerCase() === sidLower || String(item.id || '').trim().toLowerCase() === sidLower)) ||
+        (its && String(item.its || '').trim() === its)
       );
       if (sMatch) {
         if (d.wusool_juz) sMatch.juz = String(d.wusool_juz).trim();
@@ -1791,15 +1807,9 @@ export async function syncFromPostgres() {
     }
     recalculateAllRanks();
     console.log(`[WHATSAPP BOT] 📈 Synced ${progressCount} mark progress records from PostgreSQL!`);
-
-    await client.end().catch(() => {});
-    client = null;
   } catch (err) {
     console.warn('[POSTGRES-SYNC-WARN]:', err.message);
   } finally {
-    if (client) {
-      await client.end().catch(() => {});
-    }
     isSyncingPostgres = false;
   }
 }
@@ -2235,13 +2245,7 @@ export function buildTeacherClassAttendanceSummary(teacher, dateStr = '') {
     let statusLabel = 'Not Marked';
     let statusEmoji = '⏳';
 
-    if (lvRec && /approved|pending/i.test(lvRec.status)) {
-      leave++;
-      leaveNames.push(s.name);
-      status = 'Leave';
-      statusLabel = 'Leave';
-      statusEmoji = '📝';
-    } else if (attRec) {
+    if (attRec) {
       const st = String(attRec.status || '').toLowerCase();
       if (st.includes('absent')) {
         absent++;
@@ -2262,6 +2266,12 @@ export function buildTeacherClassAttendanceSummary(teacher, dateStr = '') {
         statusLabel = 'Present';
         statusEmoji = '✅';
       }
+    } else if (lvRec && /approved|pending/i.test(lvRec.status)) {
+      leave++;
+      leaveNames.push(s.name);
+      status = 'Leave';
+      statusLabel = 'Leave';
+      statusEmoji = '📝';
     } else {
       pending++;
       pendingNames.push(s.name);
@@ -2420,35 +2430,19 @@ export async function sendTeacherSelfAttendanceReminder(teacher, targetJid, send
 }
 
 /**
- * Sends Schedule 2: 10:00 PM eLearning Entry Reminder & Today's Marked Class Attendance Summary.
+ * Sends Schedule 2: 10:00 PM eLearning Entry & Student Attendance Reminder.
  */
 export async function sendTeacherElearningAttendanceReminder(teacher, targetJid, senderPhone = '') {
-  try {
-    await syncTodayAttendanceFromFirestore();
-  } catch (_) {}
   const ist = getISTDateParts();
-  const summary = buildTeacherClassAttendanceSummary(teacher, ist.dateKey);
-
-  const dayName = summary.dayName || ist.dayName || ist.weekday;
-  const dateDisplay = summary.dateDisplay || ist.dateDisplay;
-
-  let studentLines = '';
-  if (summary.studentRecords && summary.studentRecords.length > 0) {
-    studentLines = summary.studentRecords
-      .map(s => `• *${s.name}:* ${s.statusEmoji} ${s.statusLabel}`)
-      .join('\n');
-  } else {
-    studentLines = '_No allocated students found for your group._';
-  }
+  const dayName = ist.dayName || ist.weekday;
+  const dateDisplay = ist.dateDisplay;
+  const teacherName = teacher?.name || 'Teacher';
 
   const text =
     `📅 *${dayName}, ${dateDisplay}*\n` +
-    `*Attendance summary of your group child*\n\n` +
-    `${studentLines}\n\n` +
-    `📊 *Total:* *${summary.totalStudents}* | ✅ *Present:* *${summary.presentCount}* | ❌ *Absent:* *${summary.absentCount}*` +
-    (summary.leaveCount > 0 ? ` | 📝 *Leave:* *${summary.leaveCount}*` : '') +
-    (summary.pendingCount > 0 ? ` | ⏳ *Unmarked:* *${summary.pendingCount}*` : '') +
-    `\n\nKindly ensure daily Sabaq & Murajah entries are submitted.\n` +
+    `*${teacherName}*,\n\n` +
+    `Kindly remember to submit today's *eLearning entry* and mark your *students' attendance* through the app.\n` +
+    `_If already completed, please ignore this message._\n\n` +
     `Shukran.`;
 
   return await sendWhatsAppMessage(targetJid, { text }, senderPhone);
@@ -2494,16 +2488,6 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
       if (!rec || !rec.teacherId) continue;
       const rawRecName = rec.teacherName || '';
       if (!isActiveAtfalTeacher(rawRecName) || rec.section === 'kibar') continue;
-      const profile = teacherProfilesById.get(rec.teacherId) ||
-        teacherProfilesByName.get(normalizeTeacherName(rec.teacherName)) || {
-          id: rec.teacherId,
-          name: rec.teacherName,
-          phone: rec.phone,
-          role: rec.role,
-          email: rec.teacherEmail
-        };
-      if (!isActiveAtfalTeacher(profile.name) || profile.section === 'kibar') continue;
-
       // Resolve real mobile phone number (prefer mobile over LID to prevent duplicate LID+phone shoots)
       let resolvedPhone = cleanPhone(rec.phone || '');
       if ((!resolvedPhone || resolvedPhone.length < 10) && phoneOrLid) {
@@ -2514,6 +2498,17 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
           resolvedPhone = cleanPhone(phoneOrLid);
         }
       }
+      const phone10Early = resolvedPhone && resolvedPhone.length >= 10 ? resolvedPhone.slice(-10) : '';
+      const profile = teacherProfilesById.get(rec.teacherId) ||
+        (phone10Early ? teacherProfilesByPhone.get(phone10Early) : null) ||
+        teacherProfilesByName.get(normalizeTeacherName(rec.teacherName)) || {
+          id: rec.teacherId,
+          name: rec.teacherName,
+          phone: rec.phone,
+          role: rec.role,
+          email: rec.teacherEmail
+        };
+      if (!isActiveAtfalTeacher(profile.name) || profile.section === 'kibar') continue;
       if (!resolvedPhone && profile.cleanPhone) resolvedPhone = profile.cleanPhone;
       if (!resolvedPhone && profile.cleanWhatsApp) resolvedPhone = profile.cleanWhatsApp;
 
@@ -2602,11 +2597,6 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
     // 2. Check Schedule 2: 10:00 PM IST (22:00)
     const isTimeForElearning = forceSchedule === 'elearning_summary' || (isMonToSat && ist.hour === 22 && (ist.minute === 0 || ist.minute === 1));
     if (isTimeForElearning) {
-      // Pre-sync attendance once for all teachers so each individual call doesn't re-query Firestore over network!
-      try {
-        await syncTodayAttendanceFromFirestore();
-      } catch (_) {}
-
       for (const item of teachersToNotify) {
         const { teacher, targetPhone, phone10, normName } = item;
         const phoneKey = phone10 ? `${ist.dateKey}:elearning:phone:${phone10}` : null;
@@ -2634,9 +2624,9 @@ export async function checkAndSendTeacherDailySchedules(options = {}) {
           try {
             await sendTeacherElearningAttendanceReminder(teacher, jid, targetPhone);
             elearningCount++;
-            console.log(`[TEACHER-CRON] 🌙 Sent 10:00 PM eLearning & attendance summary to ${teacher.name} (${jid})`);
+            console.log(`[TEACHER-CRON] 🌙 Sent 10:00 PM eLearning & attendance reminder to ${teacher.name} (${jid})`);
           } catch (err) {
-            console.warn(`[TEACHER-CRON-ERR] Failed to send 10:00 PM summary to ${jid}:`, err.message);
+            console.warn(`[TEACHER-CRON-ERR] Failed to send 10:00 PM reminder to ${jid}:`, err.message);
           }
         }
       }
@@ -2926,17 +2916,22 @@ export function loadTodayAttendance() {
 }
 loadTodayAttendance();
 
-export function saveAttendanceRecord(key, record) {
-  if (!key) return;
-  latestAttendanceMap.set(key, record);
+export function flushAttendanceToDisk() {
   try {
-    let diskData = {};
-    if (fs.existsSync(WA_ATTENDANCE_PATH)) {
-      diskData = JSON.parse(fs.readFileSync(WA_ATTENDANCE_PATH, 'utf8') || '{}');
+    const diskData = {};
+    for (const [k, v] of latestAttendanceMap.entries()) {
+      diskData[k] = v;
     }
-    diskData[key] = record;
     fs.writeFileSync(WA_ATTENDANCE_PATH, JSON.stringify(diskData, null, 2));
   } catch (_) { }
+}
+
+export function saveAttendanceRecord(key, record, deferDisk = false) {
+  if (!key) return;
+  latestAttendanceMap.set(key, record);
+  if (!deferDisk) {
+    flushAttendanceToDisk();
+  }
 }
 
 export function getStoredAttendanceRecord(key) {
@@ -3020,6 +3015,7 @@ export function findStudentAttendance(student, phone, targetDate = '') {
 
   const rec = (
     (sId ? getStoredAttendanceRecord(`id:${sId}`) : null) ||
+    (sId ? getStoredAttendanceRecord(`id:${sId.toLowerCase()}`) : null) ||
     (its ? getStoredAttendanceRecord(`its:${its}`) : null) ||
     (p ? getStoredAttendanceRecord(`phone:${p}`) : null) ||
     (name ? getStoredAttendanceRecord(`name:${name}`) : null) ||
@@ -3049,74 +3045,106 @@ export async function syncTodayAttendanceFromFirestore() {
   const todayKey = ist.dateKey; // e.g. 2026-11-13
   const todayDisplay = ist.dateDisplay; // e.g. 13/11/2026
 
-  // 1. Sync from PostgreSQL first (for Oracle VPS production)
+  // 1. Sync from PostgreSQL via Prisma (authoritative live DB)
   try {
-    const pgMod = await import('pg').catch(() => null);
-    if (pgMod) {
-      const pg = pgMod.default || pgMod;
-      const dbUrl = process.env.DATABASE_URL || 'postgresql://mauze_admin:MauzeTahfeez2026_SecureDb@127.0.0.1:5432/mauze_tahfeez';
-      const client = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 3000 });
-      await client.connect();
+    const prisma = await getPrismaForBot();
 
-      // Today's student attendance
-      const attRes = await client.query(
-        "SELECT student_id, attendance_date, status, time FROM student_daily_attendance WHERE attendance_date IN ($1, $2)",
-        [todayKey, todayDisplay]
+    const attRows = await prisma.studentDailyAttendance.findMany({
+      where: { attendance_date: { in: [todayKey, todayDisplay] } },
+      select: { student_id: true, attendance_date: true, status: true, time: true }
+    });
+
+    for (const row of attRows) {
+      const sid = String(row.student_id || '').trim();
+      if (!sid) continue;
+      const sidLower = sid.toLowerCase();
+      const status = /absent/i.test(row.status) ? 'Absent' : (/leave|uzur/i.test(row.status) ? 'Leave' : 'Present');
+      const statusEmoji = status === 'Absent' ? '❌' : (status === 'Leave' ? '📝' : '✅');
+      const record = {
+        status,
+        statusEmoji,
+        date: row.attendance_date,
+        studentId: sid,
+        time: row.time || '',
+        updatedAt: Date.now()
+      };
+      const s = embeddedRoster.find(item =>
+        String(item.student_id || '').trim().toLowerCase() === sidLower ||
+        String(item.id || '').trim().toLowerCase() === sidLower ||
+        String(item.its || '').trim().toLowerCase() === sidLower
       );
-      for (const row of attRes.rows) {
-        const sid = row.student_id;
-        const status = /absent/i.test(row.status) ? 'Absent' : (/leave|uzur/i.test(row.status) ? 'Leave' : 'Present');
-        const statusEmoji = status === 'Absent' ? '❌' : (status === 'Leave' ? '📝' : '✅');
-        const record = {
-          status,
-          statusEmoji,
-          date: row.attendance_date,
-          studentId: sid,
-          time: row.time || '',
-          updatedAt: Date.now()
-        };
-        const s = embeddedRoster.find(item => item.student_id === sid || item.id === sid);
-        if (s) {
-          record.name = s.name;
-          record.its = s.its;
-          record.phone = cleanPhone(s.phone);
+      if (s) {
+        record.name = s.name;
+        record.its = s.its;
+        record.phone = cleanPhone(s.phone);
+        const rosterId = String(s.student_id || s.id || '').trim();
+        if (rosterId) {
+          saveAttendanceRecord(`id:${rosterId}`, record, true);
+          saveAttendanceRecord(`id:${rosterId.toLowerCase()}`, record, true);
         }
-        if (record.studentId) saveAttendanceRecord(`id:${record.studentId}`, record);
-        if (record.its) saveAttendanceRecord(`its:${record.its}`, record);
-        if (record.phone) saveAttendanceRecord(`phone:${record.phone}`, record);
-        if (record.name) saveAttendanceRecord(`name:${record.name.toLowerCase()}`, record);
       }
-
-      // Today's student leaves
-      const lvRes = await client.query(
-        "SELECT doc_id, data FROM atfal_records WHERE table_name = 'student_leaves' AND (data->>'date' IN ($1, $2) OR (data->>'start_date' <= $1 AND data->>'end_date' >= $1))",
-        [todayKey, todayDisplay]
-      );
-      for (const row of lvRes.rows) {
-        const d = row.data || {};
-        const sid = d.student_id || row.doc_id;
-        const lvRecord = {
-          status: d.status || 'Approved',
-          date: d.date || todayKey,
-          reason: d.reason || '',
-          studentId: sid
-        };
-        const s = embeddedRoster.find(item => item.student_id === sid || item.id === sid || (d.its && String(item.its) === String(d.its)));
-        if (s) {
-          lvRecord.name = s.name;
-          lvRecord.its = s.its;
-          lvRecord.phone = cleanPhone(s.phone);
-        }
-        if (lvRecord.studentId) saveLeaveRecord(`id:${lvRecord.studentId}`, lvRecord);
-        if (lvRecord.its) saveLeaveRecord(`its:${lvRecord.its}`, lvRecord);
-        if (lvRecord.phone) saveLeaveRecord(`phone:${lvRecord.phone}`, lvRecord);
-        if (lvRecord.name) saveLeaveRecord(`name:${lvRecord.name.toLowerCase()}`, lvRecord);
-      }
-
-      await client.end();
+      saveAttendanceRecord(`id:${sid}`, record, true);
+      saveAttendanceRecord(`id:${sidLower}`, record, true);
+      if (record.its) saveAttendanceRecord(`its:${record.its}`, record, true);
+      if (record.phone) saveAttendanceRecord(`phone:${record.phone}`, record, true);
+      if (record.name) saveAttendanceRecord(`name:${record.name.toLowerCase()}`, record, true);
     }
+    if (attRows.length > 0) {
+      flushAttendanceToDisk();
+    }
+
+    // Today's student leaves
+    const leaveRows = await prisma.atfalRecord.findMany({
+      where: { table_name: 'student_leaves' },
+      select: { doc_id: true, data: true }
+    });
+    let leaveSyncCount = 0;
+    for (const row of leaveRows) {
+      const d = row.data || {};
+      const dateStr = String(d.date || '').trim();
+      const fromStr = String(d.from_date || d.fromDate || d.start_date || dateStr).trim();
+      const toStr = String(d.to_date || d.toDate || d.end_date || fromStr).trim();
+      const isTodayMatch =
+        dateStr === todayKey ||
+        dateStr === todayDisplay ||
+        (fromStr && toStr && isLeaveActiveToday({ from_date: fromStr, to_date: toStr }, todayKey));
+      if (!isTodayMatch) continue;
+
+      const sid = String(d.student_id || row.doc_id || '').trim();
+      const lvRecord = {
+        status: d.status || 'Approved',
+        date: dateStr || todayKey,
+        from_date: fromStr,
+        to_date: toStr,
+        fromDate: fromStr,
+        toDate: toStr,
+        reason: d.reason || '',
+        studentId: sid
+      };
+      const sidLower = sid.toLowerCase();
+      const s = embeddedRoster.find(item =>
+        String(item.student_id || '').trim().toLowerCase() === sidLower ||
+        String(item.id || '').trim().toLowerCase() === sidLower ||
+        (d.its && String(item.its || '').trim() === String(d.its).trim())
+      );
+      if (s) {
+        lvRecord.name = s.name;
+        lvRecord.its = s.its;
+        lvRecord.phone = cleanPhone(s.phone);
+      }
+      if (lvRecord.studentId) {
+        saveLeaveRecord(`id:${lvRecord.studentId}`, lvRecord);
+        saveLeaveRecord(`id:${lvRecord.studentId.toLowerCase()}`, lvRecord);
+      }
+      if (lvRecord.its) saveLeaveRecord(`its:${lvRecord.its}`, lvRecord);
+      if (lvRecord.phone) saveLeaveRecord(`phone:${lvRecord.phone}`, lvRecord);
+      if (lvRecord.name) saveLeaveRecord(`name:${lvRecord.name.toLowerCase()}`, lvRecord);
+      leaveSyncCount++;
+    }
+
+    console.log(`[WHATSAPP BOT] 🐘 Synced ${attRows.length} attendance & ${leaveSyncCount} leave records for ${todayKey} from PostgreSQL!`);
   } catch (pgErr) {
-    // Non-fatal, continue to Firestore fallback
+    console.warn('[ATTENDANCE-PG-SYNC-WARN]:', pgErr.message);
   }
 
   // 2. Firestore fallback if present
@@ -7844,11 +7872,12 @@ export function startWhatsAppBotEngine() {
     }, 30 * 1000);
     console.log(`[WHATSAPP BOT] ⏱ Monday-Saturday Teacher Scheduler Active (4:25 PM Self-Attendance & 10:00 PM eLearning/Attendance Summary).`);
 
-    // Continuous PostgreSQL Sync for Mark Progress (Wusool Juz/Surah), Child Profiles & Teachers
+    // Continuous PostgreSQL Sync for Mark Progress (Wusool Juz/Surah), Child Profiles, Teachers & Today's Attendance
     setInterval(() => {
       syncFromPostgres().catch(() => {});
+      syncTodayAttendanceFromFirestore().catch(() => {});
     }, 15 * 1000);
-    console.log(`[WHATSAPP BOT] 🔄 Continuous PostgreSQL Mark Progress Sync Worker Active (every 15s).`);
+    console.log(`[WHATSAPP BOT] 🔄 Continuous PostgreSQL Mark Progress & Attendance Sync Worker Active (every 15s).`);
 
     // Live Admissions Auto-Sync Worker (Deduplicated, Protected from spamming old submissions)
     // Polls a cheap "created since" delta every 10s and does a full sync only
