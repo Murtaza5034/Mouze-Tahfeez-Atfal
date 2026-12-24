@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Bell, Download, Settings, Save, Loader2, Sparkles } from 'lucide-react';
+import { Bell, Download, Settings, Save, Loader2, Sparkles, Ban, RotateCcw } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useFatemiCalendar, summarizeMiqaats } from '../fatemiCalendarApi';
 import { getAyahPage, JUZ_PAGE_MAP, getJuzFromPage } from '../quranPageMap';
@@ -1189,7 +1189,7 @@ export default function JadwalFillerTeacher({
   }, [sheet, picking, avJuzSet, cur, curDay, curMode, juzhaliPageRange, linkPage, linkSurah, linkTill, newProgress, childCfg, searchQ]);
 
   const copySummary = (k, v) => {
-    if (!v.on) return 'Off for this day';
+    if (!v.on) return 'NO · not given today';
     if (k === 'jadeed') return v.surah == null ? 'Not set' : `${SURAHS[v.surah][0]} · till ayah ${v.to ?? '—'}`;
     if (k === 'murajah') {
       return curMode === 'juz'
@@ -1198,6 +1198,61 @@ export default function JadwalFillerTeacher({
     }
     return 'Juzhali of this day';
   };
+
+  const toggleSectionNo = useCallback(
+    (secKey) => {
+      mutateDay(cur, (d) => {
+        d.sec[secKey].on = !d.sec[secKey].on;
+      });
+      const wasOn = curDay.sec[secKey]?.on;
+      showToast(wasOn ? `${LABEL[secKey]} marked NO for Day ${cur + 1}` : `${LABEL[secKey]} turned back on`);
+    },
+    [mutateDay, cur, curDay, showToast]
+  );
+
+  const renderSectionActions = (secKey) => {
+    const isOn = Boolean(curDay.sec[secKey]?.on);
+    return (
+      <div className="jf-sec-actions">
+        <button
+          type="button"
+          className={`jf-no-btn${!isOn ? ' active' : ''}`}
+          aria-pressed={!isOn}
+          title={isOn ? `Mark ${LABEL[secKey]} as NO (not given today)` : `Restore ${LABEL[secKey]} for today`}
+          onClick={() => toggleSectionNo(secKey)}
+        >
+          <Ban size={12} strokeWidth={2.4} />
+          <span>NO</span>
+        </button>
+        <button
+          type="button"
+          className={`jf-switch${isOn ? ' on' : ''}`}
+          aria-label={`Toggle ${LABEL[secKey]}`}
+          onClick={() => toggleSectionNo(secKey)}
+        >
+          <i />
+        </button>
+      </div>
+    );
+  };
+
+  const renderNoCard = (secKey) => (
+    <div className="jf-no-card">
+      <div className="jf-no-card-left">
+        <span className="jf-no-icon">
+          <Ban size={15} strokeWidth={2.2} />
+        </span>
+        <div>
+          <b>Marked NO for today</b>
+          <small>Not given to the child on Day {cur + 1}</small>
+        </div>
+      </div>
+      <button type="button" className="jf-no-restore" onClick={() => toggleSectionNo(secKey)}>
+        <RotateCcw size={12} strokeWidth={2.3} />
+        <span>Restore</span>
+      </button>
+    </div>
+  );
 
   // Cycle repeat banner stats
   const showCycleBanner = cur >= CYCLE && cur % CYCLE === 0;
@@ -1345,6 +1400,11 @@ export default function JadwalFillerTeacher({
           const wd = dInfo.dateObj.toLocaleDateString('en-US', { weekday: 'short' });
           const md = dInfo.dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
           const isReady = countDone(i) === 3;
+          const allNo =
+            isReady &&
+            !days[i]?.sec?.murajah?.on &&
+            !days[i]?.sec?.jadeed?.on &&
+            !days[i]?.sec?.juzhali?.on;
           return (
             <button
               key={dInfo.date}
@@ -1352,7 +1412,12 @@ export default function JadwalFillerTeacher({
               className={`jf-chip${i === cur ? ' on' : ''}`}
               onClick={() => setCur(i)}
             >
-              {isReady && <span className="jf-chip-dot" title="All 3 sections ready" />}
+              {isReady && (
+                <span
+                  className={`jf-chip-dot${allNo ? ' no' : ''}`}
+                  title={allNo ? 'All sections marked NO' : 'All 3 sections ready'}
+                />
+              )}
               <small>DAY {i + 1}</small>
               <b>{wd}</b>
               <span>{md}</span>
@@ -1466,19 +1531,14 @@ export default function JadwalFillerTeacher({
             {/* Murajah Section */}
             <section className={`jf-sec${curDay.sec.murajah.on ? '' : ' off'}`}>
               <div className="jf-sec-head">
-                <span className="jf-badge">{LETTER.murajah}</span>
+                <span className={`jf-badge${curDay.sec.murajah.on ? '' : ' no'}`}>
+                  {curDay.sec.murajah.on ? LETTER.murajah : <Ban size={14} strokeWidth={2.3} />}
+                </span>
                 <h3>{LABEL.murajah}</h3>
-                <button
-                  type="button"
-                  className={`jf-switch${curDay.sec.murajah.on ? ' on' : ''}`}
-                  aria-label="Toggle Murajah"
-                  onClick={() => mutateDay(cur, (d) => { d.sec.murajah.on = !d.sec.murajah.on; })}
-                >
-                  <i />
-                </button>
+                {renderSectionActions('murajah')}
               </div>
               {!curDay.sec.murajah.on ? (
-                <p className="jf-offnote">Not scheduled this day. Tap the switch to add it.</p>
+                renderNoCard('murajah')
               ) : curMode === 'juz' ? (
                 (() => {
                   const allowed = [...avJuzSet(cur)].sort((a, b) => a - b);
@@ -1544,19 +1604,14 @@ export default function JadwalFillerTeacher({
             {/* Jadeed Section */}
             <section className={`jf-sec${curDay.sec.jadeed.on ? '' : ' off'}`}>
               <div className="jf-sec-head">
-                <span className="jf-badge">{LETTER.jadeed}</span>
+                <span className={`jf-badge${curDay.sec.jadeed.on ? '' : ' no'}`}>
+                  {curDay.sec.jadeed.on ? LETTER.jadeed : <Ban size={14} strokeWidth={2.3} />}
+                </span>
                 <h3>{LABEL.jadeed}</h3>
-                <button
-                  type="button"
-                  className={`jf-switch${curDay.sec.jadeed.on ? ' on' : ''}`}
-                  aria-label="Toggle Jadeed"
-                  onClick={() => mutateDay(cur, (d) => { d.sec.jadeed.on = !d.sec.jadeed.on; })}
-                >
-                  <i />
-                </button>
+                {renderSectionActions('jadeed')}
               </div>
               {!curDay.sec.jadeed.on ? (
-                <p className="jf-offnote">Not scheduled this day. Tap the switch to add it.</p>
+                renderNoCard('jadeed')
               ) : (
                 <>
                   {(() => {
@@ -1639,19 +1694,14 @@ export default function JadwalFillerTeacher({
             {/* Juzhali Section */}
             <section className={`jf-sec${curDay.sec.juzhali.on ? '' : ' off'}`}>
               <div className="jf-sec-head">
-                <span className="jf-badge">{LETTER.juzhali}</span>
+                <span className={`jf-badge${curDay.sec.juzhali.on ? '' : ' no'}`}>
+                  {curDay.sec.juzhali.on ? LETTER.juzhali : <Ban size={14} strokeWidth={2.3} />}
+                </span>
                 <h3>{LABEL.juzhali}</h3>
-                <button
-                  type="button"
-                  className={`jf-switch${curDay.sec.juzhali.on ? ' on' : ''}`}
-                  aria-label="Toggle Juzhali"
-                  onClick={() => mutateDay(cur, (d) => { d.sec.juzhali.on = !d.sec.juzhali.on; })}
-                >
-                  <i />
-                </button>
+                {renderSectionActions('juzhali')}
               </div>
               {!curDay.sec.juzhali.on ? (
-                <p className="jf-offnote">Not scheduled this day. Tap the switch to add it.</p>
+                renderNoCard('juzhali')
               ) : curMode === 'juz' ? (
                 (() => {
                   const jr = juzhaliPageRange(cur);
@@ -1747,7 +1797,13 @@ export default function JadwalFillerTeacher({
             {dayRows.map((r) => (
               <div className="jf-st-row" key={r.k}>
                 <span>{LABEL[r.k]}</span>
-                {r.on ? <span className="jf-pg">{fmt(r.p)} pages</span> : <span className="jf-mute">off</span>}
+                {r.on ? (
+                  <span className="jf-pg">{fmt(r.p)} pages</span>
+                ) : (
+                  <span className="jf-st-no">
+                    <Ban size={11} strokeWidth={2.4} /> NO
+                  </span>
+                )}
               </div>
             ))}
             <div className="jf-premium">

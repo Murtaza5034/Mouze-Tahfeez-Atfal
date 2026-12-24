@@ -387,6 +387,10 @@
   background: var(--jf-ok);
 }
 
+.jf-chip-dot.no {
+  background: var(--jf-danger);
+}
+
 .jf-root button.jf-chip.on {
   background: var(--jf-brown) !important;
   border-color: var(--jf-brown) !important;
@@ -659,6 +663,171 @@
 .dark-mode .jf-badge {
   color: #F3E7CF;
   border-color: rgba(201, 168, 76, 0.45);
+}
+
+.jf-badge.no {
+  background: #FCE8E6;
+  color: var(--jf-danger);
+  border-color: rgba(179, 65, 46, 0.35);
+}
+
+.dark-mode .jf-badge.no {
+  background: rgba(179, 65, 46, 0.22);
+  color: #F6A49B;
+  border-color: rgba(246, 164, 155, 0.35);
+}
+
+.jf-sec-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.jf-root button.jf-no-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+  min-width: 0 !important;
+  padding: 0 10px !important;
+  border-radius: 99px !important;
+  border: 1.5px solid #E5D4CC !important;
+  background: #FFFAF8 !important;
+  color: #8D5D55 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  transition: transform 0.12s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  white-space: nowrap;
+}
+
+.jf-root button.jf-no-btn:active {
+  transform: scale(0.94);
+}
+
+.dark-mode .jf-root button.jf-no-btn {
+  background: #2C1F1A !important;
+  border-color: rgba(214, 162, 150, 0.28) !important;
+  color: #DFB5AD !important;
+}
+
+.jf-root button.jf-no-btn.active {
+  background: linear-gradient(135deg, #FCE8E6, #F8D5D1) !important;
+  border-color: rgba(179, 65, 46, 0.55) !important;
+  color: #B3412E !important;
+  box-shadow: 0 3px 10px rgba(179, 65, 46, 0.18);
+}
+
+.dark-mode .jf-root button.jf-no-btn.active {
+  background: linear-gradient(135deg, rgba(179, 65, 46, 0.34), rgba(145, 47, 31, 0.3)) !important;
+  border-color: rgba(246, 164, 155, 0.55) !important;
+  color: #FFC1BA !important;
+}
+
+.jf-no-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #FFF7F5, #FDECE9);
+  border: 1px dashed rgba(179, 65, 46, 0.38);
+}
+
+.dark-mode .jf-no-card {
+  background: linear-gradient(135deg, rgba(179, 65, 46, 0.16), rgba(120, 38, 25, 0.14));
+  border-color: rgba(246, 164, 155, 0.35);
+}
+
+.jf-no-card-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.jf-no-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(179, 65, 46, 0.12);
+  color: var(--jf-danger);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.dark-mode .jf-no-icon {
+  background: rgba(246, 164, 155, 0.16);
+  color: #FFC1BA;
+}
+
+.jf-no-card b {
+  display: block;
+  font-size: 13px;
+  color: #8F2F20;
+  line-height: 1.2;
+}
+
+.dark-mode .jf-no-card b {
+  color: #FFC1BA;
+}
+
+.jf-no-card small {
+  display: block;
+  font-size: 11px;
+  color: #9C6961;
+  margin-top: 2px;
+}
+
+.dark-mode .jf-no-card small {
+  color: #DAB0A9;
+}
+
+.jf-root button.jf-no-restore {
+  height: 30px !important;
+  min-height: 30px !important;
+  min-width: 0 !important;
+  padding: 0 11px !important;
+  border-radius: 10px !important;
+  background: var(--jf-card) !important;
+  border: 1.5px solid #E6D6B0 !important;
+  color: var(--jf-brown) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  white-space: nowrap;
+  flex: none;
+}
+
+.dark-mode .jf-root button.jf-no-restore {
+  color: #F3E7CF !important;
+  border-color: rgba(201, 168, 76, 0.45) !important;
+}
+
+.jf-st-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #FCE8E6;
+  color: var(--jf-danger);
+  border: 1px solid rgba(179, 65, 46, 0.3);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.dark-mode .jf-st-no {
+  background: rgba(179, 65, 46, 0.25);
+  color: #FFC1BA;
+  border-color: rgba(246, 164, 155, 0.35);
 }
 
 .jf-sec-head h3 {
