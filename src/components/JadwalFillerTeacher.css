@@ -76,11 +76,9 @@
   cursor: default;
 }
 
-/* Sticky Top Header */
+/* Top Header (scrolls naturally with page, not pinned) */
 .jf-top {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: relative;
   padding: 14px 16px 14px;
   background: linear-gradient(160deg, var(--jf-brown) 0%, var(--jf-brown-2) 100%);
   color: #fff;
@@ -641,6 +639,309 @@
   background: var(--jf-danger);
 }
 
+.jf-chip-dot.req {
+  width: 7px;
+  height: 7px;
+  background: #E53935;
+  box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.7);
+  animation: jfRedDotPulse 1.45s ease-in-out infinite;
+}
+
+.jf-root button.jf-chip.alert:not(.on) {
+  border-color: rgba(229, 57, 53, 0.55) !important;
+  box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.14);
+}
+
+@keyframes jfRedDotPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.65);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(229, 57, 53, 0);
+    transform: scale(1.18);
+  }
+}
+
+/* Guided Step Bar (1. Murajah -> 2. Jadeed -> 3. Juzhali) */
+.jf-step-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 14px;
+  background: #FAF5EA;
+  border-bottom: 1px solid var(--jf-line);
+}
+
+.dark-mode .jf-step-bar {
+  background: #1D140E;
+}
+
+.jf-root button.jf-step-pill {
+  height: 32px !important;
+  min-height: 32px !important;
+  min-width: 0 !important;
+  padding: 0 8px !important;
+  border-radius: 99px !important;
+  border: 1px solid var(--jf-line) !important;
+  background: var(--jf-card) !important;
+  color: var(--jf-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.jf-step-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #EAE0CE;
+  color: var(--jf-brown);
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  flex: none;
+}
+
+.jf-root button.jf-step-pill.done {
+  background: #EFFAF3 !important;
+  border-color: rgba(31, 138, 76, 0.45) !important;
+  color: #176C3B !important;
+}
+
+.jf-step-pill.done .jf-step-dot {
+  background: #1F8A4C;
+  color: #FFFFFF;
+}
+
+.dark-mode .jf-root button.jf-step-pill.done {
+  background: rgba(31, 138, 76, 0.18) !important;
+  color: #8FE0B0 !important;
+}
+
+.jf-root button.jf-step-pill.alert {
+  background: #FFF3F2 !important;
+  border-color: rgba(229, 57, 53, 0.65) !important;
+  color: #B71C1C !important;
+  box-shadow: 0 0 12px rgba(229, 57, 53, 0.28);
+  animation: jfAlertGlow 1.5s ease-in-out infinite;
+}
+
+.jf-step-pill.alert .jf-step-dot {
+  background: #E53935;
+  color: #FFFFFF;
+}
+
+.dark-mode .jf-root button.jf-step-pill.alert {
+  background: rgba(229, 57, 53, 0.18) !important;
+  color: #FFACA6 !important;
+}
+
+.jf-root button.jf-step-pill.locked {
+  opacity: 0.62;
+}
+
+/* Required Alert Glowing Red State & Lock Cards */
+.jf-sec {
+  position: relative;
+  transition: box-shadow 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.jf-sec.is-locked {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(247, 240, 220, 0.22),
+    rgba(247, 240, 220, 0.22) 8px,
+    rgba(255, 255, 255, 0.12) 8px,
+    rgba(255, 255, 255, 0.12) 16px
+  );
+}
+
+.dark-mode .jf-sec.is-locked {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.jf-sec.req-alert {
+  background: linear-gradient(180deg, #FFF7F6 0%, #FFFDFC 100%) !important;
+  box-shadow: inset 0 0 0 2px rgba(229, 57, 53, 0.72), 0 0 22px rgba(229, 57, 53, 0.24) !important;
+  animation: jfSectionGlow 1.35s ease-in-out infinite;
+}
+
+.dark-mode .jf-sec.req-alert {
+  background: linear-gradient(180deg, rgba(229, 57, 53, 0.14) 0%, rgba(36, 24, 17, 0.96) 100%) !important;
+}
+
+@keyframes jfSectionGlow {
+  0%, 100% {
+    box-shadow: inset 0 0 0 2px rgba(229, 57, 53, 0.75), 0 0 14px rgba(229, 57, 53, 0.22);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2.5px rgba(255, 82, 82, 0.95), 0 0 28px rgba(229, 57, 53, 0.42);
+  }
+}
+
+@keyframes jfAlertGlow {
+  0%, 100% {
+    box-shadow: 0 0 6px rgba(229, 57, 53, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(229, 57, 53, 0.48);
+  }
+}
+
+.jf-sec-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.jf-badge.lock {
+  background: #EFE9DF;
+  color: #8D7B70;
+  border-color: #DCD2C2;
+}
+
+.dark-mode .jf-badge.lock {
+  background: #2C221B;
+  color: #B7A292;
+  border-color: #4A392E;
+}
+
+.jf-req-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #FFEBEB;
+  color: #C62828;
+  border: 1px solid rgba(229, 57, 53, 0.42);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.jf-req-badge.pulse {
+  background: #E53935;
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 0 12px rgba(229, 57, 53, 0.55);
+  animation: jfAlertGlow 1.15s ease-in-out infinite;
+}
+
+.jf-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #F0EAE0;
+  color: #7A675C;
+  border: 1px solid #DDD2C1;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dark-mode .jf-lock-badge {
+  background: #2E231C;
+  color: #B7A292;
+  border-color: #4B3A2F;
+}
+
+.jf-lock-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 13px;
+  border-radius: 15px;
+  background: rgba(255, 252, 245, 0.9);
+  border: 1.5px dashed #D8C9AF;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.jf-lock-card:active {
+  transform: scale(0.985);
+}
+
+.dark-mode .jf-lock-card {
+  background: rgba(42, 30, 22, 0.72);
+  border-color: rgba(201, 168, 76, 0.28);
+}
+
+.jf-lock-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #EFE7D8;
+  color: var(--jf-brown);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.dark-mode .jf-lock-ic {
+  background: #35271D;
+  color: #E9CF8A;
+}
+
+.jf-lock-card > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.jf-lock-card b {
+  display: block;
+  font-size: 13.5px;
+  color: var(--jf-brown);
+  line-height: 1.2;
+}
+
+.dark-mode .jf-lock-card b {
+  color: #F3E7CF;
+}
+
+.jf-lock-card small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--jf-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.jf-lock-cta {
+  font-size: 11px;
+  font-weight: 800;
+  color: #C62828;
+  background: #FFEBEB;
+  border: 1px solid rgba(229, 57, 53, 0.35);
+  padding: 5px 9px;
+  border-radius: 99px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.dark-mode .jf-lock-cta {
+  background: rgba(229, 57, 53, 0.22);
+  color: #FFACA6;
+}
+
+.jf-root button.jf-btn.primary.has-missing {
+  background: linear-gradient(135deg, #D32F2F, #B71C1C) !important;
+  box-shadow: 0 8px 20px rgba(211, 47, 47, 0.36) !important;
+}
+
 .jf-root button.jf-chip.on {
   background: var(--jf-brown) !important;
   border-color: var(--jf-brown) !important;
@@ -760,10 +1061,16 @@
 }
 
 .jf-dayhead .jf-fatemi {
-  font-size: 13px;
+  display: inline-block;
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-align: left;
+  font-size: 14.5px;
+  line-height: 1.45;
   color: #F7E8B8;
-  margin-top: 2px;
+  margin-top: 3px;
   font-family: 'Al-Kanz', 'Kanz al Marjaan', serif;
+  letter-spacing: 0;
 }
 
 .jf-tag {
@@ -1241,6 +1548,7 @@
 }
 
 .jf-root button.jf-jz {
+  position: relative;
   height: 42px !important;
   min-height: 42px !important;
   min-width: 0 !important;
@@ -1263,6 +1571,110 @@
   color: #fff !important;
   border-color: transparent !important;
   box-shadow: 0 6px 14px rgba(184, 146, 58, 0.35);
+}
+
+.jf-root button.jf-jz.prev-day {
+  border-color: rgba(46, 125, 79, 0.45) !important;
+  background: #F1FAF4 !important;
+  color: #1F633B !important;
+}
+
+.dark-mode .jf-root button.jf-jz.prev-day {
+  background: rgba(46, 125, 79, 0.16) !important;
+  color: #8FE0B0 !important;
+  border-color: rgba(143, 224, 176, 0.38) !important;
+}
+
+.jf-jz-tick {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #1F8A4C;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  border: 1.5px solid var(--jf-card);
+  box-shadow: 0 2px 5px rgba(31, 138, 76, 0.35);
+  pointer-events: none;
+}
+
+.jf-jz-tick.other {
+  background: #E4F5EA;
+  color: #1B6E3E;
+  border-color: #9BD4B1;
+  box-shadow: none;
+}
+
+.dark-mode .jf-jz-tick.other {
+  background: #1A3A27;
+  color: #8FE0B0;
+  border-color: rgba(143, 224, 176, 0.45);
+}
+
+.jf-item-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: none;
+}
+
+.jf-sel-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #E3F6EA;
+  color: #176C3B;
+  border: 1px solid #8FD2AA;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.jf-sel-tag.strong {
+  background: #1F8A4C;
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 2px 6px rgba(31, 138, 76, 0.3);
+}
+
+.dark-mode .jf-sel-tag {
+  background: rgba(31, 138, 76, 0.22);
+  color: #8FE0B0;
+  border-color: rgba(143, 224, 176, 0.42);
+}
+
+.dark-mode .jf-sel-tag.strong {
+  background: #239654;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+.jf-root button.jf-item.already-day {
+  background: #F3FBF6 !important;
+  border: 1px solid rgba(31, 138, 76, 0.28) !important;
+}
+
+.dark-mode .jf-root button.jf-item.already-day {
+  background: rgba(31, 138, 76, 0.12) !important;
+  border: 1px solid rgba(143, 224, 176, 0.25) !important;
+}
+
+.jf-root button.jf-pb {
+  position: relative;
 }
 
 .jf-jsum {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Bell, Download, Settings, Save, Loader2, Sparkles, Ban, RotateCcw, ChevronDown, Search, Check } from 'lucide-react';
+import { Bell, Download, Settings, Save, Loader2, Sparkles, Ban, RotateCcw, ChevronDown, Search, Check, Lock, AlertCircle } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useFatemiCalendar, summarizeMiqaats } from '../fatemiCalendarApi';
 import { getAyahPage, JUZ_PAGE_MAP, getJuzFromPage } from '../quranPageMap';
@@ -158,8 +158,10 @@ const lastS = (j) => {
   return a === 1 ? s - 1 : s;
 };
 const rangeAyat = (a, b) => {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
   let n = 0;
-  for (let k = a; k <= b; k++) n += N_AYAT[k];
+  for (let k = lo; k <= hi; k++) n += N_AYAT[k];
   return n;
 };
 const surahJuzText = (idx) => {
@@ -375,7 +377,7 @@ const serializeDayToLegacy = (dayObj, effectiveMode, existingRow = {}, linkPageV
   } else {
     const f = dayObj.sec.juzhali.from ?? linkSurahVal;
     const t = dayObj.sec.juzhali.to ?? linkTillVal;
-    if (f != null && t != null && t >= f) {
+    if (f != null && t != null) {
       row.juzhali = `${SURAHS[f][0]} til ${SURAHS[t][0]}`;
     }
   }
@@ -546,6 +548,8 @@ export default function JadwalFillerTeacher({
   const [draft, setDraft] = useState(null);
   const [customDraft, setCustomDraft] = useState(null);
   const [miqaatPopup, setMiqaatPopup] = useState(null);
+  const [reqAlertDay, setReqAlertDay] = useState(null);
+  const sectionRefs = useRef({ murajah: null, jadeed: null, juzhali: null });
 
   // Keep raw loaded DB JSON so we NEVER drop any unrelated existing key!
   const rawScheduleRef = useRef({});
@@ -854,7 +858,7 @@ export default function JadwalFillerTeacher({
       const m = effMode(i);
       if (key === 'murajah') {
         if (m === 'juz') return (v.juzs || []).reduce((a, j) => a + juzPages(j), 0);
-        return v.from != null && v.to != null && v.to >= v.from ? rangeAyat(v.from, v.to) / AYAT_PER_PAGE : 0;
+        return v.from != null && v.to != null ? rangeAyat(v.from, v.to) / AYAT_PER_PAGE : 0;
       }
       if (key === 'jadeed') return jadeedAyat(i) / AYAT_PER_PAGE;
       if (m === 'juz') {
@@ -864,7 +868,7 @@ export default function JadwalFillerTeacher({
       }
       const f = v.from ?? linkSurah(i);
       const t = v.to ?? linkTill(i);
-      return f != null && t != null && t >= f ? rangeAyat(f, t) / AYAT_PER_PAGE : 0;
+      return f != null && t != null ? rangeAyat(f, t) / AYAT_PER_PAGE : 0;
     },
     [days, effMode, jadeedAyat, linkPage, linkSurah, linkTill]
   );
@@ -878,10 +882,10 @@ export default function JadwalFillerTeacher({
       if (key === 'murajah') {
         return m === 'juz'
           ? (v.juzs || []).length > 0
-          : v.from != null && v.to != null && v.to >= v.from;
+          : v.from != null && v.to != null;
       }
       if (key === 'jadeed') {
-        return v.surah != null && v.to != null && v.to >= jadeedFrom(i) && v.to <= N_AYAT[v.surah];
+        return v.surah != null && v.to != null && v.to >= 1 && v.to <= N_AYAT[v.surah];
       }
       if (m === 'juz') {
         const pf = v.pFrom ?? linkPage(i);
@@ -889,7 +893,7 @@ export default function JadwalFillerTeacher({
       }
       const f = v.from ?? linkSurah(i);
       const t = v.to ?? linkTill(i);
-      return f != null && t != null && t >= f;
+      return f != null && t != null;
     },
     [days, effMode, jadeedFrom, linkPage, linkSurah, linkTill]
   );
@@ -1077,7 +1081,19 @@ export default function JadwalFillerTeacher({
   const curDay = days[cur] || mkDay();
   const curMode = effMode(cur);
   const curApi = curDayInfo ? fatemiData?.[curDayInfo.date] : null;
-  const curFatemiDate = curApi?.hijri?.date_arabic || (curDayInfo ? getFallbackFatemiDate(curDayInfo.date) : '');
+  const rawFatemiDate = curApi?.hijri?.date_arabic || (curDayInfo ? getFallbackFatemiDate(curDayInfo.date) : '');
+  const curFatemiDate = (() => {
+    const clean = String(rawFatemiDate || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    // Ensure proper Arabic-Indic digits and trailing هـ (e.g., "٢ شعبان الكريم ١٤٤٨هـ")
+    const withArabicDigits = clean.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+    const normalized = /([٠-٩])\s*(?:هـ|ھ|ه)$/.test(withArabicDigits)
+      ? withArabicDigits.replace(/([٠-٩])\s*(?:هـ|ھ|ه)$/, '$1هـ')
+      : /[٠-٩]{3,4}$/.test(withArabicDigits)
+        ? `${withArabicDigits}هـ`
+        : withArabicDigits;
+    return normalized;
+  })();
   const curMiqaats = curApi?.miqaats || [];
   const curMiqaatSummary = curMiqaats.length ? summarizeMiqaats(curMiqaats) : null;
   const isCustomDay = curDay.mode !== null || curDay.showAll;
@@ -1268,7 +1284,58 @@ export default function JadwalFillerTeacher({
     [mutateDay, cur, curDay, showToast]
   );
 
-  const renderSectionActions = (secKey) => {
+  // Sequential completion flags: 1. Murajah -> 2. Jadeed -> 3. Juzhali (either filled OR marked NO counts as done)
+  const murajahDone = isDoneSec('murajah', cur);
+  const jadeedDone = isDoneSec('jadeed', cur);
+  const juzhaliDone = isDoneSec('juzhali', cur);
+  const jadeedLocked = !murajahDone;
+  const juzhaliLocked = !murajahDone || !jadeedDone;
+  const missingOnCur = useMemo(() => {
+    const miss = [];
+    if (!isDoneSec('murajah', cur)) miss.push('murajah');
+    if (!isDoneSec('jadeed', cur)) miss.push('jadeed');
+    if (!isDoneSec('juzhali', cur)) miss.push('juzhali');
+    return miss;
+  }, [cur, isDoneSec]);
+
+  const focusMissingSection = useCallback(
+    (dayIdx, secKey) => {
+      setReqAlertDay(dayIdx);
+      const label = LABEL[secKey];
+      const msg =
+        secKey === 'murajah'
+          ? 'Step 1 required: fill Murajah (or tap NO) first'
+          : secKey === 'jadeed'
+            ? 'Step 2 required: fill Jadeed (or tap NO) first'
+            : 'Step 3 required: fill Juzhali (or tap NO) to finish';
+      showToast(msg);
+      onShowAction && onShowAction('error', `${label} is required on Day ${dayIdx + 1}`);
+      window.setTimeout(() => {
+        const el = sectionRefs.current?.[secKey];
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    },
+    [showToast, onShowAction]
+  );
+
+  const validateDay = useCallback(
+    (dayIdx) => {
+      for (const k of SECTIONS) {
+        if (!isDoneSec(k, dayIdx)) return k;
+      }
+      return null;
+    },
+    [isDoneSec]
+  );
+
+  // Clear red alert glow automatically once current day is fully complete
+  useEffect(() => {
+    if (reqAlertDay === cur && missingOnCur.length === 0) {
+      setReqAlertDay(null);
+    }
+  }, [reqAlertDay, cur, missingOnCur]);
+
+  const renderSectionActions = (secKey, locked = false) => {
     const isOn = Boolean(curDay.sec[secKey]?.on);
     return (
       <div className="jf-sec-actions">
@@ -1276,7 +1343,14 @@ export default function JadwalFillerTeacher({
           type="button"
           className={`jf-no-btn${!isOn ? ' active' : ''}`}
           aria-pressed={!isOn}
-          title={isOn ? `Mark ${LABEL[secKey]} as NO (not given today)` : `Restore ${LABEL[secKey]} for today`}
+          disabled={locked}
+          title={
+            locked
+              ? `Unlock ${LABEL[secKey]} by completing the previous section first`
+              : isOn
+                ? `Mark ${LABEL[secKey]} as NO (not given today)`
+                : `Restore ${LABEL[secKey]} for today`
+          }
           onClick={() => toggleSectionNo(secKey)}
         >
           <Ban size={12} strokeWidth={2.4} />
@@ -1286,6 +1360,7 @@ export default function JadwalFillerTeacher({
           type="button"
           className={`jf-switch${isOn ? ' on' : ''}`}
           aria-label={`Toggle ${LABEL[secKey]}`}
+          disabled={locked}
           onClick={() => toggleSectionNo(secKey)}
         >
           <i />
@@ -1293,6 +1368,33 @@ export default function JadwalFillerTeacher({
       </div>
     );
   };
+
+  const renderLockedCard = (secKey, needText) => (
+    <div
+      className="jf-lock-card"
+      role="button"
+      tabIndex={0}
+      onClick={() => {
+        const blocker = !murajahDone ? 'murajah' : 'jadeed';
+        focusMissingSection(cur, blocker);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          const blocker = !murajahDone ? 'murajah' : 'jadeed';
+          focusMissingSection(cur, blocker);
+        }
+      }}
+    >
+      <span className="jf-lock-ic">
+        <Lock size={15} strokeWidth={2.3} />
+      </span>
+      <div>
+        <b>{LABEL[secKey]} is locked</b>
+        <small>{needText}</small>
+      </div>
+      <span className="jf-lock-cta">Go ↑</span>
+    </div>
+  );
 
   const renderNoCard = (secKey) => (
     <div className="jf-no-card">
@@ -1311,6 +1413,63 @@ export default function JadwalFillerTeacher({
       </button>
     </div>
   );
+
+  // Fast lookup of already-selected Juz / Surahs / Pages on current day and other days
+  const selectedUsage = useMemo(() => {
+    const juzOther = new Map();
+    const surahToday = new Set();
+    const surahOther = new Map();
+    const addMapList = (map, key, dayNum) => {
+      if (key == null) return;
+      const arr = map.get(key) || [];
+      if (!arr.includes(dayNum)) arr.push(dayNum);
+      map.set(key, arr);
+    };
+
+    const markSurahRange = (from, to, targetSet, targetMap, dayNum) => {
+      if (from == null && to == null) return;
+      const lo = from ?? to;
+      const hi = to ?? from;
+      const a = Math.min(lo, hi);
+      const b = Math.max(lo, hi);
+      for (let s = a; s <= b; s++) {
+        if (targetSet) targetSet.add(s);
+        else addMapList(targetMap, s, dayNum);
+      }
+    };
+
+    days.forEach((d, idx) => {
+      if (!d?.sec) return;
+      const dayNum = idx + 1;
+      const isCur = idx === cur;
+      const m = d.sec.murajah;
+      if (m?.on) {
+        if (!isCur && Array.isArray(m.juzs)) {
+          m.juzs.forEach((j) => addMapList(juzOther, j, dayNum));
+        }
+        if (m.from != null || m.to != null) {
+          markSurahRange(m.from, m.to, isCur ? surahToday : null, surahOther, dayNum);
+        }
+      }
+      const jd = d.sec.jadeed;
+      if (jd?.on && jd.surah != null) {
+        if (isCur) surahToday.add(jd.surah);
+        else addMapList(surahOther, jd.surah, dayNum);
+      }
+      const jz = d.sec.juzhali;
+      if (jz?.on && (jz.from != null || jz.to != null)) {
+        markSurahRange(jz.from, jz.to, isCur ? surahToday : null, surahOther, dayNum);
+      }
+    });
+
+    return { juzOther, surahToday, surahOther };
+  }, [days, cur]);
+
+  const formatDaysTag = (arr) => {
+    if (!arr || arr.length === 0) return '';
+    if (arr.length <= 2) return arr.map((n) => `D${n}`).join(', ');
+    return `D${arr[0]}, D${arr[1]} +${arr.length - 2}`;
+  };
 
   // Cycle repeat banner stats
   const showCycleBanner = cur >= CYCLE && cur % CYCLE === 0;
@@ -1364,7 +1523,14 @@ export default function JadwalFillerTeacher({
               type="button"
               className="jf-icon-btn gold"
               disabled={saving || !selectedStudentId}
-              onClick={() => persistToBackend(false)}
+              onClick={() => {
+                const miss = validateDay(cur);
+                if (miss) {
+                  focusMissingSection(cur, miss);
+                  return;
+                }
+                persistToBackend(false);
+              }}
             >
               {saving ? <Loader2 size={14} className="jf-spin" /> : <Save size={14} />}
               <span>{saving ? 'Saving' : 'Save'}</span>
@@ -1451,6 +1617,7 @@ export default function JadwalFillerTeacher({
           const wd = dInfo.dateObj.toLocaleDateString('en-US', { weekday: 'short' });
           const md = dInfo.dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
           const isReady = countDone(i) === 3;
+          const partialMissing = !isReady && (countDone(i) > 0 || reqAlertDay === i);
           const allNo =
             isReady &&
             !days[i]?.sec?.murajah?.on &&
@@ -1460,13 +1627,19 @@ export default function JadwalFillerTeacher({
             <button
               key={dInfo.date}
               type="button"
-              className={`jf-chip${i === cur ? ' on' : ''}`}
+              className={`jf-chip${i === cur ? ' on' : ''}${partialMissing ? ' alert' : ''}`}
               onClick={() => setCur(i)}
             >
               {isReady && (
                 <span
                   className={`jf-chip-dot${allNo ? ' no' : ''}`}
                   title={allNo ? 'All sections marked NO' : 'All 3 sections ready'}
+                />
+              )}
+              {partialMissing && (
+                <span
+                  className="jf-chip-dot req"
+                  title="Required sections left to fill"
                 />
               )}
               <small>DAY {i + 1}</small>
@@ -1531,7 +1704,11 @@ export default function JadwalFillerTeacher({
                   {curMode === 'juz' ? 'Juz-wise' : 'Surah-wise'}
                   {curDay.showAll ? ' · all juz' : ''}
                 </div>
-                {curFatemiDate && <div className="jf-fatemi">{curFatemiDate}</div>}
+                {curFatemiDate && (
+                  <div className="jf-fatemi" dir="rtl" lang="ar">
+                    {curFatemiDate}
+                  </div>
+                )}
               </div>
               <div className="jf-acts">
                 <button type="button" className="jf-ibtn" aria-label="Copy" onClick={() => setSheet('copy')}>
@@ -1541,6 +1718,43 @@ export default function JadwalFillerTeacher({
                   ✎
                 </button>
               </div>
+            </div>
+
+            {/* Guided Step Tracker (Murajah → Jadeed → Juzhali) */}
+            <div className="jf-step-bar" aria-label="Section order">
+              {[
+                { key: 'murajah', num: 1, done: murajahDone, locked: false },
+                { key: 'jadeed', num: 2, done: jadeedDone, locked: jadeedLocked },
+                { key: 'juzhali', num: 3, done: juzhaliDone, locked: juzhaliLocked },
+              ].map((st) => {
+                const isAlert = !st.done && !st.locked && (reqAlertDay === cur || countDone(cur) > 0);
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    className={`jf-step-pill${st.done ? ' done' : st.locked ? ' locked' : isAlert ? ' alert' : ' pending'}`}
+                    onClick={() => {
+                      if (st.locked) {
+                        focusMissingSection(cur, !murajahDone ? 'murajah' : 'jadeed');
+                        return;
+                      }
+                      const el = sectionRefs.current?.[st.key];
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                  >
+                    <span className="jf-step-dot">
+                      {st.done ? (
+                        <Check size={9} strokeWidth={3.2} />
+                      ) : st.locked ? (
+                        <Lock size={9} strokeWidth={2.5} />
+                      ) : (
+                        st.num
+                      )}
+                    </span>
+                    <span>{LABEL[st.key]}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Dashed Gold Clipboard Paste Bar */}
@@ -1555,6 +1769,14 @@ export default function JadwalFillerTeacher({
                     type="button"
                     className="jf-pastebtn"
                     onClick={() => {
+                      if (clip.k === 'jadeed' && jadeedLocked) {
+                        focusMissingSection(cur, 'murajah');
+                        return;
+                      }
+                      if (clip.k === 'juzhali' && juzhaliLocked) {
+                        focusMissingSection(cur, !murajahDone ? 'murajah' : 'jadeed');
+                        return;
+                      }
                       mutateDay(cur, (d) => {
                         if (clip.k === 'all') d.sec = clone(clip.data);
                         else d.sec[clip.k] = clone(clip.data);
@@ -1580,13 +1802,24 @@ export default function JadwalFillerTeacher({
             )}
 
             {/* Murajah Section */}
-            <section className={`jf-sec${curDay.sec.murajah.on ? '' : ' off'}`}>
+            <section
+              ref={(el) => { sectionRefs.current.murajah = el; }}
+              className={`jf-sec${curDay.sec.murajah.on ? '' : ' off'}${!murajahDone ? ' req-pending' : ''}${reqAlertDay === cur && !murajahDone ? ' req-alert' : ''}`}
+            >
               <div className="jf-sec-head">
                 <span className={`jf-badge${curDay.sec.murajah.on ? '' : ' no'}`}>
                   {curDay.sec.murajah.on ? LETTER.murajah : <Ban size={14} strokeWidth={2.3} />}
                 </span>
-                <h3>{LABEL.murajah}</h3>
-                {renderSectionActions('murajah')}
+                <h3>
+                  {LABEL.murajah}
+                  {!murajahDone && (
+                    <span className={`jf-req-badge${reqAlertDay === cur ? ' pulse' : ''}`}>
+                      <AlertCircle size={10} strokeWidth={2.6} />
+                      Required · Step 1
+                    </span>
+                  )}
+                </h3>
+                {renderSectionActions('murajah', false)}
               </div>
               {!curDay.sec.murajah.on ? (
                 renderNoCard('murajah')
@@ -1600,23 +1833,44 @@ export default function JadwalFillerTeacher({
                   return (
                     <>
                       <div className="jf-jgrid">
-                        {displayList.map((j) => (
-                          <button
-                            key={j}
-                            type="button"
-                            className={`jf-jz${sel.includes(j) ? ' sel' : ''}`}
-                            onClick={() =>
-                              mutateDay(cur, (d) => {
-                                const arr = d.sec.murajah.juzs || [];
-                                d.sec.murajah.juzs = arr.includes(j)
-                                  ? arr.filter((x) => x !== j)
-                                  : [...arr, j].sort((a, b) => a - b);
-                              })
-                            }
-                          >
-                            {j}
-                          </button>
-                        ))}
+                        {displayList.map((j) => {
+                          const isSel = sel.includes(j);
+                          const otherDays = selectedUsage.juzOther.get(j);
+                          return (
+                            <button
+                              key={j}
+                              type="button"
+                              className={`jf-jz${isSel ? ' sel' : otherDays ? ' prev-day' : ''}`}
+                              title={
+                                isSel
+                                  ? `Juz ${j} selected for Day ${cur + 1}`
+                                  : otherDays
+                                    ? `Juz ${j} already selected on Day ${otherDays.join(', ')}`
+                                    : `Select Juz ${j}`
+                              }
+                              onClick={() =>
+                                mutateDay(cur, (d) => {
+                                  const arr = d.sec.murajah.juzs || [];
+                                  d.sec.murajah.juzs = arr.includes(j)
+                                    ? arr.filter((x) => x !== j)
+                                    : [...arr, j].sort((a, b) => a - b);
+                                })
+                              }
+                            >
+                              {j}
+                              {isSel && (
+                                <span className="jf-jz-tick" aria-hidden="true">
+                                  <Check size={9} strokeWidth={3.2} />
+                                </span>
+                              )}
+                              {!isSel && otherDays && (
+                                <span className="jf-jz-tick other" aria-hidden="true">
+                                  D{otherDays[0]}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                       <div className="jf-jsum">
                         <span>{sel.length ? 'Selected' : 'Tap juz to add'}</span>
@@ -1653,15 +1907,33 @@ export default function JadwalFillerTeacher({
             </section>
 
             {/* Jadeed Section */}
-            <section className={`jf-sec${curDay.sec.jadeed.on ? '' : ' off'}`}>
+            <section
+              ref={(el) => { sectionRefs.current.jadeed = el; }}
+              className={`jf-sec${curDay.sec.jadeed.on ? '' : ' off'}${jadeedLocked ? ' is-locked' : ''}${!jadeedLocked && !jadeedDone ? ' req-pending' : ''}${reqAlertDay === cur && !jadeedDone ? ' req-alert' : ''}`}
+            >
               <div className="jf-sec-head">
-                <span className={`jf-badge${curDay.sec.jadeed.on ? '' : ' no'}`}>
-                  {curDay.sec.jadeed.on ? LETTER.jadeed : <Ban size={14} strokeWidth={2.3} />}
+                <span className={`jf-badge${jadeedLocked ? ' lock' : curDay.sec.jadeed.on ? '' : ' no'}`}>
+                  {jadeedLocked ? <Lock size={13} strokeWidth={2.4} /> : curDay.sec.jadeed.on ? LETTER.jadeed : <Ban size={14} strokeWidth={2.3} />}
                 </span>
-                <h3>{LABEL.jadeed}</h3>
-                {renderSectionActions('jadeed')}
+                <h3>
+                  {LABEL.jadeed}
+                  {jadeedLocked ? (
+                    <span className="jf-lock-badge">
+                      <Lock size={9} strokeWidth={2.6} />
+                      Locked
+                    </span>
+                  ) : !jadeedDone ? (
+                    <span className={`jf-req-badge${reqAlertDay === cur ? ' pulse' : ''}`}>
+                      <AlertCircle size={10} strokeWidth={2.6} />
+                      Required · Step 2
+                    </span>
+                  ) : null}
+                </h3>
+                {renderSectionActions('jadeed', jadeedLocked)}
               </div>
-              {!curDay.sec.jadeed.on ? (
+              {jadeedLocked ? (
+                renderLockedCard('jadeed', 'Complete Murajah (or tap NO) first to unlock Jadeed.')
+              ) : !curDay.sec.jadeed.on ? (
                 renderNoCard('jadeed')
               ) : (
                 <>
@@ -1743,15 +2015,38 @@ export default function JadwalFillerTeacher({
             </section>
 
             {/* Juzhali Section */}
-            <section className={`jf-sec${curDay.sec.juzhali.on ? '' : ' off'}`}>
+            <section
+              ref={(el) => { sectionRefs.current.juzhali = el; }}
+              className={`jf-sec${curDay.sec.juzhali.on ? '' : ' off'}${juzhaliLocked ? ' is-locked' : ''}${!juzhaliLocked && !juzhaliDone ? ' req-pending' : ''}${reqAlertDay === cur && !juzhaliDone ? ' req-alert' : ''}`}
+            >
               <div className="jf-sec-head">
-                <span className={`jf-badge${curDay.sec.juzhali.on ? '' : ' no'}`}>
-                  {curDay.sec.juzhali.on ? LETTER.juzhali : <Ban size={14} strokeWidth={2.3} />}
+                <span className={`jf-badge${juzhaliLocked ? ' lock' : curDay.sec.juzhali.on ? '' : ' no'}`}>
+                  {juzhaliLocked ? <Lock size={13} strokeWidth={2.4} /> : curDay.sec.juzhali.on ? LETTER.juzhali : <Ban size={14} strokeWidth={2.3} />}
                 </span>
-                <h3>{LABEL.juzhali}</h3>
-                {renderSectionActions('juzhali')}
+                <h3>
+                  {LABEL.juzhali}
+                  {juzhaliLocked ? (
+                    <span className="jf-lock-badge">
+                      <Lock size={9} strokeWidth={2.6} />
+                      Locked
+                    </span>
+                  ) : !juzhaliDone ? (
+                    <span className={`jf-req-badge${reqAlertDay === cur ? ' pulse' : ''}`}>
+                      <AlertCircle size={10} strokeWidth={2.6} />
+                      Required · Step 3
+                    </span>
+                  ) : null}
+                </h3>
+                {renderSectionActions('juzhali', juzhaliLocked)}
               </div>
-              {!curDay.sec.juzhali.on ? (
+              {juzhaliLocked ? (
+                renderLockedCard(
+                  'juzhali',
+                  !murajahDone
+                    ? 'Complete Murajah and Jadeed first to unlock Juzhali.'
+                    : 'Complete Jadeed (or tap NO) first to unlock Juzhali.'
+                )
+              ) : !curDay.sec.juzhali.on ? (
                 renderNoCard('juzhali')
               ) : curMode === 'juz' ? (
                 (() => {
@@ -1898,13 +2193,35 @@ export default function JadwalFillerTeacher({
         </button>
         <button
           type="button"
-          className="jf-btn primary"
+          className={`jf-btn primary${missingOnCur.length > 0 ? ' has-missing' : ''}`}
           onClick={() => {
-            if (cur < count - 1) setCur((c) => c + 1);
-            else persistToBackend(false);
+            if (cur < count - 1) {
+              const miss = validateDay(cur);
+              if (miss) {
+                focusMissingSection(cur, miss);
+                return;
+              }
+              setCur((c) => c + 1);
+            } else {
+              for (let i = 0; i < count; i++) {
+                const miss = validateDay(i);
+                if (miss) {
+                  setCur(i);
+                  focusMissingSection(i, miss);
+                  return;
+                }
+              }
+              persistToBackend(false);
+            }
           }}
         >
-          {cur === count - 1 ? 'Save & Finish ✓' : 'Next day →'}
+          {cur === count - 1
+            ? missingOnCur.length > 0
+              ? `Fill ${LABEL[missingOnCur[0]]} first`
+              : 'Save & Finish ✓'
+            : missingOnCur.length > 0
+              ? `Fill ${LABEL[missingOnCur[0]]} first`
+              : 'Next day →'}
         </button>
       </div>
 
@@ -1980,17 +2297,26 @@ export default function JadwalFillerTeacher({
                       }}
                     >
                       {p}
+                      {sel && (
+                        <span className="jf-jz-tick" aria-hidden="true">
+                          <Check size={9} strokeWidth={3.2} />
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
               </div>
             ))
           ) : pickerContent?.list?.length > 0 ? (
-            pickerContent.list.map(({ x, i }) => (
+            pickerContent.list.map(({ x, i }) => {
+              const isCurrentSel = i === pickerContent.selIdx;
+              const isTodayOther = !isCurrentSel && selectedUsage.surahToday.has(i);
+              const otherDays = selectedUsage.surahOther.get(i);
+              return (
               <button
                 key={i}
                 type="button"
-                className={`jf-item${i === pickerContent.selIdx ? ' sel' : ''}`}
+                className={`jf-item${isCurrentSel ? ' sel' : isTodayOther ? ' already-day' : ''}`}
                 disabled={i < pickerContent.minIdx}
                 onClick={() => {
                   mutateDay(cur, (d) => {
@@ -2000,7 +2326,6 @@ export default function JadwalFillerTeacher({
                     } else if (picking.sec === 'murajah') {
                       if (picking.f === 'from') {
                         d.sec.murajah.from = i;
-                        if (d.sec.murajah.to != null && d.sec.murajah.to < i) d.sec.murajah.to = i;
                       } else {
                         d.sec.murajah.to = i;
                         if (d.sec.murajah.from == null) d.sec.murajah.from = i;
@@ -2024,13 +2349,30 @@ export default function JadwalFillerTeacher({
               >
                 <span className="jf-n">{i + 1}</span>
                 <span className="jf-nm">{x[0]}</span>
-                <span className="jf-ay2">
-                  {surahJuzText(i)}
-                  <br />
-                  {x[1]} ayat
+                <span className="jf-item-right">
+                  {isCurrentSel ? (
+                    <span className="jf-sel-tag strong">
+                      <Check size={10} strokeWidth={3.2} />
+                      Selected
+                    </span>
+                  ) : isTodayOther ? (
+                    <span className="jf-sel-tag">
+                      <Check size={10} strokeWidth={3.2} />
+                      Day {cur + 1}
+                    </span>
+                  ) : otherDays ? (
+                    <span className="jf-sel-tag">
+                      <Check size={10} strokeWidth={3.2} />
+                      {formatDaysTag(otherDays)}
+                    </span>
+                  ) : null}
+                  <span className="jf-ay2">
+                    {surahJuzText(i)} · {x[1]} ayat
+                  </span>
                 </span>
               </button>
-            ))
+              );
+            })
           ) : (
             <p className="jf-offnote" style={{ padding: 16 }}>
               No surah available in the current juz range
