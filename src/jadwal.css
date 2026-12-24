@@ -2747,3 +2747,291 @@
   }
 }
 
+/* ==========================================================================
+   Smart Wusool Juz Banner + Juz-First Surah Range Picker + Mobile Fit Polish
+   ========================================================================== */
+.jadwal-smart-wusool-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffdf8 0%, #f6ebd1 100%);
+  border: 1px solid rgba(201, 162, 77, 0.55);
+  box-shadow: 0 6px 18px -12px rgba(74, 44, 23, 0.32), inset 0 1px 0 #fff;
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+}
+
+.jsw-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 12.5px;
+  color: #5d4037;
+}
+
+.jsw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #4a2c17, #2e1a0d);
+  color: #f6e7bf;
+  border: 1px solid rgba(201, 162, 77, 0.6);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.jsw-chip strong {
+  color: #ffe399;
+}
+
+.jsw-arrow {
+  color: #b88f3c;
+  font-weight: 700;
+}
+
+.jsw-range {
+  font-size: 12.5px;
+  color: #5d4037;
+}
+
+.jsw-range strong {
+  color: #8b5a14;
+}
+
+.jsw-toggle {
+  padding: 5px 12px !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  border-radius: 99px !important;
+  border: 1px solid rgba(201, 162, 77, 0.7) !important;
+  background: #fff !important;
+  color: #6d4710 !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.jsw-toggle.active,
+.jsw-toggle:hover {
+  background: linear-gradient(135deg, #e8c978, #b88f3c) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+
+/* Smart 2-row Juz -> Surah picker (fits 320px phones cleanly!) */
+.jadwal-surah-range-smart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.jadwal-sr-row {
+  display: grid;
+  grid-template-columns: 34px minmax(68px, 0.75fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.jadwal-sr-tag {
+  font: 700 10px 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a6515;
+}
+
+.jadwal-sr-juz,
+.jadwal-sr-surah {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 6px;
+  min-height: 34px !important;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 162, 77, 0.65);
+  background: #fffdf8;
+  color: #3d2b1f;
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.jadwal-sr-juz {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 600;
+}
+
+.jadwal-sr-surah {
+  font-family: 'Al-Kanz', 'Kanz al Marjaan', serif;
+  direction: rtl;
+  text-align: right;
+}
+
+.jadwal-sr-surah:disabled {
+  background: #f5f0e6;
+  color: #9c8873;
+  cursor: not-allowed;
+  direction: ltr;
+  text-align: left;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+}
+
+.jadwal-sr-juz:focus,
+.jadwal-sr-surah:focus {
+  border-color: #b88f3c;
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.22);
+}
+
+.jadwal-smart-juz-select {
+  min-height: 34px !important;
+  min-width: 52px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Mobile-first fit across ALL phone screen sizes (320px–600px) */
+@media (max-width: 640px) {
+  .jadwal-container {
+    padding: 12px 10px !important;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .jadwal-header {
+    gap: 10px;
+  }
+
+  .jadwal-header h2 {
+    font-size: 1.2rem;
+  }
+
+  .student-selector {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .student-selector .premium-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .jadwal-actions-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .jadwal-actions-row button {
+    width: 100%;
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 12.5px;
+    min-height: 38px !important;
+  }
+
+  .jadwal-mode-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .jadwal-mode-row > label,
+  .jadwal-mode-row > span {
+    grid-column: 1 / -1;
+  }
+
+  .jadwal-mode-row select {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px !important;
+  }
+
+  .jadwal-smart-wusool-banner {
+    padding: 9px 11px;
+    gap: 8px;
+  }
+
+  .jsw-left {
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .jsw-toggle {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+    padding: 6px 10px !important;
+  }
+
+  .jadwal-sr-row {
+    grid-template-columns: 30px minmax(64px, 0.72fr) minmax(0, 1.4fr);
+    gap: 4px;
+  }
+
+  .jadwal-sr-tag {
+    font-size: 9px;
+  }
+
+  .jadwal-sr-juz,
+  .jadwal-sr-surah {
+    font-size: 11.5px;
+    padding: 5px 5px;
+    min-height: 36px !important;
+  }
+
+  .jadwal-calendar-field {
+    padding: 8px 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  .jadwal-sr-row {
+    grid-template-columns: 1fr 1.35fr;
+  }
+
+  .jadwal-sr-tag {
+    grid-column: 1 / -1;
+    margin-bottom: -2px;
+  }
+}
+
+.dark-mode .jadwal-smart-wusool-banner {
+  background: linear-gradient(135deg, #2b1d12 0%, #1d120a 100%);
+  border-color: rgba(201, 162, 77, 0.35);
+}
+
+.dark-mode .jsw-range,
+.dark-mode .jsw-range strong {
+  color: #f3e7cf;
+}
+
+.dark-mode .jadwal-sr-juz,
+.dark-mode .jadwal-sr-surah {
+  background: #24180f;
+  color: #f3e7cf;
+  border-color: rgba(201, 162, 77, 0.45);
+}
+
+.dark-mode .jadwal-sr-surah:disabled {
+  background: #1b120c;
+  color: #8f7a66;
+}
+

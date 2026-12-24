@@ -6,8 +6,9 @@ import html2canvas from "html2canvas";
 import { JadwalNotes } from "./JadwalNotes";
 import { useFatemiCalendar, summarizeMiqaats } from './fatemiCalendarApi';
 import MiqaatPopup from './MiqaatPopup';
-import { getAyahPage } from './quranPageMap';
+import { getAyahPage, JUZ_PAGE_MAP as QURAN_JUZ_PAGE_MAP, QURAN_PAGE_STARTS } from './quranPageMap';
 import SearchableSelect from './SearchableSelect';
+import JadwalFillerTeacher from './components/JadwalFillerTeacher';
 import './jadwal.css';
 
 const DAYS = ['FRIDAY', 'SATURDAY', 'SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'];
@@ -603,67 +604,279 @@ const JuzPicker = ({ value, onChange }) => {
   );
 };
 
-const JuzSelect = ({ value, onChange }) => (
-  <select
-    value={value || ''}
-    onChange={(e) => onChange(e.target.value)}
-        style={{
-          padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color, #d4af37)',
-          background: '#fff', fontSize: '12px', fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif",
-        }}
-  >
-    <option value="">-</option>
-    {Array.from({ length: 30 }, (_, i) => (
-      <option key={i + 1} value={String(i + 1)} style={{ fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif", direction: 'rtl' }}>{toArabicNum(i + 1)}</option>
-    ))}
-  </select>
-);
+// Smart Wusool Juz -> Allowed Murajah Juz progression (last-5-juz-first Hifz order)
+const parseWusoolJuzNumber = (raw) => {
+  if (raw === null || raw === undefined) return null;
+  const m = String(raw).match(/(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n >= 1 && n <= 30 ? n : null;
+};
 
-const SurahRangePicker = ({ value, onChange }) => {
+const getAllowedJuzByWusool = (wusoolJuz) => {
+  const w = parseWusoolJuzNumber(wusoolJuz);
+  if (!w) return Array.from({ length: 30 }, (_, i) => i + 1);
+  if (w >= 27) return [26, 27, 28, 29, 30];
+  if (w === 26) return [26, 27, 28, 29, 30, 1, 2, 3, 4, 5];
+  if (w <= 5) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 26, 27, 28, 29, 30];
+  if (w <= 10) return [...Array.from({ length: 15 }, (_, i) => i + 1), 26, 27, 28, 29, 30];
+  if (w <= 15) return [...Array.from({ length: 20 }, (_, i) => i + 1), 26, 27, 28, 29, 30];
+  return Array.from({ length: 30 }, (_, i) => i + 1);
+};
+
+const formatAllowedJuzLabel = (juzList) => {
+  if (!Array.isArray(juzList) || juzList.length === 0 || juzList.length === 30) {
+    return '1–30 (Full Quran)';
+  }
+  const sorted = [...new Set(juzList)].sort((a, b) => a - b);
+  const ranges = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
+      start = prev = sorted[i];
+    }
+  }
+  ranges.push(start === prev ? `${start}` : `${start}–${prev}`);
+  return ranges.join(' & ');
+};
+
+const getSurahsInJuz = (juzNum) => {
+  const j = Number(juzNum);
+  if (!Number.isFinite(j) || j < 1 || j > 30) return SURAH_AYAH_DATA;
+  const startPage = QURAN_JUZ_PAGE_MAP[j - 1];
+  const endPage = j < 30 ? QURAN_JUZ_PAGE_MAP[j] - 1 : 604;
+  const firstSurahNum = QURAN_PAGE_STARTS[startPage - 1]?.[0] || 1;
+  const lastSurahNum = QURAN_PAGE_STARTS[endPage - 1]?.[0] || 114;
+  return SURAH_AYAH_DATA.filter((s) => {
+    if (s.number >= firstSurahNum && s.number <= lastSurahNum) return true;
+    const sp = getAyahPage(s.number, 1);
+    return sp >= startPage && sp <= endPage;
+  });
+};
+
+const findJuzForSurahName = (surahName, preferredJuzList) => {
+  const clean = String(surahName || '').trim().toLowerCase();
+  if (!clean) return '';
+  const surah = SURAH_AYAH_DATA.find(
+    (s) => s.nameEn.toLowerCase() === clean || s.nameAr === String(surahName || '').trim()
+  );
+  if (!surah) return '';
+  const page = getAyahPage(surah.number, 1);
+  const exactJuz = getJuzFromPage(page);
+  if (Array.isArray(preferredJuzList) && preferredJuzList.length) {
+    if (preferredJuzList.includes(exactJuz)) return String(exactJuz);
+    const containing = preferredJuzList.find((j) =>
+      getSurahsInJuz(j).some((s) => s.number === surah.number)
+    );
+    if (containing) return String(containing);
+  }
+  return String(exactJuz);
+};
+
+const JuzSelect = ({ value, onChange, allowedJuzList }) => {
+  const baseList =
+    Array.isArray(allowedJuzList) && allowedJuzList.length > 0
+      ? allowedJuzList
+      : Array.from({ length: 30 }, (_, i) => i + 1);
+  const currentNum = parseWusoolJuzNumber(value);
+  const options =
+    currentNum && !baseList.includes(currentNum) ? [currentNum, ...baseList] : baseList;
+
+  return (
+    <select
+      value={value || ''}
+      onChange={(e) => onChange(e.target.value)}
+      className="jadwal-smart-juz-select"
+      style={{
+        padding: '6px 8px',
+        borderRadius: '8px',
+        border: '1px solid var(--border-color, #d4af37)',
+        background: '#fff',
+        fontSize: '12px',
+        fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif",
+      }}
+    >
+      <option value="">-</option>
+      {options.map((j) => (
+        <option
+          key={j}
+          value={String(j)}
+          style={{ fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif", direction: 'rtl' }}
+        >
+          {toArabicNum(j)}
+        </option>
+      ))}
+    </select>
+  );
+};
+
+const SurahRangePicker = ({ value, onChange, allowedJuzList }) => {
+  const baseJuzList = useMemo(
+    () =>
+      Array.isArray(allowedJuzList) && allowedJuzList.length > 0
+        ? allowedJuzList
+        : Array.from({ length: 30 }, (_, i) => i + 1),
+    [allowedJuzList]
+  );
+
   const parts = (value || '').split(/\s+til\s+/i);
-  const fromSurah = parts[0] || '';
-  const tillSurah = parts[1] || '';
+  const fromSurah = (parts[0] || '').trim();
+  const tillSurah = (parts[1] || '').trim();
 
-  const handleFrom = (e) => {
-    const from = e.target.value;
-    if (!from) { onChange(''); return; }
-    onChange(from && tillSurah ? `${from} til ${tillSurah}` : `${from} til ${from}`);
+  const [fromJuz, setFromJuz] = useState(() => findJuzForSurahName(fromSurah, baseJuzList));
+  const [tillJuz, setTillJuz] = useState(() => findJuzForSurahName(tillSurah, baseJuzList));
+
+  // Keep selected Juz in sync if parent switches student or loads a saved schedule
+  useEffect(() => {
+    if (fromSurah) {
+      const detected = findJuzForSurahName(fromSurah, baseJuzList);
+      if (detected) setFromJuz(detected);
+    } else if (!value) {
+      setFromJuz((prev) => (prev && baseJuzList.includes(Number(prev)) ? prev : ''));
+    }
+    if (tillSurah) {
+      const detected = findJuzForSurahName(tillSurah, baseJuzList);
+      if (detected) setTillJuz(detected);
+    } else if (!value) {
+      setTillJuz((prev) => (prev && baseJuzList.includes(Number(prev)) ? prev : ''));
+    }
+  }, [value, fromSurah, tillSurah, baseJuzList]);
+
+  const fromJuzOptions = useMemo(() => {
+    const n = Number(fromJuz);
+    return n && !baseJuzList.includes(n) ? [n, ...baseJuzList] : baseJuzList;
+  }, [baseJuzList, fromJuz]);
+
+  const tillJuzOptions = useMemo(() => {
+    const n = Number(tillJuz);
+    return n && !baseJuzList.includes(n) ? [n, ...baseJuzList] : baseJuzList;
+  }, [baseJuzList, tillJuz]);
+
+  const fromSurahs = useMemo(
+    () => (fromJuz ? getSurahsInJuz(Number(fromJuz)) : []),
+    [fromJuz]
+  );
+  const tillSurahs = useMemo(
+    () => (tillJuz ? getSurahsInJuz(Number(tillJuz)) : []),
+    [tillJuz]
+  );
+
+  const handleFromJuz = (e) => {
+    const j = e.target.value;
+    setFromJuz(j);
+    if (!j) {
+      onChange('');
+      return;
+    }
+    const valid = getSurahsInJuz(Number(j));
+    const stillValid = valid.some((s) => s.nameEn === fromSurah);
+    if (!stillValid) {
+      if (fromSurah) onChange(tillSurah ? `${valid[0]?.nameEn || ''} til ${tillSurah}` : '');
+    }
+    if (!tillJuz) {
+      setTillJuz(j);
+    }
   };
 
-  const handleTill = (e) => {
+  const handleFromSurah = (e) => {
+    const from = e.target.value;
+    if (!from) {
+      onChange('');
+      return;
+    }
+    if (!tillJuz && fromJuz) setTillJuz(fromJuz);
+    onChange(tillSurah ? `${from} til ${tillSurah}` : `${from} til ${from}`);
+  };
+
+  const handleTillJuz = (e) => {
+    const j = e.target.value;
+    setTillJuz(j);
+    if (!j) {
+      if (fromSurah) onChange(`${fromSurah} til ${fromSurah}`);
+      return;
+    }
+    const valid = getSurahsInJuz(Number(j));
+    const stillValid = valid.some((s) => s.nameEn === tillSurah);
+    if (!stillValid && fromSurah && tillSurah) {
+      onChange(`${fromSurah} til ${valid[0]?.nameEn || fromSurah}`);
+    }
+  };
+
+  const handleTillSurah = (e) => {
     const till = e.target.value;
-    if (!till) { onChange(''); return; }
-    onChange(fromSurah && till ? `${fromSurah} til ${till}` : `${till} til ${till}`);
+    if (!till) {
+      if (fromSurah) onChange(`${fromSurah} til ${fromSurah}`);
+      return;
+    }
+    onChange(fromSurah ? `${fromSurah} til ${till}` : `${till} til ${till}`);
   };
 
   return (
-    <div className="jadwal-jadeed-picker">
-      <select
-        value={fromSurah}
-        onChange={handleFrom}
-        style={{
-          padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color, #d4af37)',
-          background: '#fff', fontSize: '12px', fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif",
-        }}
-      >
-        <option value="">From Surah</option>
-        {SURAH_AYAH_DATA.map(s => (
-          <option key={s.number} value={s.nameEn}>{s.nameAr}</option>
-        ))}
-      </select>
-      <select
-        value={tillSurah}
-        onChange={handleTill}
-        style={{
-          padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--border-color, #d4af37)',
-          background: '#fff', fontSize: '12px', fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif",
-        }}
-      >
-        <option value="">Till Surah</option>
-        {SURAH_AYAH_DATA.map(s => (
-          <option key={s.number} value={s.nameEn}>{s.nameAr}</option>
-        ))}
-      </select>
+    <div className="jadwal-surah-range-smart">
+      <div className="jadwal-sr-row">
+        <span className="jadwal-sr-tag">From</span>
+        <select
+          value={fromJuz}
+          onChange={handleFromJuz}
+          className="jadwal-sr-juz"
+          aria-label="From Juz"
+        >
+          <option value="">Juz</option>
+          {fromJuzOptions.map((j) => (
+            <option key={j} value={String(j)}>
+              Juz {j}
+            </option>
+          ))}
+        </select>
+        <select
+          value={fromSurah}
+          onChange={handleFromSurah}
+          className="jadwal-sr-surah"
+          disabled={!fromJuz}
+          aria-label="From Surah"
+        >
+          <option value="">{fromJuz ? 'From Surah' : 'Pick Juz first'}</option>
+          {fromSurahs.map((s) => (
+            <option key={s.number} value={s.nameEn}>
+              {s.nameAr}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="jadwal-sr-row">
+        <span className="jadwal-sr-tag">Till</span>
+        <select
+          value={tillJuz}
+          onChange={handleTillJuz}
+          className="jadwal-sr-juz"
+          aria-label="Till Juz"
+        >
+          <option value="">Juz</option>
+          {tillJuzOptions.map((j) => (
+            <option key={j} value={String(j)}>
+              Juz {j}
+            </option>
+          ))}
+        </select>
+        <select
+          value={tillSurah}
+          onChange={handleTillSurah}
+          className="jadwal-sr-surah"
+          disabled={!tillJuz}
+          aria-label="Till Surah"
+        >
+          <option value="">{tillJuz ? 'Till Surah' : 'Pick Juz first'}</option>
+          {tillSurahs.map((s) => (
+            <option key={s.number} value={s.nameEn}>
+              {s.nameAr}
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   );
 };
@@ -678,28 +891,9 @@ const handleDownloadPDF = async (studentName, scheduleData, mode = 'juz-wise', t
     ? getCurrentWeekRange()
     : { weekStart: null, weekEnd: null };
   const customDays = t.jadwalType === 'miqaat' && t.weekStart && t.weekEnd ? (() => {
-    const start = new Date(t.weekStart + 'T00:00:00Z');
-    const end = new Date(t.weekEnd + 'T00:00:00Z');
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return null;
-    const names = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];
-    const days = [];
-    const current = new Date(start);
-    while (current <= end) {
-      const dateStr = current.toISOString().split('T')[0];
-      days.push({ dayName: names[current.getUTCDay()], date: dateStr, fatemiDate: getFatemiDateStr(dateStr) });
-      current.setUTCDate(current.getUTCDate() + 1);
-    }
-    return days;
+    return getDaysFromRange(t.weekStart, t.weekEnd);
   })() : t.jadwalType === 'weekly' && pdfWeekStart ? (() => {
-    const names = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(pdfWeekStart);
-      d.setDate(d.getDate() + i);
-      const dateStr = d.toISOString().split('T')[0];
-      days.push({ dayName: names[d.getUTCDay()], date: dateStr, fatemiDate: getFatemiDateStr(dateStr) });
-    }
-    return days;
+    return getDaysFromRange(pdfWeekStart, pdfWeekEnd);
   })() : null;
 
   const pdfDays = customDays ? customDays.map(d => d.dayName) : (() => {
@@ -964,7 +1158,7 @@ const handleDownloadPDF = async (studentName, scheduleData, mode = 'juz-wise', t
   }
 };
 
-const JadwalTableStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates, customDays, onMiqaatClick }) => {
+const JadwalTableStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates, customDays, onMiqaatClick, allowedJuzList }) => {
   const daysToRender = customDays || DAYS.map((day, idx) => ({ dayName: day, fatemiDate: dayDates?.[idx] || '' }));
   
 
@@ -1089,6 +1283,7 @@ const JadwalTableStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates
                           <JuzSelect
                             value={juzVal}
                             onChange={(val) => onCellChange(day, juz, val, idx)}
+                            allowedJuzList={allowedJuzList}
                           />
                         )}
                       </td>
@@ -1145,6 +1340,7 @@ const JadwalTableStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates
                           <SurahRangePicker
                             value={row.murajah || ''}
                             onChange={(val) => onCellChange(day, 'murajah', val, idx)}
+                            allowedJuzList={allowedJuzList}
                           />
                         )}
                         <NoToggleButton value={row.murajah || ''} onChange={(val) => onCellChange(day, 'murajah', val, idx)} label="Murajah" />
@@ -1202,7 +1398,7 @@ const JadwalTableStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates
   );
 };
 
-const JadwalCalendarStyle = ({ mode, scheduleData, onCellChange, readOnly, compact, customDays, onRepeatPattern, onMiqaatClick, fatemiData }) => {
+const JadwalCalendarStyle = ({ mode, scheduleData, onCellChange, readOnly, compact, customDays, onRepeatPattern, onMiqaatClick, fatemiData, allowedJuzList }) => {
   const [currentWeekOffset, setCurrentWeekOffset] = useState(0);
 
   const getWeekDays = () => {
@@ -1298,6 +1494,7 @@ const JadwalCalendarStyle = ({ mode, scheduleData, onCellChange, readOnly, compa
                     <JuzSelect
                       value={row[juz] || ''}
                       onChange={(val) => onCellChange(day, juz, val, idx)}
+                      allowedJuzList={allowedJuzList}
                     />
                   )}
                 </div>
@@ -1321,6 +1518,7 @@ const JadwalCalendarStyle = ({ mode, scheduleData, onCellChange, readOnly, compa
                     <SurahRangePicker
                       value={row.murajah || ''}
                       onChange={(val) => onCellChange(day, 'murajah', val, idx)}
+                      allowedJuzList={allowedJuzList}
                     />
                   )}
                 </div>
@@ -1433,7 +1631,7 @@ const JadwalCalendarStyle = ({ mode, scheduleData, onCellChange, readOnly, compa
   );
 };
 
-const JadwalSingleDayCardStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates, customDays, onRepeatPattern, onMiqaatClick }) => {
+const JadwalSingleDayCardStyle = ({ mode, scheduleData, onCellChange, readOnly, dayDates, customDays, onRepeatPattern, onMiqaatClick, allowedJuzList }) => {
   const daysList = customDays || DAYS.map((day, idx) => ({ dayName: day, date: '', fatemiDate: dayDates?.[idx] || '' }));
   const maxIdx = daysList.length - 1;
   const [currentDayIndex, setCurrentDayIndex] = useState(() => {
@@ -1508,6 +1706,7 @@ const JadwalSingleDayCardStyle = ({ mode, scheduleData, onCellChange, readOnly, 
                     <JuzSelect
                       value={row[juz] || ''}
                       onChange={(val) => onCellChange(day, juz, val, currentDayIndex)}
+                      allowedJuzList={allowedJuzList}
                     />
                   )}
                 </div>
@@ -1531,6 +1730,7 @@ const JadwalSingleDayCardStyle = ({ mode, scheduleData, onCellChange, readOnly, 
                     <SurahRangePicker
                       value={row.murajah || ''}
                       onChange={(val) => onCellChange(day, 'murajah', val, currentDayIndex)}
+                      allowedJuzList={allowedJuzList}
                     />
                   )}
                 </div>
@@ -1659,420 +1859,102 @@ const getFatemiDateStr = (dateStr) => {
   } catch { return ''; }
 };
 
+const toLocalISO = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const parseLocalDate = (isoStr) => {
+  if (!isoStr || typeof isoStr !== 'string') return null;
+  const parts = isoStr.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 const getDayDate = (weekStart, dayIndex) => {
-  if (!weekStart) return '';
-  const d = new Date(weekStart);
-  d.setDate(d.getDate() + dayIndex);
-  return getFatemiDateStr(d.toISOString().split('T')[0]);
+  const base = parseLocalDate(weekStart);
+  if (!base) return '';
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayIndex);
+  return getFatemiDateStr(toLocalISO(d));
 };
 
 const getCurrentWeekRange = () => {
   const now = new Date();
-  // Friday is day 5 in getDay() (0=Sunday, 5=Friday)
-  // Find the most recent Friday (including today if it's Friday)
-  const today = now.getDay();
-  const daysSinceFri = (today + 2) % 7; // Friday=5, (5+2)%7=0
-  const friday = new Date(now);
-  friday.setDate(now.getDate() - daysSinceFri);
-  // Week starts on Saturday after that Friday
-  const weekStart = new Date(friday);
-  weekStart.setDate(friday.getDate() + 1);
-  // Week ends on Thursday (6 days after Saturday start)
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekStart.getDate() + 6);
-  return { weekStart: weekStart.toISOString().split('T')[0], weekEnd: weekEnd.toISOString().split('T')[0] };
+  // Saturday -> Friday 7-day cycle (rolls over cleanly at Saturday 00:00 local time)
+  const daysSinceSat = (now.getDay() + 1) % 7; // Sat=0, Sun=1 .. Fri=6
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceSat);
+  const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6);
+  return { weekStart: toLocalISO(weekStart), weekEnd: toLocalISO(weekEnd) };
 };
 
 const getDaysFromRange = (startStr, endStr) => {
-  if (!startStr || !endStr) return null;
-  const start = new Date(startStr + 'T00:00:00Z');
-  const end = new Date(endStr + 'T00:00:00Z');
-  if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return null;
+  const start = parseLocalDate(startStr);
+  const end = parseLocalDate(endStr);
+  if (!start || !end || start > end) return null;
   const DAY_NAMES = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];
   const days = [];
-  const current = new Date(start);    while (current <= end) {
-      const dateStr = current.toISOString().split('T')[0];
-      days.push({
-        dayName: DAY_NAMES[current.getUTCDay()],
-        date: dateStr,
-        fatemiDate: getFatemiDateStr(dateStr)
-      });
-      current.setUTCDate(current.getUTCDate() + 1);
-    }
-    // Remove only the very last day if the range exceeds 19
-    if (days.length > 19) {
-      days.pop();
-    }
-    return days;
+  const current = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  while (current <= end) {
+    const dateStr = toLocalISO(current);
+    days.push({
+      dayName: DAY_NAMES[current.getDay()],
+      date: dateStr,
+      fatemiDate: getFatemiDateStr(dateStr)
+    });
+    current.setDate(current.getDate() + 1);
+  }
+  // Remove only the very last day if the range exceeds 19
+  if (days.length > 19) {
+    days.pop();
+  }
+  return days;
 };
 
-export const JadwalTeacherView = ({ students, onShowAction, onBroadcastNotification, initialStudentId, jadwalSettings, onDownloadComplete }) => {
-  const settings = Array.isArray(jadwalSettings) ? jadwalSettings[0] : jadwalSettings;
-  const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId || '');
-  const [scheduleData, setScheduleData] = useState({ ...DEFAULT_SCHEDULE, _mode: 'juz-wise' });
-  const [mode, setMode] = useState('juz-wise');
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const autoSaveTimerRef = useRef(null);
-  const lastSavedSnapshotRef = useRef('');
-
-  const displayStyle = settings?.jadwal_style || 'table';
-  const [teacherDisplayStyle, setTeacherDisplayStyle] = useState(displayStyle);
-  const teacherStyle = settings?.jadwal_teacher_style || 'default';
-  const isCompact = teacherStyle === 'compact';
-  const theme = getJadwalThemeFromSettings(settings);
-  const [miqaatPopup, setMiqaatPopup] = useState(null);
-  const weekRange = useMemo(() => theme.jadwalType === 'weekly' ? getCurrentWeekRange() : null, [theme.jadwalType]);
-  const dayDates = weekRange ? DAYS.map((_, idx) => getDayDate(weekRange.weekStart, idx)) : (theme.weekStart ? DAYS.map((_, idx) => getDayDate(theme.weekStart, idx)) : []);
-  const customDays = theme.jadwalType === 'miqaat' ? getDaysFromRange(theme.weekStart, theme.weekEnd)
-    : theme.jadwalType === 'weekly' && weekRange ? getDaysFromRange(weekRange.weekStart, weekRange.weekEnd)
-    : null;
-
-  // Fatemi calendar & miqaat API
-  const apiWeekStart = theme.jadwalType === 'miqaat' ? theme.weekStart : (weekRange?.weekStart || null);
-  const apiWeekEnd = theme.jadwalType === 'miqaat' ? theme.weekEnd : (weekRange?.weekEnd || null);
-  const { loading: fatemiLoading, fatemiData } = useFatemiCalendar(apiWeekStart, apiWeekEnd);
-  // Compute enriched days directly from fatemiData using useMemo
-  const enrichedDays = useMemo(() => {
-    if (!customDays || !fatemiData || Object.keys(fatemiData).length === 0) {
-      console.log('\u{1F50D} JadwalTeacherView: useMemo skipping (no data)');
-      return null;
-    }
-    console.log('\u{1F50D} JadwalTeacherView: useMemo enriching', { daysCount: customDays.length });
-    const enriched = customDays.map(day => {
-      const apiData = fatemiData[day.date];
-      if (apiData && apiData.hijri) {
-        return {
-          ...day,
-          fatemiDate: apiData.hijri.date_arabic || day.fatemiDate,
-          miqaats: apiData.miqaats || [],
-          miqaatSummary: summarizeMiqaats(apiData.miqaats),
-        };
-      }
-      return { ...day, miqaats: [], miqaatSummary: null };
-    });
-    const miqaatDays = enriched.filter(d => d.miqaats && d.miqaats.length > 0);
-    console.log('\u{1F50D} JadwalTeacherView: useMemo done', enriched.length, 'days,', miqaatDays.length, 'with miqaats');
-    return enriched;
-  }, [customDays, fatemiData]);
-
-  useEffect(() => {
-    if (initialStudentId) {
-      setSelectedStudentId(initialStudentId);
-    }
-  }, [initialStudentId]);
-
-  useEffect(() => {
-    if (selectedStudentId) {
-      fetchJadwal();
-    } else {
-      setScheduleData(DEFAULT_SCHEDULE);
-    }
-  }, [selectedStudentId]);
-
-  useEffect(() => {
-    if (!selectedStudentId) return;
-    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-
-    const currentSnapshot = JSON.stringify({ data: scheduleData, mode });
-    if (currentSnapshot === lastSavedSnapshotRef.current) return;
-
-    autoSaveTimerRef.current = setTimeout(async () => {
-      if (!selectedStudentId) return;
-      const { error } = await supabase
-        .from('jadawal')
-        .upsert({
-          student_id: selectedStudentId,
-          schedule_data: { ...scheduleData, _mode: mode },
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'student_id' });
-
-      if (error) {
-        console.error('Auto-save failed:', error);
-      } else {
-        lastSavedSnapshotRef.current = JSON.stringify({ data: scheduleData, mode });
-      }
-    }, 1500);
-
-    return () => {
-      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-    };
-  }, [scheduleData, mode, selectedStudentId]);
-
-  const fetchJadwal = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('jadawal')
-      .select('schedule_data')
-      .eq('student_id', selectedStudentId)
-      .single();
-
-    if (error && error.code !== 'PGRST116') {
-      console.error(error);
-      onShowAction('error', 'Failed to fetch Jadwal');
-    } else if (data && data.schedule_data) {
-      const savedMode = data.schedule_data._mode || 'juz-wise';
-      setMode(savedMode);
-      const loaded = { ...DEFAULT_SCHEDULE, ...data.schedule_data, _mode: savedMode };
-      setScheduleData(loaded);
-      lastSavedSnapshotRef.current = JSON.stringify({ data: loaded, mode: savedMode });
-    } else {
-      setScheduleData(DEFAULT_SCHEDULE);
-      lastSavedSnapshotRef.current = JSON.stringify({ data: DEFAULT_SCHEDULE, mode: 'juz-wise' });
-    }
-    setLoading(false);
-  };
-
-  const handleNotifyParents = async () => {
-    if (!selectedStudentId) return;
-    setSaving(true);
-    onShowAction('info', 'Sending notification to parents...');
-
-    if (onBroadcastNotification) {
-      try {
-        let targetStudent = (students || []).find(s =>
-          String(s.student_id) === String(selectedStudentId) ||
-          (s.allIds && s.allIds.includes(String(selectedStudentId)))
-        );
-        let parentId = targetStudent?.parent_user_id || targetStudent?.parent_email;
-        if (!parentId) {
-          try {
-            const isKibar = getSectionScope() === 'kibar' || (portalRole && String(portalRole).startsWith('kibar'));
-            const { data: cp } = await supabase
-              .from(isKibar ? 'kibar_child_profiles' : 'child_profiles')
-              .select('parent_user_id, parent_email, student_id, name, full_name, mobile, phone, parent_phone')
-              .eq('student_id', String(selectedStudentId))
-              .maybeSingle();
-            if (cp) {
-              parentId = cp.parent_user_id || cp.parent_email;
-              if (!targetStudent) targetStudent = cp;
-            }
-          } catch (_) {}
-        }
-        const effectiveRecipient = parentId || String(selectedStudentId);
-        await onBroadcastNotification(
-          "Jadwal Timetable Updated 📅",
-          `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher. Tap to view.`,
-          "parents",
-          effectiveRecipient,
-          "Jadwal",
-          {
-            redirectPage: "Jadwal",
-            studentId: String(selectedStudentId),
-            student_name: studentName,
-            phone: targetStudent?.mobile || targetStudent?.phone || targetStudent?.parent_phone || "",
-            its: targetStudent?.its || targetStudent?.its_id || targetStudent?.student_id || String(selectedStudentId),
-            note: `The weekly Quran study schedule (Jadwal) for ${studentName} has been updated by the teacher.`
-          }
-        );
-        onShowAction('success', 'Parents notified successfully');
-      } catch (e) {
-        console.warn("Jadwal notification failed:", e);
-        onShowAction('error', 'Failed to send notification to parents');
-      }
-    }
-    setSaving(false);
-  };
-
-  const handleCellChange = (day, field, value, idx) => {
-    setScheduleData(prev => {
-      const key = customDays && idx >= 6 ? `${day}_${idx}` : day;
-      return {
-        ...prev,
-        [key]: {
-          ...(prev[key] || {}),
-          [field]: value
-        }
-      };
-    });
-  };
-
-  const selectedStudentObj = (students || []).find(s => String(s.student_id) === String(selectedStudentId));
-  const studentName = selectedStudentObj ? (selectedStudentObj.full_name || selectedStudentObj.name) : "Student";
-
-  const handleRepeatPattern = (daysList, blockStartIdx) => {
-    if (!daysList || daysList.length < 7) return;
-    setScheduleData(prev => {
-      const sourceData = {};
-      for (let i = 0; i < 6; i++) {
-        const sourceKey = typeof daysList[i] === 'string' ? daysList[i] : daysList[i].dayName;
-        if (prev[sourceKey]) {
-          sourceData[i] = { ...prev[sourceKey] };
-        }
-      }
-      const updated = { ...prev };
-      for (let i = 0; i < 6; i++) {
-        const targetIdx = blockStartIdx + i;
-        if (targetIdx >= daysList.length) break;
-        const dayName = typeof daysList[targetIdx] === 'string' ? daysList[targetIdx] : daysList[targetIdx].dayName;
-        const targetKey = `${dayName}_${targetIdx}`;
-        if (sourceData[i]) {
-          updated[targetKey] = { ...sourceData[i] };
-        }
-      }
-      return updated;
-    });
-  };
-
-  const handleMiqaatClick = (dayObj) => {
-    setMiqaatPopup({
-      events: dayObj.miqaats || [],
-      dayName: dayObj.dayName,
-      fatemiDate: dayObj.fatemiDate || '',
-    });
-  };
-
-  const renderJadwalContent = () => {
-    const days = enrichedDays || customDays;
-    switch (teacherDisplayStyle) {
-      case 'calendar':
-        return (
-          <JadwalCalendarStyle
-            mode={mode}
-            scheduleData={scheduleData}
-            onCellChange={handleCellChange}
-            compact={isCompact}
-            dayDates={dayDates}
-            customDays={days}
-            onRepeatPattern={handleRepeatPattern}
-            onMiqaatClick={handleMiqaatClick}
-            fatemiData={fatemiData}
-          />
-        );
-      case 'single_day_card':
-        return (
-          <JadwalSingleDayCardStyle
-            mode={mode}
-            scheduleData={scheduleData}
-            onCellChange={handleCellChange}
-            dayDates={dayDates}
-            customDays={days}
-            onRepeatPattern={handleRepeatPattern}
-            onMiqaatClick={handleMiqaatClick}
-          />
-        );
-      default:
-        return (
-          <JadwalTableStyle
-            mode={mode}
-            scheduleData={scheduleData}
-            onCellChange={handleCellChange}
-            dayDates={dayDates}
-            customDays={days}
-            onMiqaatClick={handleMiqaatClick}
-          />
-        );
-    }
-  };
+export const JadwalTeacherView = ({
+  students,
+  onShowAction,
+  onBroadcastNotification,
+  initialStudentId,
+  jadwalSettings: propJadwalSettings,
+  isKibar = false,
+  onDownloadComplete,
+}) => {
+  const settingsObj = Array.isArray(propJadwalSettings) ? propJadwalSettings[0] : propJadwalSettings;
+  const theme = getJadwalThemeFromSettings(settingsObj || {});
+  const displayStyle = settingsObj?.jadwal_style || 'table';
+  const weekRange = theme.jadwalType === 'weekly' ? getCurrentWeekRange() : null;
+  const dayDates = weekRange
+    ? DAYS.map((_, idx) => getDayDate(weekRange.weekStart, idx))
+    : theme.weekStart
+      ? DAYS.map((_, idx) => getDayDate(theme.weekStart, idx))
+      : [];
 
   return (
-    <div className="jadwal-container">
-      <div className="jadwal-header">
-        <h2>Teacher Jadwal Editor</h2>
-        <div className="student-selector">
-          <select
-            className="premium-select"
-            value={selectedStudentId || ""}
-            onChange={(e) => setSelectedStudentId(e.target.value)}
-          >
-            <option value="">-- Select Student --</option>
-            {(students || []).map(s => (
-              <option key={s.student_id} value={s.student_id}>
-                {s.full_name || s.name}
-              </option>
-            ))}
-          </select>
-          {selectedStudentId && (
-            <div className="jadwal-actions-row">
-              <button className="jadwal-save-btn" onClick={handleNotifyParents} disabled={saving}>
-                {saving ? (
-                  <>
-                    <Loader2 className="animate-spin" size={16} />
-                    <span>Notifying...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save size={16} />
-                    <span>Notify Parents</span>
-                  </>
-                )}
-              </button>
-              <button
-                className="jadwal-download-btn"
-onClick={() => handleDownloadPDF(studentName, scheduleData, mode, theme, teacherDisplayStyle, dayDates, onDownloadComplete)}
-              >
-                <Download size={16} /> Download PDF
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="loading-spinner">Loading...</div>
-      ) : selectedStudentId ? (
-        <>
-          {weekRange && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(212,175,55,0.08), rgba(212,175,55,0.02))',
-              border: '1px solid rgba(212,175,55,0.25)', borderRadius: '12px',
-              padding: '12px 20px', marginBottom: '16px', textAlign: 'center',
-              fontFamily: "'Al-Kanz', 'Kanz al Marjaan', serif", direction: 'rtl'
-            }}>
-              <span style={{ fontSize: '15px', color: '#8b6d31', fontWeight: 600 }}>
-                من {getFatemiDateStr(weekRange.weekStart)} إلى {getFatemiDateStr(weekRange.weekEnd)}
-              </span>
-            </div>
-          )}
-          <div className="jadwal-mode-row">
-            <label style={{ fontWeight: 700, color: '#3d2b1f', fontSize: '14px', fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif" }}>Schedule Mode:</label>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value)}
-              className="premium-select"
-              style={{ padding: '8px 16px', borderRadius: '12px', border: '1px solid rgba(197, 160, 89, 0.35)', background: '#fdfaf4', fontFamily: "'Outfit', 'Plus Jakarta Sans', sans-serif", fontSize: '13px', fontWeight: 600, color: '#3d2b1f', cursor: 'pointer', outline: 'none' }}
-            >
-              <option value="juz-wise">Juz Wise</option>
-              <option value="surah-wise">Surah Wise</option>
-            </select>
-            {mode === 'surah-wise' && (
-              <span style={{ fontSize: '12px', color: '#8a6515', fontStyle: 'italic', fontFamily: "'Outfit', sans-serif" }}>Free text: English or Arabic</span>
-            )}
-            <select
-              value={teacherDisplayStyle}
-              onChange={(e) => setTeacherDisplayStyle(e.target.value)}
-              className="jadwal-style-select"
-            >
-              <option value="table">Table</option>
-              <option value="calendar">Calendar</option>
-              <option value="single_day_card">Single Day Card</option>
-            </select>
-          </div>
-          {renderJadwalContent()}
-        </>
-      ) : (
-        <div className="jadwal-empty">Please select a student from the dropdown to view and edit their Jadwal timetable.</div>
-      )}
-
-      {selectedStudentId && (
-        <JadwalNotes
-          role="teacher"
-          studentId={selectedStudentId}
-          studentName={studentName}
-          showAction={onShowAction}
-        />
-      )}
-
-      {miqaatPopup && (
-        <MiqaatPopup
-          events={miqaatPopup.events}
-          dayName={miqaatPopup.dayName}
-          fatemiDate={miqaatPopup.fatemiDate}
-          onClose={() => setMiqaatPopup(null)}
-        />
-      )}
-    </div>
+    <JadwalFillerTeacher
+      students={students}
+      onShowAction={onShowAction}
+      onBroadcastNotification={onBroadcastNotification}
+      initialStudentId={initialStudentId}
+      jadwalSettings={propJadwalSettings}
+      isKibar={isKibar}
+      onDownloadComplete={onDownloadComplete}
+      onDownloadPdf={(studentName, payload, liveSettingsObj) => {
+        const effectiveSettings = liveSettingsObj || settingsObj || {};
+        const pdfTheme = getJadwalThemeFromSettings(effectiveSettings);
+        const pdfStyle = effectiveSettings?.jadwal_style || 'table';
+        const pdfWeekRange = pdfTheme.jadwalType === 'weekly' ? getCurrentWeekRange() : null;
+        const pdfDayDates = pdfWeekRange
+          ? DAYS.map((_, idx) => getDayDate(pdfWeekRange.weekStart, idx))
+          : pdfTheme.weekStart
+            ? DAYS.map((_, idx) => getDayDate(pdfTheme.weekStart, idx))
+            : [];
+        const pdfMode = payload?._mode || 'juz-wise';
+        handleDownloadPDF(studentName, payload, pdfMode, pdfTheme, pdfStyle, pdfDayDates, onDownloadComplete);
+      }}
+    />
   );
 };
 
@@ -2084,11 +1966,12 @@ export const JadwalParentView = ({
   teacherProfiles,
   showAction,
   jadwalSettings: propJadwalSettings,
+  isKibar = false,
   onDownloadComplete,
 }) => {
   const [liveSettings, setLiveSettings] = useState(() => {
     const s = Array.isArray(propJadwalSettings) ? propJadwalSettings[0] : propJadwalSettings;
-    return s || null;
+    return s && Object.keys(s).length > 0 ? s : null;
   });
 
   const [scheduleData, setScheduleData] = useState(DEFAULT_SCHEDULE);
@@ -2105,17 +1988,27 @@ export const JadwalParentView = ({
     }
   }, [propJadwalSettings]);
 
-  // Fetch live settings directly from jadwal_settings table & subscribe to real-time changes
+  const settingsTable = isKibar ? 'kibar_jadwal_settings' : 'jadwal_settings';
+
+  // Fetch live settings directly from jadwal_settings table & subscribe to real-time + focus/poll sync
   useEffect(() => {
+    let active = true;
     const fetchLatestSettings = async () => {
       try {
-        const { data, error } = await supabase
-          .from('jadwal_settings')
+        let res = await supabase
+          .from(settingsTable)
           .select('*')
           .eq('id', 1)
           .maybeSingle();
-        if (data && !error) {
-          setLiveSettings(data);
+        if ((!res.data || res.error) && isKibar) {
+          res = await supabase
+            .from('jadwal_settings')
+            .select('*')
+            .eq('id', 1)
+            .maybeSingle();
+        }
+        if (active && res.data && !res.error) {
+          setLiveSettings(res.data);
         }
       } catch (e) {
         console.warn("Failed to fetch live jadwal_settings:", e);
@@ -2125,22 +2018,39 @@ export const JadwalParentView = ({
     fetchLatestSettings();
 
     const channel = supabase
-      .channel('jadwal-parent-settings-live')
+      .channel(`jadwal-parent-settings-live-${settingsTable}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'jadwal_settings', filter: 'id=eq.1' },
+        { event: '*', schema: 'public', table: settingsTable, filter: 'id=eq.1' },
         (payload) => {
-          if (payload.new) {
+          if (!active) return;
+          if (payload?.new && Object.keys(payload.new).length > 0) {
             setLiveSettings(payload.new);
+          } else {
+            fetchLatestSettings();
           }
         }
       )
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(channel);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchLatestSettings();
     };
-  }, []);
+    const onFocus = () => fetchLatestSettings();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchLatestSettings();
+    }, 30000);
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(pollTimer);
+    };
+  }, [settingsTable, isKibar]);
 
   const settings = liveSettings || (Array.isArray(propJadwalSettings) ? propJadwalSettings[0] : propJadwalSettings) || {};
   const defaultDisplayStyle = settings?.jadwal_style || 'table';
@@ -2263,8 +2173,21 @@ export const JadwalParentView = ({
       )
       .subscribe();
 
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchJadwal();
+    };
+    const onFocus = () => fetchJadwal();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchJadwal();
+    }, 30000);
+
     return () => {
       supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(pollTimer);
     };
   }, [studentId, fetchJadwal]);
 
@@ -2279,8 +2202,9 @@ export const JadwalParentView = ({
   // Compute banner range details
   const dateRangeDisplay = useMemo(() => {
     if (theme.jadwalType === 'miqaat' && theme.weekStart && theme.weekEnd) {
-      const s = new Date(theme.weekStart + 'T00:00:00');
-      const e = new Date(theme.weekEnd + 'T00:00:00');
+      const s = parseLocalDate(theme.weekStart);
+      const e = parseLocalDate(theme.weekEnd);
+      if (!s || !e) return null;
       const startStr = s.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
       const endStr = e.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
       const daysCount = customDays ? customDays.length : Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
@@ -2292,8 +2216,9 @@ export const JadwalParentView = ({
       };
     }
     if (weekRange) {
-      const s = new Date(weekRange.weekStart + 'T00:00:00');
-      const e = new Date(weekRange.weekEnd + 'T00:00:00');
+      const s = parseLocalDate(weekRange.weekStart);
+      const e = parseLocalDate(weekRange.weekEnd);
+      if (!s || !e) return null;
       const startStr = s.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
       const endStr = e.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
       return {
@@ -2373,10 +2298,10 @@ export const JadwalParentView = ({
         <div className="jadwal-header">
           <div>
             <div className="jadwal-title-badge-row">
-              <h2>{theme.jadwalType === 'miqaat' ? "Miqaāt Jadwal Schedule" : "Weekly Quran Jadwal"}</h2>
+              <h2>{theme.jadwalType === 'miqaat' ? "Vacation Jadwal Schedule" : "Weekly Quran Jadwal"}</h2>
               <span className={`jadwal-period-tag ${theme.jadwalType === 'miqaat' ? 'miqaat' : 'weekly'}`}>
                 <Sparkles size={13} />
-                {theme.jadwalType === 'miqaat' ? 'Miqaāt Period' : 'Weekly'}
+                {theme.jadwalType === 'miqaat' ? 'Vacation Jadwal' : 'Weekly'}
               </span>
             </div>
             <p className="jadwal-parent-subtext">
@@ -2403,7 +2328,7 @@ export const JadwalParentView = ({
               <div className="jpb-badge-row">
                 <span className="jpb-type-badge">
                   <Sparkles size={12} />
-                  {dateRangeDisplay.isMiqaat ? 'Miqaāt Active Schedule' : 'Regular Weekly Cycle'}
+                  {dateRangeDisplay.isMiqaat ? 'Vacation Jadwal Active' : 'Regular Weekly Cycle'}
                 </span>
                 <span className="jpb-count-badge">
                   <Calendar size={12} />

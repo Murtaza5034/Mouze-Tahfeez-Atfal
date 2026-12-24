@@ -939,7 +939,7 @@ async function executeUpsert(state) {
     });
     if (res?.error) return { data: null, error: res.error };
     const rows = res?.data || [];
-    notifyDataChange(state.collection, { action: "upsert", count: rows.length });
+    notifyDataChange(state.collection, { action: "upsert", count: rows.length, row: rows[0] || null });
     if (!state.markSelectAfterWrite) return { data: null, error: null };
     return filterAfterRows(rows, state);
   }
@@ -982,7 +982,7 @@ async function executePatch(state) {
     });
     if (res?.error) return { data: null, error: res.error };
     const rows = res?.data || [];
-    notifyDataChange(state.collection, { action: "update", count: rows.length });
+    notifyDataChange(state.collection, { action: "update", count: rows.length, row: rows[0] || null });
     if (!state.markSelectAfterWrite) return { data: null, error: null };
     return filterAfterRows(rows, state);
   }

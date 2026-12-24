@@ -154,6 +154,7 @@ import AtfalTeacherLeagueEntry from "./components/AtfalTeacherLeagueEntry";
 import AtfalLeagueTop3Card from "./components/AtfalLeagueTop3Card";
 import AtfalLeagueAdminInfographic from "./components/AtfalLeagueAdminInfographic";
 import AsbaaqAttendanceHistoryCard from "./components/AsbaaqAttendanceHistoryCard";
+import ParentJadwalCards from "./components/ParentJadwalCards";
 import TeacherSelfAttendanceCard from "./components/TeacherSelfAttendanceCard";
 import TeacherAttendanceHistoryCard from "./components/TeacherAttendanceHistoryCard";
 import TeacherHomeScreenWidgetsCard from "./components/TeacherHomeScreenWidgetsCard";
@@ -1065,10 +1066,6 @@ async function captureElementToPdf(
 
 const LazyJadwalTeacherView = React.lazy(() =>
   import("./Jadwal").then((mod) => ({ default: mod.JadwalTeacherView })),
-);
-
-const LazyJadwalParentView = React.lazy(() =>
-  import("./Jadwal").then((mod) => ({ default: mod.JadwalParentView })),
 );
 
 const LazySelfJadwalParentView = React.lazy(() =>
@@ -12353,7 +12350,7 @@ const resolveRedirectPage = (page, role) => {
       "Leave History": "Leave History",
       "Leave Management": "Apply Leave",
       Settings: "Settings",
-      Jadwal: "Jadwal",
+      Jadwal: "Home",
       "Self Jadwal": "Self Jadwal",
       "Help Videos": "Help Videos",
       "Online Tahfeez": "Online Tahfeez",
@@ -13952,7 +13949,7 @@ function ParentPortal({
         if (parts[1]) {
           onSelectChild && onSelectChild(parts[1]);
         }
-        targetPage = "Jadwal";
+        targetPage = "Home";
       }
       if (
         notif.student_id ||
@@ -14994,17 +14991,6 @@ function ParentPortal({
               <History size={18} /> Leave History
             </button>
           )}
-          {pageVisibility["Jadwal"] !== false && (
-            <button
-              className={`drawer-link ${activePage === "Jadwal" ? "active" : ""}`}
-              onClick={() => {
-                setActivePage("Jadwal");
-                setMenuOpen(false);
-              }}
-            >
-              <Calendar size={18} /> Jadwal
-            </button>
-          )}
           {pageVisibility["Self Jadwal"] !== false && (
             <button
               className={`drawer-link ${activePage === "Self Jadwal" ? "active" : ""}`}
@@ -15529,6 +15515,24 @@ function ParentPortal({
               })()}
             </div>
 
+            {/* Quran Jadwal Swipeable Cards (exact below Infographic Cards) */}
+            <ParentJadwalCards
+              studentId={
+                studentProfile?.student_id ||
+                selectedStudentId ||
+                studentProfile?.id
+              }
+              studentName={
+                studentProfile?.name ||
+                studentProfile?.full_name ||
+                studentProfile?.child_name
+              }
+              jadwalSettings={propJadwalSettings}
+              isDarkMode={isDarkMode}
+              isKibar={isKibarStudent}
+              reduceAnimations={reduceAnimations}
+            />
+
             {/* Asbaaq Attendance History Info Card (Weekly) */}
             <AsbaaqAttendanceHistoryCard
               studentProfile={studentProfile || allProfiles[0]}
@@ -15960,72 +15964,6 @@ function ParentPortal({
               </div>
               <div className="quick-panel-body">
                 <div className="quick-panel-table">
-                  <div className="quick-panel-row">
-                    <div className="quick-panel-btn-col">
-                      <button
-                        className="quick-action-btn"
-                        onClick={() => {
-                          setActionStatusParent(
-                            "jadwal",
-                            "info",
-                            "Opening Jadwal...",
-                          );
-                          setTimeout(() => {
-                            setActivePage("Jadwal");
-                            setMenuOpen(false);
-                          }, 50);
-                        }}
-                      >
-                        <span style={{ position: "relative" }}>
-                          <Calendar size={20} />
-                          {readJadwalUnseen && (
-                            <span
-                              style={{
-                                position: "absolute",
-                                top: -4,
-                                right: -4,
-                                width: 10,
-                                height: 10,
-                                borderRadius: "50%",
-                                background: "#4ade80",
-                                boxShadow: "0 0 8px rgba(74,222,128,0.8)",
-                                animation: "pulse 2s infinite",
-                              }}
-                            />
-                          )}
-                        </span>
-                        <span className="q-btn-label">Read Jadwal</span>
-                        <ArrowRight size={16} className="q-btn-arrow" />
-                      </button>
-                    </div>
-                    <div className="quick-panel-status-col">
-                      {parentActionStatuses["jadwal"] ? (
-                        <div
-                          className={`q-status ${parentActionStatuses["jadwal"].type}`}
-                        >
-                          {parentActionStatuses["jadwal"].type === "success" ? (
-                            <CheckCircle size={16} />
-                          ) : parentActionStatuses["jadwal"].type ===
-                            "error" ? (
-                            <XCircle size={16} />
-                          ) : (
-                            <AlertCircle size={16} />
-                          )}
-                          <span className="q-status-msg">
-                            {parentActionStatuses["jadwal"].message}
-                          </span>
-                          <span className="q-status-time">
-                            {parentActionStatuses["jadwal"].time}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="q-status idle">
-                          <Clock size={14} />
-                          <span>Ready</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
                   <div className="quick-panel-row">
                     <div className="quick-panel-btn-col">
                       <button
@@ -16560,75 +16498,6 @@ function ParentPortal({
             </div>
           </div>
         )}
-
-        {activePage === "Jadwal" ? (
-          <Suspense
-            fallback={
-              <div
-                className="jadwal-container parent-view"
-                style={{ padding: "40px", textAlign: "center" }}
-              >
-                <div
-                  className="skeleton-el"
-                  style={{
-                    height: "36px",
-                    width: "280px",
-                    margin: "0 auto 16px",
-                    borderRadius: "8px",
-                  }}
-                />
-                <div
-                  className="skeleton-el"
-                  style={{
-                    height: "100px",
-                    width: "100%",
-                    borderRadius: "12px",
-                    marginBottom: "20px",
-                  }}
-                />
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-                    gap: "16px",
-                  }}
-                >
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="skeleton-el"
-                      style={{ height: "140px", borderRadius: "14px" }}
-                    />
-                  ))}
-                </div>
-              </div>
-            }
-          >
-            <LazyJadwalParentView
-              studentId={
-                studentProfile?.student_id ||
-                selectedStudentId ||
-                studentProfile?.id
-              }
-              studentName={
-                studentProfile?.name ||
-                studentProfile?.full_name ||
-                studentProfile?.child_name
-              }
-              teacherName={
-                studentProfile?.teacher_name ||
-                studentProfile?.teacherName
-              }
-              teacherId={
-                studentProfile?.teacher_id ||
-                studentProfile?.teacherId
-              }
-              teacherProfiles={teacherProfiles}
-              showAction={showAction}
-              jadwalSettings={propJadwalSettings}
-            />
-          </Suspense>
-        ) : null}
 
         {activePage === "Self Jadwal" ? (
           <Suspense fallback={null}>
@@ -22388,6 +22257,7 @@ function AdminPortal({
   setSelectedAnnouncement,
   reportSettings = [],
   jadwalSettings = [],
+  setJadwalSettings,
   onSaveJadwalSettings,
   onShowAction,
   dismissedNotifs = [],
@@ -23604,8 +23474,14 @@ function AdminPortal({
   useEffect(() => {
     setReportSettingsDraft(normalizeReportSettings(reportSettings));
   }, [reportSettings]);
+  const lastSyncedJadwalSigRef = useRef("");
   useEffect(() => {
-    setJadwalSettingsDraft(normalizeJadwalSettings(jadwalSettings));
+    const normalized = normalizeJadwalSettings(jadwalSettings);
+    const sig = JSON.stringify(normalized);
+    if (sig !== lastSyncedJadwalSigRef.current) {
+      lastSyncedJadwalSigRef.current = sig;
+      setJadwalSettingsDraft(normalized);
+    }
   }, [jadwalSettings]);
 
   useEffect(() => {
@@ -34711,12 +34587,52 @@ function AdminPortal({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (jadwalSaving) return;
+                    if (jadwalSettingsDraft.jadwal_type === "miqaat") {
+                      const fromStr = String(jadwalSettingsDraft.jadwal_week_start || "").trim();
+                      const toStr = String(jadwalSettingsDraft.jadwal_week_end || "").trim();
+                      if (!fromStr || !toStr) {
+                        onShowAction(
+                          "error",
+                          "Please select both From and To dates for Vacation Jadwal.",
+                        );
+                        return;
+                      }
+                      if (toStr < fromStr) {
+                        onShowAction(
+                          "error",
+                          "Vacation Jadwal 'To' date must be on or after the 'From' date.",
+                        );
+                        return;
+                      }
+                    }
                     setJadwalSaving(true);
                     try {
+                      const toLocalISO = (d) => {
+                        const y = d.getFullYear();
+                        const m = String(d.getMonth() + 1).padStart(2, "0");
+                        const day = String(d.getDate()).padStart(2, "0");
+                        return `${y}-${m}-${day}`;
+                      };
+                      const getCurrentSatFriLocal = () => {
+                        const n = new Date();
+                        const daysSinceSat = (n.getDay() + 1) % 7;
+                        const sat = new Date(
+                          n.getFullYear(),
+                          n.getMonth(),
+                          n.getDate() - daysSinceSat,
+                        );
+                        const fri = new Date(
+                          sat.getFullYear(),
+                          sat.getMonth(),
+                          sat.getDate() + 6,
+                        );
+                        return { start: toLocalISO(sat), end: toLocalISO(fri) };
+                      };
+                      const weeklyRange = getCurrentSatFriLocal();
                       const updates = {
-                        jadwal_style: jadwalSettingsDraft.jadwal_style,
+                        jadwal_style: jadwalSettingsDraft.jadwal_style || "table",
                         jadwal_teacher_style:
-                          jadwalSettingsDraft.jadwal_teacher_style,
+                          jadwalSettingsDraft.jadwal_teacher_style || "default",
                         jadwal_pdf_primary_color:
                           jadwalSettingsDraft.jadwal_pdf_primary_color,
                         jadwal_pdf_accent_color:
@@ -34729,43 +34645,15 @@ function AdminPortal({
                           jadwalSettingsDraft.jadwal_pdf_background_opacity,
                         jadwal_pdf_font_family:
                           jadwalSettingsDraft.jadwal_pdf_font_family,
-                        jadwal_type: jadwalSettingsDraft.jadwal_type,
+                        jadwal_type: jadwalSettingsDraft.jadwal_type || "weekly",
                         jadwal_week_start:
                           jadwalSettingsDraft.jadwal_type === "weekly"
-                            ? (() => {
-                              const n = new Date();
-                              const t = n.getDay();
-                              let sat;
-                              if (t === 5) {
-                                sat = new Date(n);
-                                sat.setDate(n.getDate() + 1);
-                              } else {
-                                const db = (t - 6 + 7) % 7;
-                                sat = new Date(n);
-                                sat.setDate(n.getDate() - db);
-                              }
-                              return sat.toISOString().split("T")[0];
-                            })()
-                            : jadwalSettingsDraft.jadwal_week_start,
+                            ? weeklyRange.start
+                            : String(jadwalSettingsDraft.jadwal_week_start || "").trim(),
                         jadwal_week_end:
                           jadwalSettingsDraft.jadwal_type === "weekly"
-                            ? (() => {
-                              const n = new Date();
-                              const t = n.getDay();
-                              let sat;
-                              if (t === 5) {
-                                sat = new Date(n);
-                                sat.setDate(n.getDate() + 1);
-                              } else {
-                                const db = (t - 6 + 7) % 7;
-                                sat = new Date(n);
-                                sat.setDate(n.getDate() - db);
-                              }
-                              const fri = new Date(sat);
-                              fri.setDate(sat.getDate() + 6);
-                              return fri.toISOString().split("T")[0];
-                            })()
-                            : jadwalSettingsDraft.jadwal_week_end,
+                            ? weeklyRange.end
+                            : String(jadwalSettingsDraft.jadwal_week_end || "").trim(),
                         jadwal_pdf_title: jadwalSettingsDraft.jadwal_pdf_title,
                         jadwal_pdf_subtitle:
                           jadwalSettingsDraft.jadwal_pdf_subtitle,
@@ -34779,10 +34667,14 @@ function AdminPortal({
                           jadwalSettingsDraft.jadwal_notification_enabled,
                         jadwal_notification_time:
                           jadwalSettingsDraft.jadwal_notification_time,
+                        updated_at: new Date().toISOString(),
                       };
 
-                      const { error } = await supabase
-                        .from("jadwal_settings")
+                      const targetTable = isKibarAdmin
+                        ? "kibar_jadwal_settings"
+                        : "jadwal_settings";
+                      const { data: savedRow, error } = await supabase
+                        .from(targetTable)
                         .upsert({ id: 1, ...updates }, { onConflict: "id" })
                         .select()
                         .maybeSingle();
@@ -34793,9 +34685,28 @@ function AdminPortal({
                         );
                         return;
                       }
+                      const mergedRow = { id: 1, ...updates, ...(savedRow || {}) };
+                      lastSyncedJadwalSigRef.current = JSON.stringify(
+                        normalizeJadwalSettings([mergedRow]),
+                      );
+                      setJadwalSettingsDraft(normalizeJadwalSettings([mergedRow]));
+                      if (typeof setJadwalSettings === "function") {
+                        setJadwalSettings((prev) => {
+                          const list = Array.isArray(prev) ? [...prev] : [];
+                          const idx = list.findIndex(
+                            (s) => String(s.id) === "1" || s.id === 1,
+                          );
+                          if (idx !== -1) {
+                            list[idx] = { ...list[idx], ...mergedRow };
+                          } else {
+                            list.push(mergedRow);
+                          }
+                          return list;
+                        });
+                      }
                       onShowAction(
                         "success",
-                        "Jadwal settings saved successfully!",
+                        "Jadwal settings saved and synced successfully!",
                       );
                       loadPortalData(portalRole, user, null, { silent: true });
                     } catch (err) {
@@ -34889,7 +34800,7 @@ function AdminPortal({
                       >
                         <option value="weekly">Weekly (Fixed 7 Days)</option>
                         <option value="miqaat">
-                          Miqaāt (Custom Date Range)
+                          Vacation Jadwal (Custom Date Range)
                         </option>
                       </select>
                       <small
@@ -34900,9 +34811,9 @@ function AdminPortal({
                           lineHeight: 1.4,
                         }}
                       >
-                        Weekly = teacher sees all 7 days (Mon–Sun). Miqaāt =
-                        teacher sees only the days in the custom range you set
-                        below.
+                        Weekly = teacher &amp; parents see the 7 days (Sat–Fri).
+                        Vacation Jadwal = teacher &amp; parents see only the
+                        days in the custom date range you set below.
                       </small>
                     </label>
                   </div>
@@ -34919,7 +34830,7 @@ function AdminPortal({
                       >
                         <Calendar size={16} />
                         <h4 style={{ margin: "0 0 0 8px", fontSize: "1rem" }}>
-                          Miqaāt Date Range
+                          Vacation Jadwal Date Range
                         </h4>
                       </div>
                       <div
@@ -34965,7 +34876,7 @@ function AdminPortal({
                                 }}
                               >
                                 {new Date(
-                                  jadwalSettingsDraft.jadwal_week_start,
+                                  jadwalSettingsDraft.jadwal_week_start + "T00:00:00",
                                 ).toLocaleDateString()}
                               </span>
                             )}
@@ -35023,7 +34934,7 @@ function AdminPortal({
                                 }}
                               >
                                 {new Date(
-                                  jadwalSettingsDraft.jadwal_week_end,
+                                  jadwalSettingsDraft.jadwal_week_end + "T00:00:00",
                                 ).toLocaleDateString()}
                               </span>
                             )}
@@ -42579,6 +42490,7 @@ function TeacherPortal({
                 onBroadcastNotification={broadcastNotification}
                 initialStudentId={activeStudentId}
                 jadwalSettings={jadwalSettings}
+                isKibar={isKibarTeacher}
                 onDownloadComplete={(popup) => setTeacherDownloadPopup(popup)}
               />
             </Suspense>
@@ -56792,6 +56704,7 @@ export default function App() {
                       portalRole={portalRole}
                       reportSettings={reportSettings}
                       jadwalSettings={jadwalSettings}
+                      setJadwalSettings={setJadwalSettings}
                       onSaveJadwalSettings={async function (updates) {
                         const isKibar =
                           portalRole === "kibar-admin" || getSectionScope() === "kibar";
@@ -57112,7 +57025,6 @@ const PAGE_VISIBILITY_DEFAULTS = [
   { page_key: "Hub Raqam", role: "parents", label: "Hub Raqam" },
   { page_key: "Apply Leave", role: "parents", label: "Apply Leave" },
   { page_key: "Leave History", role: "parents", label: "Leave History" },
-  { page_key: "Jadwal", role: "parents", label: "Jadwal" },
   { page_key: "Self Jadwal", role: "parents", label: "Self Jadwal" },
   { page_key: "Marhala Posts", role: "parents", label: "Marhala Posts" },
   { page_key: "Results Archive", role: "parents", label: "Results Archive" },

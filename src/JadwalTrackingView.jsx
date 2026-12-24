@@ -260,7 +260,7 @@ const getDayDateStrings = (range) => {
 
 const getDayKeys = (scheduleData, dayDateStrings) => {
   if (!scheduleData) return [];
-  const keys = Object.keys(scheduleData).filter(k => k !== '_mode' && k !== '_star' && k !== '_editHistory');
+  const keys = Object.keys(scheduleData).filter(k => k && !k.startsWith('_'));
   if (!keys.length) return keys;
 
   const DAY_NAMES = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];

@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
   }
   return ({
     define: {
-      __APP_VERSION__: JSON.stringify("1.5.77"),
-      __APP_VERSION_CODE__: JSON.stringify(119),
+      __APP_VERSION__: JSON.stringify("1.5.86"),
+      __APP_VERSION_CODE__: JSON.stringify(128),
     },
     plugins: [
       react(),
@@ -62,6 +62,21 @@ export default defineConfig(({ mode }) => {
                       res.setHeader('Content-Type', 'application/json');
                     }
                     res.end(JSON.stringify(obj));
+                    return wrappedRes;
+                  },
+                  send(body) {
+                    if (body === undefined || body === null) {
+                      res.end();
+                    } else if (Buffer.isBuffer(body) || body instanceof Uint8Array) {
+                      res.end(body);
+                    } else if (typeof body === 'object') {
+                      if (!res.headersSent && !res.getHeader('Content-Type')) {
+                        res.setHeader('Content-Type', 'application/json');
+                      }
+                      res.end(JSON.stringify(body));
+                    } else {
+                      res.end(String(body));
+                    }
                     return wrappedRes;
                   },
                 });

@@ -15456,7 +15456,7 @@ h4.attendance-rating-text,
 
 .mp-date-range-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr;
+  grid-template-columns: 1.5fr 1fr;
   gap: 12px;
 }
 
