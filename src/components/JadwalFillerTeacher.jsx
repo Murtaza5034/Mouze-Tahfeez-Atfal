@@ -534,6 +534,7 @@ export default function JadwalFillerTeacher({
   const [days, setDays] = useState(() => Array.from({ length: Math.max(1, count) }, mkDay));
   const [cur, setCur] = useState(0);
   const [clip, setClip] = useState(null);
+  const [copySel, setCopySel] = useState([...SECTIONS]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notifying, setNotifying] = useState(false);
@@ -1270,7 +1271,16 @@ export default function JadwalFillerTeacher({
         ? (v.juzs?.length ? `Juz ${[...v.juzs].sort((a, b) => a - b).join(', ')}` : 'Not set')
         : (v.from == null || v.to == null ? 'Not set' : `${SURAHS[v.from][0]} → ${SURAHS[v.to][0]}`);
     }
-    return 'Juzhali of this day';
+    if (k === 'juzhali') {
+      if (curMode === 'juz') {
+        const pf = v.pFrom ?? linkPage(cur);
+        return pf != null && v.pTo != null ? `Pages ${pf}–${v.pTo}` : 'Not set';
+      }
+      const f = v.from ?? linkSurah(cur);
+      const t = v.to ?? linkTill(cur);
+      return f != null && t != null ? `${SURAHS[f][0]} → ${SURAHS[t][0]}` : 'Not set';
+    }
+    return 'Not set';
   };
 
   const toggleSectionNo = useCallback(
@@ -1711,7 +1721,15 @@ export default function JadwalFillerTeacher({
                 )}
               </div>
               <div className="jf-acts">
-                <button type="button" className="jf-ibtn" aria-label="Copy" onClick={() => setSheet('copy')}>
+                <button
+                  type="button"
+                  className="jf-ibtn"
+                  aria-label="Copy"
+                  onClick={() => {
+                    setCopySel([...SECTIONS]);
+                    setSheet('copy');
+                  }}
+                >
                   ⧉
                 </button>
                 <button type="button" className="jf-ibtn" aria-label="Customize" onClick={openCustom}>
@@ -1761,27 +1779,32 @@ export default function JadwalFillerTeacher({
             {clip && (
               <div className="jf-pastebar">
                 <div>
-                  <small>COPIED</small>
-                  <b>{LABEL[clip.k]}</b>
+                  <small>COPIED{clip.fromDay ? ` · DAY ${clip.fromDay}` : ''}</small>
+                  <b>{clip.label || LABEL[clip.k]}</b>
                 </div>
                 <div className="jf-pbtns">
                   <button
                     type="button"
                     className="jf-pastebtn"
                     onClick={() => {
-                      if (clip.k === 'jadeed' && jadeedLocked) {
-                        focusMissingSection(cur, 'murajah');
-                        return;
-                      }
-                      if (clip.k === 'juzhali' && juzhaliLocked) {
-                        focusMissingSection(cur, !murajahDone ? 'murajah' : 'jadeed');
-                        return;
-                      }
+                      const keysToPaste = Array.isArray(clip.keys)
+                        ? clip.keys
+                        : clip.k === 'all'
+                          ? [...SECTIONS]
+                          : [clip.k];
                       mutateDay(cur, (d) => {
-                        if (clip.k === 'all') d.sec = clone(clip.data);
-                        else d.sec[clip.k] = clone(clip.data);
+                        if (clip.k === 'all' && !Array.isArray(clip.keys)) {
+                          d.sec = clone(clip.data);
+                        } else {
+                          keysToPaste.forEach((secKey) => {
+                            if (clip.data?.[secKey]) {
+                              d.sec[secKey] = clone(clip.data[secKey]);
+                            }
+                          });
+                        }
                       });
-                      showToast(`${LABEL[clip.k]} pasted to Day ${cur + 1}`);
+                      const pastedLabel = clip.label || LABEL[clip.k];
+                      showToast(`${pastedLabel} pasted to Day ${cur + 1}`);
                     }}
                   >
                     Paste here
@@ -2854,7 +2877,7 @@ export default function JadwalFillerTeacher({
         )}
       </div>
 
-      {/* Copy Menu Sheet */}
+      {/* Smart Multi-Select Copy Menu Sheet */}
       <div className={`jf-sheet${sheet === 'copy' ? ' open' : ''}`} role="dialog" aria-modal="true">
         <div className="jf-grip" />
         <div className="jf-sheet-head">
@@ -2864,33 +2887,96 @@ export default function JadwalFillerTeacher({
           </button>
         </div>
         <div className="jf-set">
-          {[...SECTIONS, 'all'].map((k) => (
-            <button
-              key={k}
-              type="button"
-              className={`jf-opt${k === 'all' ? ' all' : ''}`}
-              onClick={() => {
-                setClip(k === 'all' ? { k: 'all', data: clone(curDay.sec) } : { k, data: clone(curDay.sec[k]) });
-                setSheet(null);
-                showToast(`${LABEL[k]} copied`);
-              }}
-            >
-              <span className="jf-badge">{LETTER[k]}</span>
-              <span>
-                <b>{LABEL[k]}</b>
-                <small>
-                  {k === 'all'
-                    ? 'Murajah, Jadeed and Juzhali of this day'
-                    : copySummary(k, curDay.sec[k])}
-                </small>
-              </span>
-            </button>
-          ))}
+          <div className="jf-copy-hint">Select one or more sections to copy together:</div>
+          <div className="jf-copy-presets">
+            {[
+              { id: 'all', label: 'All 3', keys: ['murajah', 'jadeed', 'juzhali'] },
+              { id: 'mj', label: 'Murajah + Juzhali', keys: ['murajah', 'juzhali'] },
+              { id: 'mjd', label: 'Murajah + Jadeed', keys: ['murajah', 'jadeed'] },
+              { id: 'jj', label: 'Jadeed + Juzhali', keys: ['jadeed', 'juzhali'] },
+            ].map((p) => {
+              const isMatch =
+                copySel.length === p.keys.length && p.keys.every((k) => copySel.includes(k));
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`jf-copy-chip${isMatch ? ' on' : ''}`}
+                  onClick={() => setCopySel([...p.keys])}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {SECTIONS.map((k) => {
+            const checked = copySel.includes(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                className={`jf-opt jf-copy-opt${checked ? ' sel' : ''}`}
+                onClick={() => {
+                  setCopySel((prev) =>
+                    prev.includes(k)
+                      ? prev.filter((x) => x !== k)
+                      : SECTIONS.filter((s) => s === k || prev.includes(s))
+                  );
+                }}
+              >
+                <span className="jf-badge">{LETTER[k]}</span>
+                <span className="jf-copy-opt-body">
+                  <b>{LABEL[k]}</b>
+                  <small>{copySummary(k, curDay.sec[k])}</small>
+                </span>
+                <span className={`jf-copy-check${checked ? ' on' : ''}`} aria-hidden="true">
+                  {checked && <Check size={13} strokeWidth={3.2} />}
+                </span>
+              </button>
+            );
+          })}
+
+          {(() => {
+            const ordered = SECTIONS.filter((s) => copySel.includes(s));
+            const copyLabel =
+              ordered.length === 3
+                ? 'All 3 sections'
+                : ordered.map((k) => LABEL[k]).join(' + ');
+            return (
+              <button
+                type="button"
+                className="jf-btn primary"
+                style={{ marginTop: 8 }}
+                disabled={ordered.length === 0}
+                onClick={() => {
+                  const data = {};
+                  ordered.forEach((k) => {
+                    data[k] = clone(curDay.sec[k]);
+                  });
+                  setClip({
+                    k: ordered.length === 3 ? 'all' : ordered.length === 1 ? ordered[0] : 'multi',
+                    keys: ordered,
+                    label: copyLabel,
+                    fromDay: cur + 1,
+                    data,
+                  });
+                  setSheet(null);
+                  showToast(`${copyLabel} copied from Day ${cur + 1}`);
+                }}
+              >
+                {ordered.length === 0 ? 'Select at least 1 section' : `Copy ${copyLabel}`}
+              </button>
+            );
+          })()}
+
           {clip && (
             <button
               type="button"
               className="jf-btn ghost"
-              style={{ marginTop: 6 }}
+              style={{ marginTop: 10 }}
               onClick={() => {
                 setClip(null);
                 setSheet(null);
