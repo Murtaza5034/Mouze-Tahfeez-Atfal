@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Bell, Download, Settings, Save, Loader2, Sparkles, Ban, RotateCcw } from 'lucide-react';
+import { Bell, Download, Settings, Save, Loader2, Sparkles, Ban, RotateCcw, ChevronDown, Search, Check } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useFatemiCalendar, summarizeMiqaats } from '../fatemiCalendarApi';
 import { getAyahPage, JUZ_PAGE_MAP, getJuzFromPage } from '../quranPageMap';
@@ -539,9 +539,10 @@ export default function JadwalFillerTeacher({
   const [toastMsg, setToastMsg] = useState('');
 
   // Sheets state
-  const [sheet, setSheet] = useState(null); // null | 'pick' | 'settings' | 'custom' | 'copy' | 'repeat'
+  const [sheet, setSheet] = useState(null); // null | 'pick' | 'settings' | 'custom' | 'copy' | 'repeat' | 'student'
   const [picking, setPicking] = useState(null); // { sec, f }
   const [searchQ, setSearchQ] = useState('');
+  const [studentSearchQ, setStudentSearchQ] = useState('');
   const [draft, setDraft] = useState(null);
   const [customDraft, setCustomDraft] = useState(null);
   const [miqaatPopup, setMiqaatPopup] = useState(null);
@@ -609,9 +610,10 @@ export default function JadwalFillerTeacher({
         const latestWusool =
           (Array.isArray(wusoolRes?.data) && wusoolRes.data.find((r) => parseJuzNumber(r?.wusool_juz))?.wusool_juz) ||
           null;
+        // Teacher-saved current Juz in _fillerMeta ALWAYS takes priority over weekly_results.wusool_juz!
         const resolvedJuz =
-          parseJuzNumber(latestWusool) ||
           parseJuzNumber(saved?._fillerMeta?.juz) ||
+          parseJuzNumber(latestWusool) ||
           defaultJuzForStudent(selectedStudent);
 
         const legacyMode = saved._mode === 'surah-wise' ? 'surah' : 'juz';
@@ -895,31 +897,49 @@ export default function JadwalFillerTeacher({
   const countDone = useCallback((i) => SECTIONS.filter((k) => isDoneSec(k, i)).length, [isDoneSec]);
 
   // Build merged, 100%-backward-compatible payload for `jadawal.schedule_data`
-  const buildSchedulePayload = useCallback(() => {
-    const base = clone(rawScheduleRef.current || {});
-    const globalModeStr = childCfg.mode === 'surah' ? 'surah-wise' : 'juz-wise';
-    const nextDayMeta = { ...(base._dayMeta || {}) };
+  const buildSchedulePayload = useCallback(
+    (overrideCfg = null, overrideDays = null) => {
+      const cfg = overrideCfg || childCfg;
+      const dayList = overrideDays || days;
+      const base = clone(rawScheduleRef.current || {});
+      const globalModeStr = cfg.mode === 'surah' ? 'surah-wise' : 'juz-wise';
+      const nextDayMeta = { ...(base._dayMeta || {}) };
 
-    rangeInfo.days.forEach((dInfo, idx) => {
-      const dayObj = days[idx] || mkDay();
-      const dataKey = idx >= 6 ? `${dInfo.dayName}_${idx}` : dInfo.dayName;
-      const m = effMode(idx);
-      base[dataKey] = serializeDayToLegacy(
-        dayObj,
-        m,
-        base[dataKey] || {},
-        linkPage(idx),
-        linkSurah(idx),
-        linkTill(idx)
-      );
-      nextDayMeta[dataKey] = serializeDayMeta(dayObj);
-    });
+      rangeInfo.days.forEach((dInfo, idx) => {
+        const dayObj = dayList[idx] || mkDay();
+        const dataKey = idx >= 6 ? `${dInfo.dayName}_${idx}` : dInfo.dayName;
+        const m = dayObj.mode || cfg.mode;
+        const jd = dayObj.sec?.jadeed;
+        const lp =
+          jd && jd.on && jd.surah != null && jd.to != null
+            ? (() => {
+                const jp = pageOfAyah(jd.surah + 1, jd.to);
+                return juzOfPage(jp) >= 26 ? Math.min(604, jp + 1) : Math.max(1, jp - 10);
+              })()
+            : null;
+        const ls =
+          jd && jd.on && jd.surah != null
+            ? cfg.nizam === 'new'
+              ? jd.surah
+              : jd.surah + 1 < 114
+                ? jd.surah + 1
+                : null
+            : null;
+        const lt =
+          cfg.nizam === 'new' && jd && jd.on && jd.surah != null
+            ? lastS(juzOfAyah(jd.surah + 1, 1)) - 1
+            : null;
+        base[dataKey] = serializeDayToLegacy(dayObj, m, base[dataKey] || {}, lp, ls, lt);
+        nextDayMeta[dataKey] = serializeDayMeta(dayObj);
+      });
 
-    base._mode = globalModeStr;
-    base._fillerMeta = { ...childCfg };
-    base._dayMeta = nextDayMeta;
-    return base;
-  }, [childCfg, rangeInfo.days, days, effMode, linkPage, linkSurah, linkTill]);
+      base._mode = globalModeStr;
+      base._fillerMeta = { ...cfg };
+      base._dayMeta = nextDayMeta;
+      return base;
+    },
+    [childCfg, rangeInfo.days, days]
+  );
 
   // Save directly to Oracle PostgreSQL `jadawal` table (race-safe across rapid edits & student switches)
   const persistToBackend = useCallback(
@@ -1084,6 +1104,44 @@ export default function JadwalFillerTeacher({
   }, [rangeInfo.days, secPages]);
 
   const studentDisplayName = selectedStudent?.full_name || selectedStudent?.name || 'Student';
+  const studentIndex = useMemo(
+    () => (students || []).findIndex((s) => String(s.student_id || s.id) === String(selectedStudentId)),
+    [students, selectedStudentId]
+  );
+  const filteredStudents = useMemo(() => {
+    const q = studentSearchQ.trim().toLowerCase();
+    if (!q) return students || [];
+    return (students || []).filter((stu) => {
+      const nm = String(stu.full_name || stu.name || '').toLowerCase();
+      const sid = String(stu.student_id || stu.id || '').toLowerCase();
+      const its = String(stu.its || stu.its_id || '').toLowerCase();
+      const wJuz = String(
+        parseJuzNumber(stu?.latestResult?.wusool_juz) ||
+          parseJuzNumber(stu?.wusool_juz) ||
+          parseJuzNumber(stu?.juz) ||
+          ''
+      );
+      return nm.includes(q) || sid.includes(q) || its.includes(q) || (q.startsWith('juz') ? wJuz && `juz ${wJuz}`.includes(q) : wJuz === q);
+    });
+  }, [students, studentSearchQ]);
+
+  const handleSelectStudent = useCallback(
+    (sid) => {
+      const targetId = String(sid);
+      if (targetId !== String(selectedStudentId)) {
+        if (dirty && !loading && selectedStudentId) {
+          if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+          const prevSid = String(selectedStudentId);
+          const prevPayload = buildSchedulePayload();
+          persistToBackend(true, prevSid, prevPayload);
+        }
+        setSelectedStudentId(targetId);
+        setClip(null);
+      }
+      setSheet(null);
+    },
+    [selectedStudentId, dirty, loading, buildSchedulePayload, persistToBackend]
+  );
 
   // Open sheets
   const openPicker = (sec, f) => {
@@ -1353,46 +1411,39 @@ export default function JadwalFillerTeacher({
         </button>
       </div>
 
-      {/* Horizontal Student Pill Strip */}
-      <nav className="jf-kids" aria-label="Students">
-        {students.map((stu) => {
-          const sid = String(stu.student_id || stu.id);
-          const nm = stu.full_name || stu.name || 'Student';
-          const isOn = sid === String(selectedStudentId);
-          const wJuz = parseJuzNumber(stu?.latestResult?.wusool_juz) || parseJuzNumber(stu?.wusool_juz) || parseJuzNumber(stu?.juz);
-          return (
-            <button
-              key={sid}
-              type="button"
-              className={`jf-kid${isOn ? ' on' : ''}`}
-              onClick={() => {
-                if (sid !== String(selectedStudentId)) {
-                  if (dirty && !loading && selectedStudentId) {
-                    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-                    const prevSid = String(selectedStudentId);
-                    const prevPayload = buildSchedulePayload();
-                    persistToBackend(true, prevSid, prevPayload);
-                  }
-                  setSelectedStudentId(sid);
-                  setClip(null);
-                }
-              }}
-            >
-              <span className="jf-av">{nm.charAt(0).toUpperCase()}</span>
-              <span>
-                <b>{nm}</b>
-                <small>
-                  {isOn
-                    ? `Juz ${childCfg.juz} · ${childCfg.nizam === 'old' ? 'Old' : 'New'} · ${childCfg.mode === 'juz' ? 'Juz-wise' : 'Surah-wise'}`
-                    : wJuz
-                      ? `Wusool Juz ${wJuz}`
-                      : 'Tap to fill'}
-                </small>
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* Premium Student Selector Dropdown */}
+      <div className="jf-stu-wrap">
+        <button
+          type="button"
+          className={`jf-stu-select${sheet === 'student' ? ' open' : ''}`}
+          aria-haspopup="listbox"
+          aria-expanded={sheet === 'student'}
+          onClick={() => {
+            setStudentSearchQ('');
+            setSheet('student');
+          }}
+        >
+          <span className="jf-stu-av">{studentDisplayName.charAt(0).toUpperCase()}</span>
+          <span className="jf-stu-body">
+            <span className="jf-stu-eyebrow">
+              <span>STUDENT</span>
+              {students.length > 0 && (
+                <span className="jf-stu-count">
+                  {studentIndex >= 0 ? studentIndex + 1 : 1} / {students.length}
+                </span>
+              )}
+            </span>
+            <b className="jf-stu-name">{studentDisplayName}</b>
+            <small className="jf-stu-meta">
+              Juz {childCfg.juz} · {childCfg.nizam === 'old' ? 'Old Nizam' : 'New Nizam'} ·{' '}
+              {childCfg.mode === 'juz' ? 'Juz-wise' : 'Surah-wise'}
+            </small>
+          </span>
+          <span className="jf-stu-chev">
+            <ChevronDown size={18} strokeWidth={2.4} />
+          </span>
+        </button>
+      </div>
 
       {/* Horizontal Day Chip Strip */}
       <nav className="jf-strip" ref={stripRef} aria-label="Days">
@@ -2357,21 +2408,20 @@ export default function JadwalFillerTeacher({
                     jadeedStartSurah: cleanSurah,
                     jadeedStartAyah: cleanAyah,
                   };
-                  setChildCfg(nextCfg);
                   const init = getInitialJadeedStart(nextCfg);
-                  if (init) {
-                    setDays((prev) => {
-                      const next = clone(prev);
-                      if (next[0] && next[0].sec.jadeed.surah == null && next[0].sec.jadeed.on) {
-                        next[0].sec.jadeed.surah = init.s - 1;
-                      }
-                      return next;
-                    });
+                  let nextDays = days;
+                  if (init && days[0] && days[0].sec.jadeed.surah == null && days[0].sec.jadeed.on) {
+                    nextDays = clone(days);
+                    nextDays[0].sec.jadeed.surah = init.s - 1;
+                    setDays(nextDays);
                   }
+                  setChildCfg(nextCfg);
                   editVersionRef.current += 1;
                   setDirty(true);
                   setSheet(null);
-                  showToast('Settings saved');
+                  if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+                  const immediatePayload = buildSchedulePayload(nextCfg, nextDays);
+                  persistToBackend(false, selectedStudentId, immediatePayload);
                 }}
               >
                 Save settings
@@ -2547,6 +2597,84 @@ export default function JadwalFillerTeacher({
           <button type="button" className="jf-btn ghost" style={{ marginTop: 10 }} onClick={() => setSheet(null)}>
             Cancel
           </button>
+        </div>
+      </div>
+
+      {/* Premium Searchable Student Picker Sheet */}
+      <div className={`jf-sheet${sheet === 'student' ? ' open' : ''}`} role="dialog" aria-modal="true">
+        <div className="jf-grip" />
+        <div className="jf-sheet-head">
+          <h4>Select Student ({students.length})</h4>
+          <button type="button" className="jf-close" aria-label="Close" onClick={() => setSheet(null)}>
+            ✕
+          </button>
+        </div>
+        <div className="jf-search">
+          <Search size={16} style={{ color: 'var(--jf-muted)', flex: 'none' }} />
+          <input
+            type="search"
+            placeholder="Search student name, ITS, or juz…"
+            value={studentSearchQ}
+            onChange={(e) => setStudentSearchQ(e.target.value)}
+          />
+          {studentSearchQ && (
+            <button
+              type="button"
+              className="jf-search-clear"
+              aria-label="Clear search"
+              onClick={() => setStudentSearchQ('')}
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        <div className="jf-list" role="listbox">
+          {filteredStudents.length > 0 ? (
+            filteredStudents.map((stu) => {
+              const sid = String(stu.student_id || stu.id);
+              const nm = stu.full_name || stu.name || 'Student';
+              const isOn = sid === String(selectedStudentId);
+              const wJuz =
+                parseJuzNumber(stu?.latestResult?.wusool_juz) ||
+                parseJuzNumber(stu?.wusool_juz) ||
+                parseJuzNumber(stu?.juz);
+              const itsNum = stu.its || stu.its_id || stu.student_id || '';
+              return (
+                <button
+                  key={sid}
+                  type="button"
+                  role="option"
+                  aria-selected={isOn}
+                  className={`jf-stu-opt${isOn ? ' sel' : ''}`}
+                  onClick={() => handleSelectStudent(sid)}
+                >
+                  <span className="jf-stu-opt-av">{nm.charAt(0).toUpperCase()}</span>
+                  <span className="jf-stu-opt-info">
+                    <b>{nm}</b>
+                    <small>
+                      {isOn
+                        ? `Current Juz ${childCfg.juz} · ${childCfg.nizam === 'old' ? 'Old' : 'New'} · ${childCfg.mode === 'juz' ? 'Juz-wise' : 'Surah-wise'}`
+                        : wJuz
+                          ? `Wusool Juz ${wJuz}`
+                          : 'Ready to fill'}
+                      {itsNum ? ` · ID ${itsNum}` : ''}
+                    </small>
+                  </span>
+                  {isOn ? (
+                    <span className="jf-stu-opt-check">
+                      <Check size={15} strokeWidth={2.8} />
+                    </span>
+                  ) : wJuz ? (
+                    <span className="jf-stu-opt-badge">Juz {wJuz}</span>
+                  ) : null}
+                </button>
+              );
+            })
+          ) : (
+            <p className="jf-offnote" style={{ padding: '24px 16px', textAlign: 'center' }}>
+              No students match “{studentSearchQ}”
+            </p>
+          )}
         </div>
       </div>
 
