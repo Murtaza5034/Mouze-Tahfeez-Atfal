@@ -1970,7 +1970,169 @@
 
 @media (max-width: 1024px) {
   .jf-bar {
-    bottom: 72px; /* sits cleanly above mobile portal bottom navigation */
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)); /* sits cleanly above mobile portal bottom navigation */
+  }
+}
+
+/* Dynamic Mobile Fit — all phone screen sizes (320px to 430px) */
+@media (max-width: 420px) {
+  .jf-top {
+    padding: 12px 12px 12px;
+    border-radius: 0 0 22px 22px;
+  }
+
+  .jf-root .jf-top h1 {
+    font-size: 19px !important;
+  }
+
+  .jf-root .jf-top .jf-sub {
+    font-size: 11.5px;
+  }
+
+  .jf-quick-actions,
+  .jf-stu-wrap,
+  .jf-strip {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .jf-card,
+  .jf-status,
+  .jf-cycle {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  .jf-dayhead {
+    padding: 12px 13px;
+    gap: 8px;
+  }
+
+  .jf-root .jf-dayhead .jf-dn {
+    font-size: 15.5px;
+  }
+
+  .jf-dayhead .jf-hj {
+    font-size: 11.5px;
+  }
+
+  .jf-sec {
+    padding: 13px 13px;
+  }
+
+  .jf-sec-head {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .jf-sec-head h3 {
+    font-size: 12.5px;
+    letter-spacing: 0.5px;
+    min-width: 0;
+  }
+
+  .jf-step-bar {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .jf-root button.jf-step-pill {
+    padding: 0 5px !important;
+    font-size: 10.5px !important;
+    gap: 4px !important;
+  }
+
+  .jf-root button.jf-no-btn {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 8px !important;
+    font-size: 10.5px !important;
+  }
+
+  .jf-root button.jf-switch {
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+  }
+
+  .jf-switch i {
+    width: 20px;
+    height: 20px;
+  }
+
+  .jf-switch.on i {
+    transform: translateX(18px);
+  }
+
+  .jf-root button.jf-pick {
+    padding: 9px 10px !important;
+    min-height: 56px !important;
+  }
+
+  .jf-pick .jf-val {
+    font-size: 13.5px;
+  }
+
+  .jf-sheet-head {
+    padding: 6px 14px 8px;
+  }
+
+  .jf-sheet-head h4 {
+    font-size: 15.5px;
+  }
+
+  .jf-set {
+    padding: 4px 14px 18px;
+  }
+
+  .jf-sheet-footer {
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .jf-field {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+
+  .jf-bar {
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .jf-root button.jf-btn {
+    height: 46px !important;
+    min-height: 46px !important;
+    font-size: 14px !important;
+  }
+
+  .jf-premium {
+    padding: 14px;
+  }
+
+  .jf-premium .jf-big strong {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 350px) {
+  .jf-modes {
+    grid-template-columns: 1fr;
+  }
+
+  .jf-pgrid2 {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .jf-root button.jf-step-pill {
+    font-size: 9.5px !important;
+  }
+
+  .jf-step-dot {
+    width: 14px;
+    height: 14px;
+    font-size: 8.5px;
   }
 }
 
@@ -2039,8 +2201,10 @@
   bottom: 0;
   z-index: 10001;
   max-height: 86vh;
+  max-height: min(88dvh, calc(100dvh - 20px - env(safe-area-inset-top, 0px)));
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--jf-cream);
   color: var(--jf-ink);
   border-radius: 26px 26px 0 0;
@@ -2118,9 +2282,14 @@
 }
 
 .jf-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 0 12px 20px;
+  overflow-x: hidden;
+  padding: 0 12px calc(20px + env(safe-area-inset-bottom, 0px));
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .jf-root button.jf-item {
@@ -2227,8 +2396,27 @@
 }
 
 .jf-set {
-  padding: 4px 18px 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 18px 20px;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.jf-sheet-footer {
+  flex: none;
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--jf-cream);
+  border-top: 1px solid var(--jf-line);
+  box-shadow: 0 -8px 20px rgba(62, 42, 35, 0.08);
+  z-index: 2;
+}
+
+.dark-mode .jf-sheet-footer {
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
 }
 
 .jf-step-title {

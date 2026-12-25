@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
   }
   return ({
     define: {
-      __APP_VERSION__: JSON.stringify("1.5.91"),
-      __APP_VERSION_CODE__: JSON.stringify(133),
+      __APP_VERSION__: JSON.stringify("1.5.93"),
+      __APP_VERSION_CODE__: JSON.stringify(135),
     },
     plugins: [
       react(),

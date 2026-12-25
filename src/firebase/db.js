@@ -159,6 +159,7 @@ const DOC_ID_BY = {
   gem_league: (d) => d.student_id || d.id,
   student_profiles: (d) => d.student_id || d.id || d.user_id,
   teacher_profiles: (d) => d.id || d.teacher_id || d.email,
+  jadawal: (d) => d.student_id || d.id,
   self_jadwal: (d) => d.user_id || d.id,
   self_jadawal: (d) => d.user_id || d.id,
   user_portal_access: (d) => d.user_id || d.id,
@@ -780,12 +781,19 @@ async function executePrismaSelect(state) {
   return { data: res.data ?? (state.single ? null : []), error: null };
 }
 
+const NO_STALE_CACHE_TABLES = new Set([
+  "jadawal",
+  "jadwal_settings",
+  "jadwal_daily_progress",
+]);
+
 async function executeSelect(state) {
   const isPrisma = isPrismaAtfalTable(state.collection);
+  const bypassStaleCache = NO_STALE_CACHE_TABLES.has(String(state.collection || "").replace(/^kibar_/, ""));
   const queryKey = `${state.collection}::${JSON.stringify(state.filters || [])}::${JSON.stringify(state.orFilters || [])}::${JSON.stringify(state.orderByClauses || [])}::${state.limit}::${state.single}::${state.countOnly}`;
 
-  // 1. Check ultra-fast warm L1 cache (< 0.05ms)
-  const cached = memoryQueryCache.get(queryKey);
+  // 1. Check ultra-fast warm L1 cache (< 0.05ms) — bypassed for live Jadwal tables so stale rows never reappear!
+  const cached = !bypassStaleCache ? memoryQueryCache.get(queryKey) : null;
   const now = Date.now();
   if (cached && now - cached.timestamp < MEMORY_CACHE_TTL_MS) {
     // SWR: Refresh asynchronously in background if cached > 1.5s ago
@@ -823,11 +831,24 @@ async function executeSelect(state) {
     try {
       const finalOutput = await executePrismaSelect(state);
       if (!finalOutput?.error) {
-        memoryQueryCache.set(queryKey, { result: finalOutput, timestamp: Date.now() });
+        if (!bypassStaleCache) {
+          memoryQueryCache.set(queryKey, { result: finalOutput, timestamp: Date.now() });
+        }
+        return finalOutput;
+      }
+      if (bypassStaleCache) {
+        // NEVER fall back to stale old Firestore for Jadwal tables!
         return finalOutput;
       }
       console.warn(`[Atfal DB] Prisma select error on "${state.collection}", attempting Firestore fallback:`, finalOutput.error);
     } catch (err) {
+      if (bypassStaleCache) {
+        return {
+          count: state.countOnly ? 0 : undefined,
+          data: state.single || state.countOnly ? null : [],
+          error: { message: err?.message || String(err), code: "PRISMA_ERROR" },
+        };
+      }
       console.warn(`[Atfal DB] Prisma select exception on "${state.collection}", attempting Firestore fallback:`, err);
     }
   }

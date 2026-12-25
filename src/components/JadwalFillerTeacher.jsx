@@ -566,6 +566,19 @@ export default function JadwalFillerTeacher({
     activeSidRef.current = String(selectedStudentId || '');
   }, [selectedStudentId]);
 
+  // Prevent background page scrolling while any bottom sheet is open (fixes mobile scroll stuck issues)
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [sheet]);
+
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -607,10 +620,57 @@ export default function JadwalFillerTeacher({
         ]);
 
         if (!active) return;
-        const saved = jadwalRes?.data?.schedule_data && typeof jadwalRes.data.schedule_data === 'object'
+        const draftKey = `jf_draft_v1_${sid}`;
+        let localDraft = null;
+        try {
+          const rawDraft = window.localStorage.getItem(draftKey);
+          if (rawDraft) localDraft = JSON.parse(rawDraft);
+        } catch (_) {}
+
+        // If Oracle read failed transiently, prefer local draft instead of wiping with empty data!
+        if (jadwalRes?.error) {
+          console.warn('JadwalFiller load error:', jadwalRes.error);
+          if (!localDraft?.schedule_data) {
+            onShowAction && onShowAction('error', 'Network error loading saved Jadwal — please retry');
+            return;
+          }
+        }
+
+        const serverSaved = jadwalRes?.data?.schedule_data && typeof jadwalRes.data.schedule_data === 'object'
           ? jadwalRes.data.schedule_data
           : {};
+        const serverTs = Number(serverSaved?._updatedAt) || new Date(jadwalRes?.data?.updated_at || 0).getTime() || 0;
+        const draftTs = Number(localDraft?.updatedAt || localDraft?.schedule_data?._updatedAt || 0) || 0;
+        const useLocalDraft = Boolean(localDraft?.schedule_data && draftTs > serverTs);
+        const saved = useLocalDraft ? localDraft.schedule_data : serverSaved;
         rawScheduleRef.current = clone(saved);
+
+        // If local draft was newer (e.g. phone closed/lost signal mid-save), push it safely to Oracle right away
+        if (useLocalDraft) {
+          showToast('Restored unsaved changes — syncing…');
+          supabase
+            .from('jadawal')
+            .upsert(
+              {
+                student_id: sid,
+                schedule_data: saved,
+                updated_at: new Date(draftTs || Date.now()).toISOString(),
+              },
+              { onConflict: 'student_id' }
+            )
+            .then(({ error }) => {
+              if (!error) {
+                try {
+                  window.localStorage.removeItem(draftKey);
+                } catch (_) {}
+              }
+            })
+            .catch(() => {});
+        } else if (localDraft && serverTs >= draftTs) {
+          try {
+            window.localStorage.removeItem(draftKey);
+          } catch (_) {}
+        }
 
         const latestWusool =
           (Array.isArray(wusoolRes?.data) && wusoolRes.data.find((r) => parseJuzNumber(r?.wusool_juz))?.wusool_juz) ||
@@ -941,12 +1001,13 @@ export default function JadwalFillerTeacher({
       base._mode = globalModeStr;
       base._fillerMeta = { ...cfg };
       base._dayMeta = nextDayMeta;
+      base._updatedAt = Date.now();
       return base;
     },
     [childCfg, rangeInfo.days, days]
   );
 
-  // Save directly to Oracle PostgreSQL `jadawal` table (race-safe across rapid edits & student switches)
+  // Save directly to Oracle PostgreSQL `jadawal` table (race-safe + local draft backup + 1x retry!)
   const persistToBackend = useCallback(
     async (silent = false, overrideSid = null, overridePayload = null) => {
       const targetSid = String(overrideSid || selectedStudentId || '');
@@ -954,17 +1015,47 @@ export default function JadwalFillerTeacher({
       const seq = ++saveSeqRef.current;
       const verAtStart = editVersionRef.current;
       const payload = overridePayload || buildSchedulePayload();
+      const stampedTs = Number(payload._updatedAt) || Date.now();
+      payload._updatedAt = stampedTs;
+      const draftKey = `jf_draft_v1_${targetSid}`;
+
+      // Immediately back up locally so zero edits are ever lost if app closes or network drops
+      try {
+        window.localStorage.setItem(draftKey, JSON.stringify({ updatedAt: stampedTs, schedule_data: payload }));
+      } catch (_) {}
+
       if (!overrideSid) setSaving(true);
       try {
-        const { error } = await supabase.from('jadawal').upsert(
-          {
-            student_id: targetSid,
-            schedule_data: payload,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'student_id' }
-        );
-        if (error) throw error;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { error } = await supabase.from('jadawal').upsert(
+            {
+              student_id: targetSid,
+              schedule_data: payload,
+              updated_at: new Date(stampedTs).toISOString(),
+            },
+            { onConflict: 'student_id' }
+          );
+          if (!error) {
+            lastErr = null;
+            break;
+          }
+          lastErr = error;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 400));
+          }
+        }
+        if (lastErr) throw lastErr;
+
+        // Server confirmed! Clear local draft if it wasn't superseded by a newer edit
+        try {
+          const curDraftRaw = window.localStorage.getItem(draftKey);
+          const curDraft = curDraftRaw ? JSON.parse(curDraftRaw) : null;
+          if (!curDraft || Number(curDraft.updatedAt || 0) <= stampedTs) {
+            window.localStorage.removeItem(draftKey);
+          }
+        } catch (_) {}
+
         // Only update active editor state if still viewing this exact student & no newer save superseded it
         if (activeSidRef.current === targetSid) {
           if (seq === saveSeqRef.current) {
@@ -982,8 +1073,8 @@ export default function JadwalFillerTeacher({
       } catch (err) {
         console.error('JadwalFiller save failed:', err);
         if (!silent) {
-          showToast('Save failed');
-          onShowAction && onShowAction('error', 'Failed to save Jadwal: ' + (err?.message || 'Error'));
+          showToast('Offline — saved on device, retrying');
+          onShowAction && onShowAction('error', 'Saved on device. Network error syncing to server: ' + (err?.message || 'Error'));
         }
         return false;
       } finally {
@@ -995,17 +1086,43 @@ export default function JadwalFillerTeacher({
     [selectedStudentId, buildSchedulePayload, showToast, onShowAction]
   );
 
-  // Debounced auto-save ONLY after user actually edits something (never on initial load!)
+  // Instant local backup + debounced server auto-save ONLY after user actually edits something
   useEffect(() => {
     if (!dirty || loading || !selectedStudentId) return undefined;
+    const sid = String(selectedStudentId);
+    try {
+      const snap = buildSchedulePayload();
+      window.localStorage.setItem(
+        `jf_draft_v1_${sid}`,
+        JSON.stringify({ updatedAt: snap._updatedAt, schedule_data: snap })
+      );
+    } catch (_) {}
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = window.setTimeout(() => {
       persistToBackend(true);
-    }, 650);
+    }, 550);
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
-  }, [dirty, loading, selectedStudentId, days, childCfg, persistToBackend]);
+  }, [dirty, loading, selectedStudentId, days, childCfg, buildSchedulePayload, persistToBackend]);
+
+  // Flush unsaved edits immediately when teacher leaves tab / closes app
+  useEffect(() => {
+    const flushNow = () => {
+      if (!dirty || loading || !selectedStudentId) return;
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      persistToBackend(true, String(selectedStudentId), buildSchedulePayload());
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flushNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flushNow);
+    };
+  }, [dirty, loading, selectedStudentId, buildSchedulePayload, persistToBackend]);
 
   // Scroll active day chip into center
   useEffect(() => {
@@ -2753,10 +2870,11 @@ export default function JadwalFillerTeacher({
                 </>
               )}
 
+            </div>
+            <div className="jf-sheet-footer">
               <button
                 type="button"
                 className="jf-btn primary"
-                style={{ marginTop: 12 }}
                 onClick={() => {
                   const cleanSatar = Math.max(1, Math.min(30, parseInt(draft.satar, 10) || 5));
                   const cleanSurah =

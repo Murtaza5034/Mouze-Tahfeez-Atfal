@@ -10,6 +10,7 @@ const DOC_ID_BY = {
   gem_league: (d) => d.student_id || d.id,
   student_profiles: (d) => d.student_id || d.id || d.user_id,
   teacher_profiles: (d) => d.id || d.teacher_id || d.email,
+  jadawal: (d) => d.student_id || d.id,
   self_jadwal: (d) => d.user_id || d.id,
   self_jadawal: (d) => d.user_id || d.id,
   user_portal_access: (d) => d.user_id || d.id,
@@ -908,10 +909,22 @@ export default async function handler(req, res) {
       const countOnly = Boolean(body.countOnly);
 
       const where = buildIndexedWhere(table, filters);
-      const dbRows = await prisma.atfalRecord.findMany({ where });
+      const dbRows = await prisma.atfalRecord.findMany({
+        where,
+        orderBy: orderByClauses.length ? undefined : { updated_at: "desc" },
+      });
       let rows = dbRows.map(rowFromDb);
       rows = matchesAll(rows, filters, orFilters);
-      rows = sortRows(rows, orderByClauses);
+      if (orderByClauses.length) {
+        rows = sortRows(rows, orderByClauses);
+      } else if (single === "single" || single === "maybeSingle") {
+        // Always prefer the newest saved record when picking a single row with no explicit order
+        rows.sort((a, b) => {
+          const ta = new Date(a?.schedule_data?._updatedAt || a?.updated_at || 0).getTime() || 0;
+          const tb = new Date(b?.schedule_data?._updatedAt || b?.updated_at || 0).getTime() || 0;
+          return tb - ta;
+        });
+      }
       if (limit && Number.isFinite(limit) && limit > 0) rows = rows.slice(0, limit);
 
       if (countOnly) {
@@ -964,10 +977,26 @@ export default async function handler(req, res) {
       const existingRows =
         action === "upsert" || action === "migrate"
           ? await prisma.atfalRecord.findMany({
-              where: { table_name: table, doc_id: { in: docIds } },
+              where:
+                table === "jadawal"
+                  ? { table_name: table, OR: [{ doc_id: { in: docIds } }, { student_id: { in: docIds } }] }
+                  : { table_name: table, doc_id: { in: docIds } },
             })
           : [];
-      const existingMap = new Map(existingRows.map((r) => [r.doc_id, r.data || {}]));
+      const existingMap = new Map();
+      const staleDupDocIds = [];
+      for (const r of existingRows) {
+        const key = table === "jadawal" ? String(r.student_id || r.doc_id).trim() : r.doc_id;
+        const prev = existingMap.get(key);
+        const rTs = new Date(r.data?.schedule_data?._updatedAt || r.data?.updated_at || r.updated_at || 0).getTime() || 0;
+        const pTs = prev ? new Date(prev.schedule_data?._updatedAt || prev.updated_at || 0).getTime() || 0 : -1;
+        if (!prev || rTs >= pTs) {
+          existingMap.set(key, r.data || {});
+        }
+        if (table === "jadawal" && docIds.includes(key) && r.doc_id !== key) {
+          staleDupDocIds.push(r.doc_id);
+        }
+      }
 
       const CHUNK = 50;
       const savedOut = [];
@@ -996,6 +1025,14 @@ export default async function handler(req, res) {
         });
         const resChunk = await prisma.$transaction(ops);
         savedOut.push(...resChunk.map(rowFromDb));
+      }
+
+      if (table === "jadawal" && staleDupDocIds.length > 0) {
+        try {
+          await prisma.atfalRecord.deleteMany({
+            where: { table_name: "jadawal", doc_id: { in: staleDupDocIds } },
+          });
+        } catch (_) {}
       }
 
       return res.status(200).json({
