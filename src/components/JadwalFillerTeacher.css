@@ -69,6 +69,7 @@
   border: 0;
   background: none;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .jf-root button:disabled {
@@ -1026,6 +1027,7 @@
   box-shadow: 0 12px 30px rgba(93, 64, 55, 0.08);
   overflow: hidden;
   border: 1px solid var(--jf-line);
+  contain: layout style;
 }
 
 .jf-card.custom {
@@ -2208,7 +2210,9 @@
   background: var(--jf-cream);
   color: var(--jf-ink);
   border-radius: 26px 26px 0 0;
-  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+  contain: layout style;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.24);
 }

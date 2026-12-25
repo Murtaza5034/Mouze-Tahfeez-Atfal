@@ -554,6 +554,8 @@ export default function JadwalFillerTeacher({
 
   // Keep raw loaded DB JSON so we NEVER drop any unrelated existing key!
   const rawScheduleRef = useRef({});
+  const studentMemCacheRef = useRef(new Map());
+  const draftTimerRef = useRef(null);
   const activeSidRef = useRef(String(selectedStudentId || ''));
   const saveSeqRef = useRef(0);
   const editVersionRef = useRef(0);
@@ -601,7 +603,16 @@ export default function JadwalFillerTeacher({
     const loadKey = `${sid}_${rangeInfo.weekStart}_${rangeInfo.weekEnd}`;
     if (loadedForRef.current === loadKey) return undefined;
 
-    setLoading(true);
+    // Instant 0ms warm switch from session memory cache while silently syncing from Oracle in background
+    const memCached = studentMemCacheRef.current.get(loadKey);
+    if (memCached) {
+      rawScheduleRef.current = memCached.raw;
+      setChildCfg(memCached.cfg);
+      setDays(memCached.days);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setDirty(false);
     setCur(0);
 
@@ -710,6 +721,12 @@ export default function JadwalFillerTeacher({
           return hydrateDayFromLegacy(legacyRow, dayMeta, saved._mode || 'juz-wise');
         });
         setDays(hydratedDays);
+        studentMemCacheRef.current.set(loadKey, {
+          raw: clone(saved),
+          cfg: nextCfg,
+          days: hydratedDays,
+          updatedAt: Number(saved?._updatedAt) || 0,
+        });
         loadedForRef.current = loadKey;
       } catch (err) {
         console.warn('JadwalFiller load error:', err);
@@ -812,6 +829,8 @@ export default function JadwalFillerTeacher({
       if (newMode) {
         const F = pr ? pr.juzF ?? 25 : 25;
         for (let j = Math.max(26, F + 1); j <= 30; j++) set.add(j);
+        // When student is on Juz 30 (F = 30), F + 1 leaves the set empty — include current juz (30) so Murajah shows Juz 30 surahs & chip!
+        if (set.size === 0) set.add(Math.min(30, Math.max(26, c)));
       } else {
         for (let j = 1; j <= 30; j++) if (j <= c || j >= base) set.add(j);
       }
@@ -1065,6 +1084,18 @@ export default function JadwalFillerTeacher({
             }
           }
         }
+        // Keep session memory cache immediately fresh so switching away and back is 0ms & up-to-date
+        const cKey = `${targetSid}_${rangeInfo.weekStart}_${rangeInfo.weekEnd}`;
+        if (activeSidRef.current === targetSid && !overridePayload) {
+          studentMemCacheRef.current.set(cKey, {
+            raw: payload,
+            cfg: childCfg,
+            days,
+            updatedAt: stampedTs,
+          });
+        } else {
+          studentMemCacheRef.current.delete(cKey);
+        }
         if (!silent) {
           showToast('Jadwal saved ✓');
           onShowAction && onShowAction('success', 'Jadwal saved successfully!');
@@ -1083,25 +1114,29 @@ export default function JadwalFillerTeacher({
         }
       }
     },
-    [selectedStudentId, buildSchedulePayload, showToast, onShowAction]
+    [selectedStudentId, buildSchedulePayload, showToast, onShowAction, rangeInfo.weekStart, rangeInfo.weekEnd, childCfg, days]
   );
 
-  // Instant local backup + debounced server auto-save ONLY after user actually edits something
+  // Debounced local backup (180ms, off tap frame!) + debounced Oracle auto-save (500ms)
   useEffect(() => {
     if (!dirty || loading || !selectedStudentId) return undefined;
     const sid = String(selectedStudentId);
-    try {
-      const snap = buildSchedulePayload();
-      window.localStorage.setItem(
-        `jf_draft_v1_${sid}`,
-        JSON.stringify({ updatedAt: snap._updatedAt, schedule_data: snap })
-      );
-    } catch (_) {}
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => {
+      try {
+        const snap = buildSchedulePayload();
+        window.localStorage.setItem(
+          `jf_draft_v1_${sid}`,
+          JSON.stringify({ updatedAt: snap._updatedAt, schedule_data: snap })
+        );
+      } catch (_) {}
+    }, 180);
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = window.setTimeout(() => {
       persistToBackend(true);
-    }, 550);
+    }, 500);
     return () => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
   }, [dirty, loading, selectedStudentId, days, childCfg, buildSchedulePayload, persistToBackend]);
@@ -1124,12 +1159,15 @@ export default function JadwalFillerTeacher({
     };
   }, [dirty, loading, selectedStudentId, buildSchedulePayload, persistToBackend]);
 
-  // Scroll active day chip into center
+  // Scroll active day chip into center on next animation frame (zero tap jank)
   useEffect(() => {
-    const el = stripRef.current?.querySelector('.jf-chip.on');
-    if (el) {
-      el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-    }
+    const raf = window.requestAnimationFrame(() => {
+      const el = stripRef.current?.querySelector('.jf-chip.on');
+      if (el) {
+        el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [cur, count]);
 
   // Notify Parents
@@ -1182,12 +1220,22 @@ export default function JadwalFillerTeacher({
     }
   };
 
-  // Mutators
+  // Fast shallow-clone mutator (only touches the single edited day — zero full-array JSON clone jank!)
   const mutateDay = useCallback((idx, fn) => {
     setDays((prev) => {
-      const next = clone(prev);
+      const next = prev.slice();
       while (next.length <= idx) next.push(mkDay());
-      fn(next[idx]);
+      const d = next[idx];
+      const copied = {
+        ...d,
+        sec: {
+          murajah: { ...d.sec.murajah, juzs: d.sec.murajah.juzs ? d.sec.murajah.juzs.slice() : [] },
+          jadeed: { ...d.sec.jadeed },
+          juzhali: { ...d.sec.juzhali },
+        },
+      };
+      fn(copied);
+      next[idx] = copied;
       return next;
     });
     editVersionRef.current += 1;
