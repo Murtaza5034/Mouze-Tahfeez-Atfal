@@ -2070,10 +2070,7 @@ export function trackStudentTeacherAssignment(student) {
     return;
   }
 
-  // Teacher assignment changed! Update snapshot first so it never double-fires
-  const prevGroupDisplay = prev.group ? `Group ${prev.group}` : 'No Previous Group';
-  const prevJanabDisplay = prevTName && prevTName !== 'Unassigned teacher' ? prevTName : 'Unassigned';
-
+  // Update snapshot silently only — automatic WhatsApp assignment blasts on sync/deploy are permanently disabled.
   studentAssignmentSnapshot.set(key, {
     name: student.name || prev.name || 'Student',
     its: student.its || prev.its || '',
@@ -2082,32 +2079,6 @@ export function trackStudentTeacherAssignment(student) {
     group: newGroup
   });
   scheduleSaveAssignmentSnapshot();
-
-  if (!assignmentSnapshotSeeded) return;
-
-  const teacherPhone = findTeacherPhoneForStudent(student);
-  if (!teacherPhone || !sock || baileysStatus !== 'CONNECTED') return;
-
-  const teacherJid = `${teacherPhone}@s.whatsapp.net`;
-  const msgText =
-    `🌹 *Afzalus Salaam*\n\n` +
-    `📢 *Student Assigned to Your Group*\n\n` +
-    `👤 *Student Name:* ${student.name || 'Student'}\n` +
-    `🆔 *ITS:* ${student.its || '—'}\n` +
-    `👨‍🏫 *Assigned Janab:* ${newTeacher || 'Assigned Ustad'}\n` +
-    (newGroup ? `📚 *Current Group:* ${newGroup}\n` : '') +
-    `\n━━━━━━━━━━━━━━━━━━━━━\n` +
-    `📌 *Previous Group:* ${prevGroupDisplay}\n` +
-    `📌 *Previous Janab:* ${prevJanabDisplay}\n\n` +
-    `Regards,\n*Mauze Tahfeez - Galiakot*`;
-
-  sendWhatsAppMessage(teacherJid, { text: msgText }, teacherPhone, { bypassDedup: true })
-    .then(() => {
-      console.log(`[TEACHER-ASSIGN-NOTIFY] 📲 Notified +${teacherPhone} (${newTeacher}) about student ${student.name} (prev: ${prevGroupDisplay} / ${prevJanabDisplay})`);
-    })
-    .catch((err) => {
-      console.warn('[TEACHER-ASSIGN-NOTIFY-WARN]:', err?.message || err);
-    });
 }
 
 /**
