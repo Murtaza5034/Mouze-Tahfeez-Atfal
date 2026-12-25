@@ -157,6 +157,24 @@ const lastS = (j) => {
   const [s, a] = JSTART[j];
   return a === 1 ? s - 1 : s;
 };
+const getNewNizamJuzhaliInfo = (jadeedSurahIdx) => {
+  if (jadeedSurahIdx == null) return null;
+  const sNum = jadeedSurahIdx + 1;
+  const curJ = juzOfAyah(sNum, 1);
+  // In New Nizam (working backwards 30 -> 26), when Jadeed starts at the last-numbered surah of Juz 26..29
+  // (e.g. Juz 27 Al-Hadid), Juzhali shows ALL surahs of the previous memorized Juz (curJ + 1, e.g. Juz 28).
+  const isPrevJuz = curJ >= 26 && curJ < 30 && sNum === lastS(curJ);
+  const targetJ = isPrevJuz ? curJ + 1 : curJ;
+  return {
+    curJ,
+    targetJ,
+    isPrevJuz,
+    from: isPrevJuz ? firstS(targetJ) - 1 : jadeedSurahIdx,
+    till: lastS(targetJ) - 1,
+    lo: firstS(targetJ) - 1,
+    hi: lastS(targetJ) - 1,
+  };
+};
 const rangeAyat = (a, b) => {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
@@ -916,7 +934,9 @@ export default function JadwalFillerTeacher({
     (i) => {
       const v = days[i]?.sec?.jadeed;
       if (!v || !v.on || v.surah == null) return null;
-      if (childCfg.nizam === 'new') return v.surah;
+      if (childCfg.nizam === 'new') {
+        return getNewNizamJuzhaliInfo(v.surah)?.from ?? v.surah;
+      }
       return v.surah + 1 < 114 ? v.surah + 1 : null;
     },
     [days, childCfg.nizam]
@@ -926,7 +946,7 @@ export default function JadwalFillerTeacher({
     (i) => {
       const v = days[i]?.sec?.jadeed;
       if (childCfg.nizam !== 'new' || !v || !v.on || v.surah == null) return null;
-      return lastS(juzOfAyah(v.surah + 1, 1)) - 1;
+      return getNewNizamJuzhaliInfo(v.surah)?.till ?? lastS(juzOfAyah(v.surah + 1, 1)) - 1;
     },
     [days, childCfg.nizam]
   );
@@ -1001,18 +1021,16 @@ export default function JadwalFillerTeacher({
                 return juzOfPage(jp) >= 26 ? Math.min(604, jp + 1) : Math.max(1, jp - 10);
               })()
             : null;
+        const nzInfo = cfg.nizam === 'new' && jd && jd.on && jd.surah != null ? getNewNizamJuzhaliInfo(jd.surah) : null;
         const ls =
           jd && jd.on && jd.surah != null
             ? cfg.nizam === 'new'
-              ? jd.surah
+              ? nzInfo?.from ?? jd.surah
               : jd.surah + 1 < 114
                 ? jd.surah + 1
                 : null
             : null;
-        const lt =
-          cfg.nizam === 'new' && jd && jd.on && jd.surah != null
-            ? lastS(juzOfAyah(jd.surah + 1, 1)) - 1
-            : null;
+        const lt = nzInfo ? nzInfo.till : null;
         base[dataKey] = serializeDayToLegacy(dayObj, m, base[dataKey] || {}, lp, ls, lt);
         nextDayMeta[dataKey] = serializeDayMeta(dayObj);
       });
@@ -1397,17 +1415,17 @@ export default function JadwalFillerTeacher({
           : v.to ?? linkTill(cur);
     const minIdx = picking.sec === 'juzhali' && picking.f === 'to' ? v.from ?? linkSurah(cur) ?? 0 : 0;
 
-    // Juzhali New Nizam range
+    // Juzhali New Nizam range (switches to previous memorized Juz J+1 when starting at last-numbered surah of Juz 26..29)
     const jd = curDay.sec.jadeed;
     let jlR = null;
     if (picking.sec === 'juzhali' && curMode === 'surah' && childCfg.nizam === 'new' && jd.surah != null) {
-      const J = juzOfAyah(jd.surah + 1, 1);
-      const lo = firstS(J) - 1;
-      const hi = lastS(J) - 1;
-      if (picking.f === 'from') jlR = [lo, hi];
-      else {
-        const from = v.from ?? linkSurah(cur);
-        jlR = [Math.max(lo, from ?? lo), hi];
+      const nz = getNewNizamJuzhaliInfo(jd.surah);
+      if (nz) {
+        if (picking.f === 'from') jlR = [nz.lo, nz.hi];
+        else {
+          const from = v.from ?? linkSurah(cur);
+          jlR = [Math.max(nz.lo, from ?? nz.lo), nz.hi];
+        }
       }
     }
 
@@ -2285,15 +2303,27 @@ export default function JadwalFillerTeacher({
                   const tLinked = curDay.sec.juzhali.to == null && tL != null;
                   return (
                     <>
-                      {auto && (
-                        <div className="jf-link">
-                          From Jadeed: {childCfg.nizam === 'new' ? 'starts at' : 'starts after'}{' '}
-                          {SURAHS[childCfg.nizam === 'new' ? ls : ls - 1][0]}
-                          {childCfg.nizam === 'new' && curDay.sec.jadeed.to
-                            ? ` · after ayah ${curDay.sec.jadeed.to}`
-                            : ''}
-                        </div>
-                      )}
+                      {auto && (() => {
+                        const nz = childCfg.nizam === 'new' ? getNewNizamJuzhaliInfo(curDay.sec.jadeed.surah) : null;
+                        return (
+                          <div className="jf-link">
+                            {nz?.isPrevJuz ? (
+                              <>
+                                From Jadeed ({SURAHS[curDay.sec.jadeed.surah][0]} · Juz {nz.curJ}): showing all{' '}
+                                <strong>Juz {nz.targetJ}</strong> surahs
+                              </>
+                            ) : (
+                              <>
+                                From Jadeed: {childCfg.nizam === 'new' ? 'starts at' : 'starts after'}{' '}
+                                {SURAHS[childCfg.nizam === 'new' ? ls : ls - 1][0]}
+                                {childCfg.nizam === 'new' && curDay.sec.jadeed.to
+                                  ? ` · after ayah ${curDay.sec.jadeed.to}`
+                                  : ''}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div className="jf-range">
                         <button
                           type="button"
